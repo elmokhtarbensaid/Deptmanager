@@ -211,24 +211,12 @@ function calculatePayoff(){
     const absolutePeriod=period+historical.length;
     const fixedPayments=payoffCardOverrides()[frequency+':'+absolutePeriod]||{};
     const fixedIds=new Set();
-    // Reserve manual allocations before automatic minimums and APR prioritization.
-    for(const x of s){
-      if(!Object.prototype.hasOwnProperty.call(fixedPayments,x.card.id))continue;
-      const requested=Math.max(0,Math.round((Number(fixedPayments[x.card.id])||0)*100)/100);
-      const v=Math.min(rem,x.bal,requested);
-      fixedIds.add(x.card.id);
-      if(v>0.005){
-        x.bal-=v;x.paidMin+=v;rem=Math.max(0,rem-v);totalPaid+=v;
-        paid.set(x.card.id,(paid.get(x.card.id)||0)+v);
-      }
-      if(requested>v+0.005)dueWarnings.push(x.card.name+': manual payment exceeds available budget or balance in '+(frequency==='weekly'?'Week ':'Month ')+absolutePeriod);
-    }
     const nextPayDate=new Date(date);
     if(frequency==='weekly')nextPayDate.setDate(nextPayDate.getDate()+7);
     else nextPayDate.setMonth(nextPayDate.getMonth()+1);
     // Consolidate minimum payments: pay a card when its deadline requires it,
     // or earlier only when future payment budgets cannot cover all due minimums.
-    const obligations=s.filter(x=>x.bal>0.005&&x.nextDue&&!fixedIds.has(x.card.id)).sort((a,b)=>a.nextDue-b.nextDue);
+    const obligations=s.filter(x=>x.bal>0.005&&x.nextDue).sort((a,b)=>a.nextDue-b.nextDue);
     const availableFutureBefore=deadline=>{
       let total=0,day=new Date(nextPayDate),step=1;
       while(day<=deadline&&step<=60){
@@ -263,6 +251,19 @@ function calculatePayoff(){
       }
       // Do not warn before all allocations for this period have been applied.
       // The final due-date check at cycle rollover is authoritative.
+    }
+    // Apply manual targets only after protected minimums.
+    for(const x of s){
+      if(!Object.prototype.hasOwnProperty.call(fixedPayments,x.card.id))continue;
+      const requested=Math.max(0,Math.round((Number(fixedPayments[x.card.id])||0)*100)/100);
+      const remainingTarget=Math.max(0,requested-(paid.get(x.card.id)||0));
+      const v=Math.min(rem,x.bal,remainingTarget);
+      fixedIds.add(x.card.id);
+      if(v>0.005){
+        x.bal-=v;x.paidMin+=v;rem=Math.max(0,rem-v);totalPaid+=v;
+        paid.set(x.card.id,(paid.get(x.card.id)||0)+v);
+      }
+      if(remainingTarget>v+0.005)dueWarnings.push(x.card.name+': manual allocation reduced to protect minimums or fit available balance in '+(frequency==='weekly'?'Week ':'Month ')+absolutePeriod);
     }
     // Only use remaining funds to clear small balances.
     for(const x of s.filter(x=>x.bal>0.005&&x.bal<150&&!fixedIds.has(x.card.id)).sort((a,b)=>a.bal-b.bal)){
