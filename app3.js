@@ -1,7 +1,7 @@
 const DEFAULT={version:1,cards:[],expenses:[],goals:[],workDaysPerWeek:6,oneTimeExpenses:[],payoffAdjustments:{weekly:[],monthly:[]}};
 const SUPABASE_URL="https://hvfsgpixzbblpqruapik.supabase.co";
 const SUPABASE_KEY="sb_publishable_48cBvLI6JMtH1Haw6Tu0EQ_5dKZL3bv";
-const sb=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+let sb=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let user=null,channel=null,saveTimer=null,databaseReady=false;
 let localRevision=0, savedRevision=0, cloudWrite=Promise.resolve(), loadingCloud=false;
 let isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -114,7 +114,7 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{activateSavedTab(b.d
   if(typeof p.startDate==="string"&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(p.startDate))$("#firstPaymentDate").value=p.startDate;
   if(typeof p.tab==="string")activateSavedTab(p.tab);
   ["change","input"].forEach(event=>["payoffFrequency","customPayment","firstPaymentDate"].forEach(id=>document.getElementById(id)?.addEventListener(event,saveUiPrefs)));
-  calculatePayoff();
+  if(document.querySelector('#payoff.active'))queuePayoffRender();
 })();
 $("#openBtn").onclick=openFile;
 $("#saveBtn").onclick=saveFile;
@@ -130,6 +130,10 @@ $("#syncNowBtn").onclick=async()=>{await saveCloud()};
 $("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").oninput=queuePayoffRender;$("#calculateBtn").onclick=calculatePayoff;
 $("#jsonFileInput").accept=".json,application/json";
 
-if(sb)sb.auth.onAuthStateChange(async(_event,session)=>{user=session?.user||null;$("#syncNowBtn").style.display=user?"inline-flex":"none";if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}else{$("#accountBtn").textContent="Sign In / Sync";$("#accountStatus").textContent="Cloud sync: not signed in";if(channel){sb.removeChannel(channel);channel=null}setStatus("Cloud sync: not signed in")}});
-
 loadLocalOrStarter();
+function startCloudClient(){
+ if(!sb&&window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ if(!sb){setStatus("Cloud unavailable — local records remain available.",false);return;}
+ if(sb)sb.auth.onAuthStateChange((_event,session)=>{user=session?.user||null;$("#syncNowBtn").style.display=user?"inline-flex":"none";if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;setTimeout(()=>loadCloud(),0)}else{$("#accountBtn").textContent="Sign In / Sync";$("#accountStatus").textContent="Cloud sync: not signed in";if(channel){sb.removeChannel(channel);channel=null}setStatus("Cloud sync: not signed in")}});
+}
+if(sb)startCloudClient();else{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';script.onload=startCloudClient;script.onerror=()=>setStatus('Cloud unavailable — local records remain available.',false);document.head.appendChild(script);}
