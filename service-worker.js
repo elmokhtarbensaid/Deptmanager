@@ -1,5 +1,5 @@
-const CACHE="credit-card-manager-v55";const ASSETS=["./","./index.html","./style1.css?v=7","./style2.css?v=9","./app1.js?v=8","./app2.js?v=50","./app3.js?v=48","./app5.js?v=6","./manifest.webmanifest","./icon.svg"];
-self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
+const CACHE="credit-card-manager-v56";const ASSETS=["./","./index.html","./style1.css?v=7","./style2.css?v=9","./app1.js?v=8","./app2.js?v=50","./app3.js?v=48","./app5.js?v=6","./manifest.webmanifest","./icon.svg"];
+self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener("activate",event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));
 self.addEventListener("fetch",event=>{
  if(event.request.method!=="GET")return;
@@ -8,3 +8,4 @@ self.addEventListener("fetch",event=>{
   return response;
  }).catch(()=>caches.match(event.request)));
 });
+self.addEventListener("message",event=>{if(event.data?.type==="SKIP_WAITING")self.skipWaiting()});
