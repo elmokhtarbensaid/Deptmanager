@@ -42,7 +42,7 @@ function render(){
   $('#cardsTable').innerHTML=cards.length?cards.map(c=>`<tr><td data-label="Card"><strong>${esc(c.name)}</strong><br><span class="muted">${esc(c.issuer||'')}</span></td><td data-label="Balance">${money(balance(c))}</td><td data-label="Limit">${money(c.creditLimit)}</td><td data-label="APR">${Number(c.apr||0).toFixed(2)}%</td><td data-label="Minimum">${money(cardMinimum(c))}</td><td data-label="Due">${c.dueDay||'—'}</td><td data-label="Actions" class="actions"><button class="secondary" onclick="editCard('${c.id}')">Edit</button><button class="danger" onclick="deleteCard('${c.id}')">Delete</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">No cards.</td></tr>';
   const opts=cards.map(c=>`<option value="${c.id}">${esc(c.name)} — ${money(balance(c))}</option>`).join('');
   $('#txCardFilter').innerHTML='<option value="">All cards</option>'+opts;
-  renderTransactions(); calculatePayoff();
+  renderTransactions(); if(document.querySelector('#payoff.active')) queuePayoffRender();
 }
 let txSelectedYear='',txPreviousFilters='';
 const txMonthOpen=new Map();

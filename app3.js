@@ -87,6 +87,8 @@ function download(){const blob=new Blob([JSON.stringify(data,null,2)],{type:"app
 function loadLocalOrStarter(){try{const saved=localStorage.getItem("creditCardManagerDatabaseV2");if(saved){data=JSON.parse(saved);normalize();databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Local database loaded. Sign in to sync across devices.",true);return}}catch(e){console.warn(e)}fetch("data.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(json=>{data=json;normalize();databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Database ready. Sign in to sync across devices.",true)}).catch(e=>{data=structuredClone(DEFAULT);render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Ready. Sign in to create your cloud database.",true)})}
 
 // Remember interface preferences on this device, separate from financial cloud data.
+let payoffRenderTimer;
+function queuePayoffRender(){clearTimeout(payoffRenderTimer);payoffRenderTimer=setTimeout(()=>{if(!document.querySelector('#payoff.active'))return;try{calculatePayoff()}catch(e){console.error('Payoff calculation failed',e);document.querySelector('#amortizationTable').textContent='Unable to calculate payoff. Check payment settings and try again.'}},50);}
 const UI_PREFS_KEY="creditCardManagerUiPreferencesV1";
 function readUiPrefs(){try{const p=JSON.parse(localStorage.getItem(UI_PREFS_KEY)||"{}");return p&&typeof p==="object"?p:{}}catch(e){return {}}}
 function saveUiPrefs(){try{localStorage.setItem(UI_PREFS_KEY,JSON.stringify({
@@ -102,7 +104,7 @@ function activateSavedTab(name){
   document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
   document.querySelectorAll(".tab-panel").forEach(x=>x.classList.remove("active"));
   button.classList.add("active");panel.classList.add("active");
-  if(name==="transactions"){txMonthOpen.clear();renderTransactions();}
+  if(name==="transactions"){txMonthOpen.clear();renderTransactions();} if(name==="payoff")queuePayoffRender();
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{activateSavedTab(b.dataset.tab);saveUiPrefs()});
 (function restoreUiPrefs(){
@@ -125,7 +127,7 @@ $("#authForm").onsubmit=async e=>{e.preventDefault();if(sb)await signIn()};
 $("#signUpBtn").onclick=async()=>{if(sb)await signUp()};
 $("#signOutBtn").onclick=async()=>{await sb.auth.signOut();$("#authDialog").close()};
 $("#syncNowBtn").onclick=async()=>{await saveCloud()};
-$("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").oninput=calculatePayoff;$("#calculateBtn").onclick=calculatePayoff;
+$("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").oninput=queuePayoffRender;$("#calculateBtn").onclick=calculatePayoff;
 $("#jsonFileInput").accept=".json,application/json";
 
 if(sb)sb.auth.onAuthStateChange(async(_event,session)=>{user=session?.user||null;$("#syncNowBtn").style.display=user?"inline-flex":"none";if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}else{$("#accountBtn").textContent="Sign In / Sync";$("#accountStatus").textContent="Cloud sync: not signed in";if(channel){sb.removeChannel(channel);channel=null}setStatus("Cloud sync: not signed in")}});
