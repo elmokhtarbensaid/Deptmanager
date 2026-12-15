@@ -102,6 +102,7 @@ function activateSavedTab(name){
   document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
   document.querySelectorAll(".tab-panel").forEach(x=>x.classList.remove("active"));
   button.classList.add("active");panel.classList.add("active");
+  if(name==="transactions"){txMonthOpen.clear();renderTransactions();}
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{activateSavedTab(b.dataset.tab);saveUiPrefs()});
 (function restoreUiPrefs(){
