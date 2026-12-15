@@ -108,7 +108,7 @@ function calculatePayoff(){
   const historyStartValue=$('#firstPaymentDate')?.value;
   const historyStart=historyStartValue?new Date(historyStartValue+'T12:00:00'):null;
   const now=new Date();now.setHours(12,0,0,0);
-  const historical=[];
+  const historical=[];let activeRecorded=null;
   const periodDays=frequency==='weekly'?7:null;
   if(historyStart&&Number.isFinite(historyStart.getTime())&&historyStart<=now){
     let cursor=new Date(historyStart),count=0;
@@ -121,7 +121,7 @@ function calculatePayoff(){
       const from=iso(cursor),until=iso(endExclusive);
       const entries=(data.cards||[]).flatMap(c=>(c.transactions||[]).filter(t=>t.type==='payment'&&t.date>=from&&t.date<until).map(t=>({card:c.name,amount:Math.max(0,Number(t.amount)||0),date:t.date,id:t.id})));
       const actual=entries.reduce((sum,t)=>sum+t.amount,0);
-      if(end<=now){historical.push({period:++count,date:new Date(cursor),entries,actual,complete:end<=now});}else break;
+      if(end<=now){historical.push({period:++count,date:new Date(cursor),entries,actual,complete:end<=now});}else {activeRecorded={period:count+1,entries:entries.filter(t=>t.date<=iso(now)),date:new Date(cursor)};break;}
       cursor=end;
     }
   }
@@ -371,17 +371,7 @@ function calculatePayoff(){
     (futureWarnings.length?'<details style="margin:12px 0;padding:12px 14px;border:1px solid #494b53;border-radius:10px;background:#292b31;color:#cbd0d8"><summary style="cursor:pointer;font-weight:700">Future projected warnings ('+futureWarnings.length+')</summary>'+warningRows(futureWarnings)+'</details>':'');
   const groups=new Map();display.forEach(r=>{const key=r.period+pastCount;if(!groups.has(key))groups.set(key,{period:key,date:r.date,rows:[]});groups.get(key).rows.push(r)});
   const word=frequency==='weekly'?'Week':'Month';
-  const historyHtml=historical.map(g=>{
-    const endExclusive=new Date(g.date);
-    if(frequency==='weekly')endExclusive.setDate(endExclusive.getDate()+7);
-    else endExclusive.setMonth(endExclusive.getMonth()+1);
-    const endISO=[endExclusive.getFullYear(),String(endExclusive.getMonth()+1).padStart(2,'0'),String(endExclusive.getDate()).padStart(2,'0')].join('-');
-    // Reconstruct the ledger balance at period end from current balances and later transactions.
-    const historicalRemaining=(data.cards||[]).reduce((sum,c)=>{
-      const futureDelta=(c.transactions||[]).filter(t=>t.date>=endISO).reduce((v,t)=>v+txSigned(t),0);
-      return sum+Math.max(0,balance(c)-futureDelta);
-    },0);
-    const recorded=g.entries.map(t=>{
+    const renderRecorded=entries=>entries.map(t=>{
       const paidDate=new Date(t.date+'T12:00:00');
       const dateText=Number.isFinite(paidDate.getTime())?paidDate.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):esc(t.date);
       const card=(data.cards||[]).find(c=>c.name===t.card&&(c.transactions||[]).some(tx=>tx.id===t.id));
@@ -407,6 +397,18 @@ function calculatePayoff(){
         '<div><span>Ending balance</span><strong>'+(ending===null?'Unavailable':money(ending))+'</strong></div>'+
         '</div></details>';
     }).join('');
+
+  const historyHtml=historical.map(g=>{
+    const endExclusive=new Date(g.date);
+    if(frequency==='weekly')endExclusive.setDate(endExclusive.getDate()+7);
+    else endExclusive.setMonth(endExclusive.getMonth()+1);
+    const endISO=[endExclusive.getFullYear(),String(endExclusive.getMonth()+1).padStart(2,'0'),String(endExclusive.getDate()).padStart(2,'0')].join('-');
+    // Reconstruct the ledger balance at period end from current balances and later transactions.
+    const historicalRemaining=(data.cards||[]).reduce((sum,c)=>{
+      const futureDelta=(c.transactions||[]).filter(t=>t.date>=endISO).reduce((v,t)=>v+txSigned(t),0);
+      return sum+Math.max(0,balance(c)-futureDelta);
+    },0);
+    const recorded=renderRecorded(g.entries);
     const target=payoffBudget(frequency,g.period,payment);
     const fullyPaid=g.actual+0.005>=target;
     const unallocated=Math.max(0,Math.round((target-g.actual)*100)/100);
@@ -505,6 +507,8 @@ function calculatePayoff(){
     const remaining=g.rows.reduce((sum,x)=>sum+x.end,0);
     const periodBudget=payoffBudget(frequency,g.period,payment);
     const manualIds=payoffCardOverrides()[frequency+':'+g.period]||{};
+    const actualEntries=activeRecorded?.period===g.period?activeRecorded.entries:[];
+    const actualTotal=actualEntries.reduce((sum,t)=>sum+t.amount,0);
     const rows=g.rows.filter(x=>x.payment>0.005).map(x=>{
       return '<details class="payoff-payment"><summary><div class="payoff-main-row">'+
         '<div class="payoff-card-name"><strong>'+esc(x.card)+'</strong></div>'+
@@ -517,7 +521,7 @@ function calculatePayoff(){
         '<div><span>Due date</span><strong>'+x.dueDate.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+'</strong></div>'+
         '<div><span>Starting balance</span><strong>'+money(x.start)+'</strong></div>'+
         '<div><span>Interest</span><strong>'+money(x.interest)+'</strong></div>'+
-        '<div><span>Payment made</span><strong>'+money(x.payment)+'</strong></div>'+
+        '<div><span>Planned payment</span><strong>'+money(x.payment)+'</strong></div>'+
         '<div><span>Manual adjustment</span><button type="button" data-payoff-card-edit="'+esc(String(x.cardId))+'" data-card-name="'+esc(x.card)+'" data-period="'+g.period+'" data-frequency="'+frequency+'" data-amount="'+x.payment+'" data-budget="'+periodBudget+'" style="padding:6px 10px;border:1px solid #4d9df2;border-radius:8px;background:#1251a0;color:#fff;cursor:pointer">✎ Correct bank minimum</button></div>'+
         '<div><span>Ending balance</span><strong>'+money(x.end)+'</strong></div>'+
         '</div></details>';
@@ -528,7 +532,7 @@ function calculatePayoff(){
       '<span class="payoff-period-summary-item"><small>Payment day</small><strong>'+g.date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+'</strong></span>'+
       '<span class="payoff-period-summary-item"><small>Remaining balance</small><strong>'+money(remaining)+'</strong></span>'+
       '<span class="payoff-period-chevron" aria-hidden="true">▾</span></summary>'+
-      '<div class="payoff-period-body"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px 14px"><span>Payment budget: <strong>'+money(payoffBudget(frequency,g.period,payment))+'</strong></span><button type="button" data-payoff-edit="'+g.period+'" data-frequency="'+frequency+'" data-base="'+payment+'" style="padding:8px 12px;border:1px solid #4d9df2;border-radius:9px;background:#1251a0;color:white;font-weight:700;cursor:pointer">✎ Change payment</button></div>'+rows+'</div></details>';
+      '<div class="payoff-period-body"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px 14px"><span>Payment budget: <strong>'+money(payoffBudget(frequency,g.period,payment))+'</strong></span><button type="button" data-payoff-edit="'+g.period+'" data-frequency="'+frequency+'" data-base="'+payment+'" style="padding:8px 12px;border:1px solid #4d9df2;border-radius:9px;background:#1251a0;color:white;font-weight:700;cursor:pointer">✎ Change payment</button></div>'+(actualEntries.length?'<div style="padding:8px;color:#83e9ba">Recorded: '+money(actualTotal)+' · Budget remaining: '+money(Math.max(0,periodBudget-actualTotal))+'</div>'+renderRecorded(actualEntries):'')+rows+'</div></details>';
   }).join('')||'<div class="empty">No payoff schedule.</div>';
 }
 // Initialize the optional manual first payment date to the next seven-day payday.
