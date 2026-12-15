@@ -1,4 +1,4 @@
-<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Credit Card Manager</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Credit Cards"><meta name="theme-color" content="#141518"><link rel="stylesheet" href="style1.css?v=7"><link rel="stylesheet" href="style2.css?v=9">
+<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Credit Card Manager</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Credit Cards"><meta name="theme-color" content="#141518"><link rel="stylesheet" href="style1.css?v=7"><link rel="stylesheet" href="style2.css?v=9">
 
 <style id="debt-manager-styles">
 
@@ -940,7 +940,7 @@ if(!toolbar)return;
 const b=document.createElement('button');b.type='button';b.textContent='Check for updates';b.className='secondary';toolbar.appendChild(b);
 const status=document.createElement('small');status.id='releaseStatus';status.setAttribute('role','status');
 const apply=document.createElement('button');apply.type='button';apply.textContent='Update Now';apply.hidden=true;
-const installedBuild=92;
+const installedBuild=93;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
 const watch=w=>{if(!w)return;const check=()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)ready()};w.addEventListener('statechange',check);check()};
@@ -952,7 +952,7 @@ checkRelease();
 apply.addEventListener('click',async()=>{if(document.querySelector('dialog[open],.modal:not(.hidden)')){status.textContent='Close or save your open form first.';return;}if(!confirm('Install update and reload?'))return;applying=true;try{if(typeof saveLocal==='function'&&!saveLocal())throw Error('Local backup failed');if(typeof user!=='undefined'&&user&&localRevision>savedRevision&&!(await saveCloud()))throw Error('Cloud save failed');if(reg)await reg.update();const w=reg?.waiting||reg?.installing;if(w&&w.state!=='activated'){await new Promise((resolve,reject)=>{const check=()=>{if(w.state==='activated')resolve();else if(w.state==='redundant')reject(Error('Update failed'))};w.addEventListener('statechange',check);const activate=()=>{if(w.state==='installed')w.postMessage({type:'SKIP_WAITING'});check()};w.addEventListener('statechange',activate);activate();setTimeout(()=>reject(Error('Update timed out; try again')),30000)})}location.replace(location.pathname+'?updated='+Date.now())}catch(e){status.textContent=e.message;applying=false}});
 toolbar.append(apply,status);
 const print=document.createElement('button');print.type='button';print.className='secondary';print.textContent='Print / PDF';toolbar.appendChild(print);print.addEventListener('click',()=>window.print());
-const version=document.createElement('small');version.textContent='Build 92';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
+const version=document.createElement('small');version.textContent='Build 93';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
 })();
 </script><style>
 @media print{html,body{background:white!important;color:black!important;overflow:visible!important}.toolbar,.tabs,.header-sync-strip,.modal,dialog,button{display:none!important}main{padding:0!important}.topbar,.panel,.stat,.account-card,.summary-box,.payoff-period,.payoff-period-head,.payoff-details,.planner-column,.planner-stat{background:white!important;color:black!important;box-shadow:none!important;border-color:#ccc!important}.stat strong,.stat small,.muted,th,td,.summary-box strong,.summary-box small,.payoff-period-summary-item strong,.payoff-period-summary-item small{color:black!important}.payoff-period,.account-card,.stat{break-inside:avoid}.table-wrap{overflow:visible!important}}
@@ -971,7 +971,7 @@ body>header.topbar{min-height:0!important;padding-bottom:18px!important}
 const root=document.querySelector('#settings .panel'),bar=document.querySelector('#settings .toolbar'),strip=root.querySelector('.header-sync-strip');
 const row=(title,description)=>{const el=document.createElement('div');el.className='settings-row';const copy=document.createElement('div');copy.className='settings-copy';const strong=document.createElement('strong');strong.textContent=title;const small=document.createElement('small');small.textContent=description;copy.append(strong,small);const actions=document.createElement('div');actions.className='settings-actions';el.append(copy,actions);root.insertBefore(el,bar);return actions;};
 const account=row('Account','Manage your sign-in and cloud synchronization');account.append(document.getElementById('accountBtn'),document.getElementById('syncNowBtn'));account.parentElement.after(strip);
-const update=row('App Updates','Installed version: Build 92');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
+const update=row('App Updates','Installed version: Build 93');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
 const backups=row('Backups','Import or export your records');for(const g of bar.querySelectorAll('.menu-group'))backups.append(g);
 const pdf=row('Reports','Print or save the current view as PDF');const print=buttons.find(b=>b.textContent==='Print / PDF');if(print){pdf.append(print);}
 bar.style.setProperty('display','none','important');
@@ -1082,7 +1082,51 @@ let body='';
 if(mode==='cards'){body=totals([['Total outstanding',money(cards.reduce((s,c)=>s+balance(c),0))],['Total credit limit',money(cards.reduce((s,c)=>s+Number(c.creditLimit||0),0))],['Estimated monthly minimums',money(cards.reduce((s,c)=>s+cardMinimum(c),0))]])+table(['Card','Issuer','Balance','Limit','APR','Minimum','Due day'],cards.map(c=>[c.name,c.issuer||'—',money(balance(c)),money(c.creditLimit),Number(c.apr||0).toFixed(2)+'%',money(cardMinimum(c)),c.dueDay||'—']));}
 else{let paid=0,credits=0,charges=0,count=0;for(const c of cards){let running=Number(c.startingBalance)||0,rows=[];for(const t of sortedTx(c)){running+=txSigned(t);if(from.value&&t.date<from.value||to.value&&t.date>to.value||mode==='payments'&&t.type!=='payment')continue;const amount=Number(t.amount)||0;count++;if(t.type==='payment')paid+=amount;else if(t.type==='credit')credits+=amount;else charges+=amount;rows.push([t.date,t.type,t.description||'—',money(txSigned(t)),money(Math.max(0,running))])}if(rows.length)body+='<h2>'+esc(c.name)+'</h2>'+table(['Date','Type','Description','Amount','Balance after'],rows)}
 body=totals(mode==='payments'?[['Total payments',money(paid)],['Payment count',String(count)]]:[['Payments',money(paid)],['Credits',money(credits)],['Charges',money(charges)]])+(body||'<p>No matching records.</p>')}
-const win=window.open('','_blank');if(!win){alert('Allow popups to open your statement.');return}win.document.write('<!doctype html><html><head><title>'+heading+'</title><style>@page{size:letter;margin:15mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#202630;background:white;max-width:900px;margin:24px auto;padding:0 12px}h1{font-size:24px;margin:8px 0}h2{font-size:15px;margin:24px 0 8px;break-after:avoid}.brand{font-weight:bold;color:#346b75;border-bottom:2px solid #346b75;padding-bottom:10px}.meta{color:#59636e;margin:10px 0 20px}.totals{display:flex;gap:12px;margin:20px 0;flex-wrap:wrap}.totals div{flex:1;border:1px solid #d5dde1;padding:12px;min-width:130px}.totals small,.totals strong{display:block}.totals strong{font-size:18px;margin-top:6px}table{width:100%;border-collapse:collapse;margin-bottom:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #d5dde1;overflow-wrap:anywhere}th{background:#e9eef0}tr{break-inside:avoid}thead{display:table-header-group}.note{font-size:10px;color:#59636e}button{padding:10px 18px;margin-bottom:16px}@media print{button{display:none}body{margin:0;padding:0;max-width:none}}</style></head><body><button onclick="window.print()">Print / Save as PDF</button><div class="brand">DEBT MANAGER</div><h1>'+heading+'</h1><div class="meta">Generated '+esc(new Date().toLocaleDateString())+(mode==='cards'?' · Current recorded balances':' · Period: '+esc(from.value||'Beginning')+' to '+esc(to.value||'Latest'))+'</div>'+body+'<p class="note">Based on records stored in Debt Manager. Not an official lender statement.</p></body></html>');win.document.close();dialog.close();
+const win=window.open('','_blank');if(!win){alert('Allow popups to open your statement.');return}win.document.write('<!doctype html><html><head><title>'+heading+'</title><style>@page{size:letter;margin:15mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#202630;background:white;max-width:900px;margin:24px auto;padding:0 12px}h1{font-size:24px;margin:8px 0}h2{font-size:15px;margin:24px 0 8px;break-after:avoid}.brand{font-weight:bold;color:#346b75;border-bottom:2px solid #346b75;padding-bottom:10px}.meta{color:#59636e;margin:10px 0 20px}.totals{display:flex;gap:12px;margin:20px 0;flex-wrap:wrap}.totals div{flex:1;border:1px solid #d5dde1;padding:12px;min-width:130px}.totals small,.totals strong{display:block}.totals strong{font-size:18px;margin-top:6px}table{width:100%;border-collapse:collapse;margin-bottom:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #d5dde1;overflow-wrap:anywhere}th{background:#e9eef0}tr{break-inside:avoid}thead{display:table-header-group}.note{font-size:10px;color:#59636e}button{padding:10px 18px;margin-bottom:16px}@media print{button{display:none}body{margin:0;padding:0;max-width:none}}</style><style id="mobile-refinement-93">
+@media screen and (max-width:600px){
+html body main{width:100%!important;max-width:100%!important;padding:10px 10px calc(100px + env(safe-area-inset-bottom))!important}
+html body .topbar{padding:14px 12px!important;gap:8px!important}
+html body .topbar h1{font-size:21px!important;line-height:1.2}
+html body .topbar p{font-size:12px!important;line-height:1.4}
+html[data-debt-theme] body .tabs{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));padding:6px 3px calc(8px + env(safe-area-inset-bottom))!important;z-index:1000;gap:2px!important}
+html[data-debt-theme] body .tabs .tab{display:flex!important;flex-direction:column!important;justify-content:center;align-items:center;white-space:normal!important;text-align:center;line-height:1.15;font-size:10px!important;min-height:56px;padding:5px 2px!important;gap:4px!important}
+html body .tabs .tab svg{width:20px!important;height:20px!important;flex-shrink:0}
+html body main .panel{min-width:0!important;padding:12px!important;border-radius:13px!important}
+html body main .panel h2{font-size:18px!important}
+html body #stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+html body #stats .stat{min-width:0!important;padding:10px 8px!important}
+html body #stats .stat strong{font-size:clamp(15px,4.4vw,21px)!important;overflow-wrap:anywhere}
+html body #stats .stat:last-child{grid-column:1/-1}
+html body #transactions .filters{display:flex!important;flex-wrap:wrap!important;gap:8px!important;align-items:center}
+html[data-debt-theme] body #transactions .filters select#txMonthFilter,html[data-debt-theme] body #transactions .filters select#txCardFilter{flex:1 1 42%!important;width:auto!important;max-width:none!important;min-width:0!important;height:44px!important;font-size:14px!important}
+html body #transactions .tx-filter-pill{min-height:36px;padding:8px 10px!important}
+html body #payoff #payoffSummary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:0!important}
+html body #payoff #payoffSummary .compact-payoff-stat{min-width:0!important;padding:12px 5px!important;border:0!important;background:transparent!important}
+html body #payoff #payoffSummary .compact-payoff-stat strong{font-size:15px!important;overflow-wrap:anywhere}
+html body #payoff #payoffSummary .compact-payoff-stat small{font-size:11px!important}
+html body #payoff .payoff-month-content{padding:8px 6px!important}
+html body #payoff .payoff-month-group>summary{padding:14px 10px!important}
+html body #payoff .payoff-month-content>.payoff-period+.payoff-period{margin-top:10px!important}
+html body #payoff .payoff-period-summary{grid-template-columns:.65fr 1.2fr 1.2fr auto!important;gap:5px!important;padding:12px 7px!important}
+html body #payoff .payoff-period-summary-item strong{font-size:12px!important;overflow-wrap:anywhere}
+html body #payoff .payoff-main-row{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important;padding:10px 5px!important}
+html body #payoff .payoff-card-name{grid-column:1/-1;min-width:0}
+html body #payoff .payoff-main-value{min-width:0}
+html body #payoff .payoff-details-label{grid-column:1/-1;text-align:right}
+html body #payoff .payoff-page-nav{gap:8px!important}
+html body #payoff .payoff-page-nav button{min-height:44px}
+html body #plannerSummary.planner-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+html body #plannerSummary .planner-stat{min-height:95px!important;min-width:0!important}
+html body #settings .settings-row{gap:10px!important;flex-wrap:wrap}
+html body #settings .settings-copy{flex:1 1 145px;min-width:0}
+html body #settings .settings-footer-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+html body #settings .settings-footer-actions>:is(button,select){min-height:44px!important;flex:0 1 auto!important}
+html body :is(input,select,textarea){font-size:16px!important;max-width:100%;min-width:0}
+html body :is(input,select):not([type=checkbox]):not([type=radio]){min-height:44px}
+html body :is(.modal,dialog){max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - 24px)!important;overflow-y:auto}
+html body #debtToastHost{top:calc(10px + env(safe-area-inset-top))!important;right:10px!important;width:calc(100vw - 20px)!important}
+}
+</style></head><body><button onclick="window.print()">Print / Save as PDF</button><div class="brand">DEBT MANAGER</div><h1>'+heading+'</h1><div class="meta">Generated '+esc(new Date().toLocaleDateString())+(mode==='cards'?' · Current recorded balances':' · Period: '+esc(from.value||'Beginning')+' to '+esc(to.value||'Latest'))+'</div>'+body+'<p class="note">Based on records stored in Debt Manager. Not an official lender statement.</p></body></html>');win.document.close();dialog.close();
 };
 })();
 </script><style>#statementDialog{width:min(480px,94vw);padding:22px;border-radius:14px}#statementForm{display:grid;gap:14px}#statementForm label{display:grid;gap:6px}#statementDates:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:10px}#statementDates[hidden]{display:none!important}</style><style>
