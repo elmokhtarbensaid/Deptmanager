@@ -121,7 +121,7 @@ function calculatePayoff(){
       const from=iso(cursor),until=iso(endExclusive);
       const entries=(data.cards||[]).flatMap(c=>(c.transactions||[]).filter(t=>t.type==='payment'&&t.date>=from&&t.date<until).map(t=>({card:c.name,amount:Math.max(0,Number(t.amount)||0),date:t.date,id:t.id})));
       const actual=entries.reduce((sum,t)=>sum+t.amount,0);
-      if(end<=now||entries.length||cursor<=now){historical.push({period:++count,date:new Date(cursor),entries,actual,complete:end<=now});}else break;
+      if(end<=now){historical.push({period:++count,date:new Date(cursor),entries,actual,complete:end<=now});}else break;
       cursor=end;
     }
   }
@@ -157,11 +157,11 @@ function calculatePayoff(){
     let due=dueDateForMonth(today.getFullYear(),today.getMonth(),day);
     if(due<today)due=dueDateForMonth(today.getFullYear(),today.getMonth()+1,day);
     x.nextDue=due;
-    const previous=dueDateForMonth(due.getFullYear(),due.getMonth()-1,day);
+    
     const cycle=payoffCurrentCycle(x.card,today);
     x.min=cycle?.minimum??x.min;
     x.paidMin=cycle?.satisfied?x.min:Math.min(x.min,cycle?.paid||0);
-    if(date>due&&x.min-x.paidMin>0.005)dueWarnings.push(x.card.name+': next payday is after '+isoDate(due));
+    if(!Object.prototype.hasOwnProperty.call(data?.minimumAmountOverrides||{},cycle?.key||''))dueWarnings.push(x.card.name+': bank minimum not confirmed for '+isoDate(due));
   }
   while(s.some(x=>x.bal>0.005)&&period<max){
     period++;
@@ -204,7 +204,10 @@ function calculatePayoff(){
       lastMonth=month;lastYear=year;
     }
     const minimumPaidAtPeriodStart=new Map(s.map(x=>[x.card.id,x.paidMin]));
-    let rem=payoffBudget(frequency,period+historical.length,payment);
+    const activePeriodStart=new Date(date);const activePeriodEnd=new Date(date);if(frequency==='weekly')activePeriodEnd.setDate(activePeriodEnd.getDate()+7);else activePeriodEnd.setMonth(activePeriodEnd.getMonth()+1);
+    const recordedThisPeriod=period===1?(data.cards||[]).reduce((sum,c)=>sum+(c.transactions||[]).filter(t=>t.type==='payment'&&t.date>=isoDate(activePeriodStart)&&t.date<isoDate(activePeriodEnd)&&t.date<=isoDate(today)).reduce((v,t)=>v+Math.max(0,Number(t.amount)||0),0),0):0;
+    let rem=Math.max(0,payoffBudget(frequency,period+historical.length,payment)-recordedThisPeriod);
+    if(date<today)date=new Date(today);
     const absolutePeriod=period+historical.length;
     const fixedPayments=payoffCardOverrides()[frequency+':'+absolutePeriod]||{};
     const fixedIds=new Set();
@@ -248,18 +251,11 @@ function calculatePayoff(){
       const neededNow=Math.max(0,cumulativeDue-futureCapacity-committedNow);
       // Prefer consolidated payments of at least $25. A smaller payment is
       // allowed only when the due-date obligation cannot safely wait.
-      const mandatoryNow=x.nextDue<nextPayDate;
+      
       let desired=Math.ceil(neededNow*100)/100;
-      if(desired>0.005&&desired<25){
-        if(rem>=25&&x.bal>=25)desired=Math.min(25,outstanding);
-        else if(!mandatoryNow&&futureCapacity>=cumulativeDue-committedNow)desired=0;
-      }
+
       let v=Math.min(rem,x.bal,outstanding,desired);
-      if(v>0.005&&v<25&&!mandatoryNow){
-        // Do not create optional tiny transactions; only a genuine minimum
-        // deadline can justify an exception to the $25 preference.
-        v=0;
-      }
+
       if(v>0.005){
         x.bal-=v;x.paidMin+=v;rem-=v;totalPaid+=v;committedNow+=v;
         paid.set(x.card.id,(paid.get(x.card.id)||0)+v);
@@ -356,7 +352,7 @@ function calculatePayoff(){
     (due&&due>horizon?futureWarnings:nearWarnings).push(warning);
   }
   const warningRows=items=>items.slice(0,12).map(w=>'<div style="margin-top:5px">'+esc(w)+'</div>').join('')+(items.length>12?'<div style="margin-top:5px">And '+(items.length-12)+' more</div>':'');
-  const warningsHtml=(nearWarnings.length?'<div role="alert" style="margin:12px 0;padding:12px 14px;border:1px solid #e4a43a;border-radius:10px;background:#4b3218;color:#ffe1a1"><strong>⚠ Upcoming minimum payment warnings (next 45 days)</strong>'+warningRows(nearWarnings)+'<small>Check bank statements and recorded payments before paying.</small></div>':'')+
+  const warningsHtml=(nearWarnings.length?'<div role="alert" style="margin:12px 0;padding:12px 14px;border:1px solid #e4a43a;border-radius:10px;background:#4b3218;color:#ffe1a1"><strong>⚠ Upcoming minimum payment warnings (next 45 days)</strong>'+warningRows(nearWarnings)+'<small>Projected shortages are not bank notices. Verify statement minimums, statement dates and posted payments; payments may require processing time.</small></div>':'')+
     (futureWarnings.length?'<details style="margin:12px 0;padding:12px 14px;border:1px solid #496783;border-radius:10px;background:#132e4c;color:#d4e5f7"><summary style="cursor:pointer;font-weight:700">Future projected minimum shortfalls ('+futureWarnings.length+') — view details</summary><div style="margin-top:8px;font-size:12px">These are estimates for later billing cycles, not payments due today.</div>'+warningRows(futureWarnings)+'</details>':'');
   const groups=new Map();display.forEach(r=>{const key=r.period+pastCount;if(!groups.has(key))groups.set(key,{period:key,date:r.date,rows:[]});groups.get(key).rows.push(r)});
   const word=frequency==='weekly'?'Week':'Month';
