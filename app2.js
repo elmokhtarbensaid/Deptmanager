@@ -98,6 +98,7 @@ document.addEventListener('click',e=>{
  e.preventDefault();e.stopPropagation();payoffMinimumToggle(b.dataset.minimumToggle);
 });
 function calculatePayoff(){
+ window.dashboardPlan=null;
   const cards=sortedCards().filter(c=>balance(c)>0.005), frequency=$('#payoffFrequency').value||'monthly';
   const entered=Number($('#customPayment').value)||0, mins=cards.reduce((s,c)=>s+(cardMinimum(c)),0);
   const payment=entered>0?entered:(frequency==='weekly'?mins*12/52:mins), label=frequency==='weekly'?'week':'month';
@@ -375,6 +376,9 @@ function calculatePayoff(){
   const warningsHtml=manualChangesHtml()+recoveryHtml+(actionable.length?'<div role="alert" style="margin:12px 0;padding:12px 14px;border:1px solid #655743;border-radius:10px;background:#302e29;color:#e1d2ba"><strong>Upcoming payment shortages (next 45 days)</strong>'+warningRows(actionable)+(shortages.length?'<div style="margin-top:10px"><strong>Total projected shortfalls: '+money(totalShort)+'</strong></div>':'')+'<small>Estimates based on the current plan. Confirm bank minimums and posted payments; recalculate after changing the budget. Do not record a payment until made.</small></div>':'')+
     (unconfirmed.length?'<details style="margin:12px 0;padding:12px 14px;border:1px solid #494b53;border-radius:10px;background:#292b31;color:#cbd0d8"><summary style="cursor:pointer;font-weight:700">Estimated minimum payments ('+unconfirmed.length+')</summary><p>Optional: enter the actual bank minimum for the due month in the card editor to improve accuracy. These notices do not mean a payment is late.</p>'+warningRows(unconfirmed)+'</details>':'')+
     (futureWarnings.length?'<details style="margin:12px 0;padding:12px 14px;border:1px solid #494b53;border-radius:10px;background:#292b31;color:#cbd0d8"><summary style="cursor:pointer;font-weight:700">Future projected warnings ('+futureWarnings.length+')</summary>'+warningRows(futureWarnings)+'</details>':'');
+  const currentRows=display.filter(r=>r.period===1&&r.payment>.005);
+  window.dashboardPlan={key:dashboardPlanKey(),warnings:shortages.map(m=>m[1]+' — '+m[2]+' projected short by '+m[3]),current:display.length?{budget:payoffBudget(frequency,pastCount+1,payment),actual:(activeRecorded?.entries||[]).reduce((s,t)=>s+t.amount,0),rows:currentRows.map(r=>({card:r.card,payment:r.payment,date:localPayoffISO(r.date)}))}:null};
+  if(typeof renderDashboardExtras==='function')renderDashboardExtras();
   const groups=new Map();display.forEach(r=>{const key=r.period+pastCount;if(!groups.has(key))groups.set(key,{period:key,date:r.date,rows:[]});groups.get(key).rows.push(r)});
   const word=frequency==='weekly'?'Week':'Month';
     const renderRecorded=entries=>entries.map(t=>{
