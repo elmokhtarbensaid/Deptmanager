@@ -1,4 +1,7 @@
-<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Credit Card Manager</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Credit Cards"><meta name="theme-color" content="#141518"><link rel="stylesheet" href="style1.css?v=7"><link rel="stylesheet" href="style2.css?v=9"><style id="dark-theme-v1">
+<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Credit Card Manager</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Credit Cards"><meta name="theme-color" content="#141518"><link rel="stylesheet" href="style1.css?v=7"><link rel="stylesheet" href="style2.css?v=9">
+
+<style id="debt-manager-styles">
+
 :root{color-scheme:dark;--bg:#061329;--surface:#102644;--edge:#294a73;--muted:#a7bad4;--blue:#0867f9}
 html,body{background:var(--bg)!important;color:#f5f9ff!important}
 .topbar{background:linear-gradient(130deg,#061126,#102b50)!important;border-bottom:1px solid #234365;padding:22px 4%!important;align-items:flex-start}
@@ -34,7 +37,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 #authDialog{max-width:min(95vw,450px)}#authDialog::backdrop{background:#000a}
 @media(max-width:600px){.topbar{padding:17px 4%!important}.toolbar{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:6px!important}.toolbar>button,.toolbar .menu-group>button{width:100%;min-width:0!important;font-size:11px!important;padding:9px 3px!important}.toolbar .menu-group{min-width:0}.toolbar .menu-popup{right:0}.stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}.stat{padding:12px!important}.stat strong{font-size:clamp(15px,4.4vw,22px)!important}.panel{padding:13px!important}.tab{font-size:9px!important}.tab .nav-icon{font-size:19px}main{padding:15px 4% 110px!important}}
 @media(max-width:380px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.toolbar{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
-</style><style id="visual-polish-v2">
+
+
 .topbar{position:relative;padding-top:23px!important;padding-bottom:19px!important}
 .topbar>div:first-child{padding-left:52px;position:relative}
 .topbar>div:first-child:before{content:"";position:absolute;left:0;top:1px;width:40px;height:32px;border-radius:7px;background:linear-gradient(160deg,#44b6ff 0 20%,#0067f8 21% 100%);box-shadow:inset 0 -8px #064bb9,0 3px 12px #0004}
@@ -70,7 +74,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 .tab[data-tab="payoff"] .nav-icon{mask-image:url('https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/calculator.svg');-webkit-mask-image:url('https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/calculator.svg')}
 .tab[data-tab="planner"] .nav-icon{mask-image:url('https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/chart-no-axes-column-increasing.svg');-webkit-mask-image:url('https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/chart-no-axes-column-increasing.svg')}
 @media(max-width:600px){.topbar>div:first-child{padding-left:46px}.stats{gap:8px!important}.stat{grid-template-columns:36px minmax(0,1fr);column-gap:7px;padding:10px!important;min-height:90px}.stat:before{width:34px;height:34px;font-size:20px;border-radius:10px}.stat:nth-child(3):before{width:35px;height:35px;font-size:9px}.stat small{font-size:10px!important}.stat strong{font-size:clamp(14px,4vw,20px)!important}.panel-head{align-items:center!important;flex-wrap:nowrap!important}.panel-head button{min-width:110px!important;width:auto!important;font-size:12px}.toolbar button{font-size:11px!important}.account-card h3{font-size:16px}.tab .nav-icon{width:21px;height:21px}}
-</style><style id="contrast-fix-v3">
+
+
 /* Override mobile table-card white backgrounds and inherited pale text */
 @media(max-width:600px){
 #cards table tr,#transactions table tr{background:#122d4f!important;border:1px solid #3c5e87!important;border-radius:14px!important;box-shadow:0 4px 15px #0002!important}
@@ -87,7 +92,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 #cards table td .muted,#transactions table td .muted{color:#aac6e7!important}
 #cards table th,#transactions table th{color:#b2c9e5!important}
 #cards table td::before,#transactions table td::before{color:#adc8e8!important}
-</style><style id="ios-date-and-icon-fix">
+
+
 /* iOS date fields: keep native picker constrained to its own grid column */
 #payoff .calculator-grid,#payoff .calculator-grid>div,#firstPaymentDateLabel{min-width:0!important;max-width:100%!important}
 #firstPaymentDateLabel{overflow:hidden!important}
@@ -101,7 +107,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 .stat:nth-child(2):before{content:"▰"!important;font-size:25px!important}
 .stat:nth-child(4):before{content:"▦"!important;font-size:25px!important}
 .account-card:before{content:"💳"!important;font-size:21px!important;opacity:1!important}
-</style><style id="payoff-redesign-v4">
+
+
 #calculateBtn{display:none!important}
 #payoffSummary{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}
 #payoffSummary .summary-box{min-width:0;padding:15px!important}
@@ -116,7 +123,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 .payoff-period-summary-item small{font-size:10px!important}
 .payoff-period-chevron{font-size:17px!important;color:#69a9ff!important}
 @media(max-width:600px){#payoffSummary{grid-template-columns:repeat(2,minmax(0,1fr))!important}#payoffSummary .summary-box:first-child{grid-column:1/-1}#payoffSummary .summary-box strong{font-size:17px!important}#payoffSummary .summary-box:first-child strong{font-size:23px!important}#payoffSummary .summary-box{padding:12px!important}.payoff-period-collapsible>.payoff-period-summary{padding:13px 10px!important}}
-</style><style id="compact-payoff-params-v5">
+
+
 #payoff .calculator-grid{display:block!important;margin-bottom:12px!important}
 #payoff .calculator-grid>div:first-child{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:10px!important;row-gap:8px!important;align-items:end}
 #payoff .calculator-grid label{min-width:0!important;margin:0!important;font-size:12px!important;color:#c2d6ef!important}
@@ -129,7 +137,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 #payoff .calculator-grid>div:nth-child(2){margin-top:12px!important}
 #payoff .panel-head{margin-bottom:12px!important}
 @media(max-width:600px){#payoff .panel{padding:13px!important}#payoff .calculator-grid>div:first-child{gap:8px!important}#payoff .calculator-grid label select,#payoff .calculator-grid label input{font-size:14px!important}#payoff #firstPaymentDate{font-size:15px!important}}
-</style><style id="compact-payoff-summary-v6">
+
+
 #payoffSummary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin-top:12px!important}
 #payoffSummary .summary-box{grid-column:auto!important;min-width:0!important;min-height:0!important;padding:11px 12px!important;border-radius:13px!important;display:flex!important;flex-direction:column;justify-content:center;gap:4px!important}
 #payoffSummary .summary-box:first-child{grid-column:auto!important;background:linear-gradient(125deg,#1257bb,#163d7e)!important}
@@ -140,7 +149,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 #payoffSummary .summary-box:nth-child(6){grid-column:1/-1!important;display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:center!important}
 #payoffSummary .summary-box:nth-child(6) strong{white-space:nowrap}
 @media(min-width:800px){#payoffSummary{grid-template-columns:repeat(3,minmax(0,1fr))!important}#payoffSummary .summary-box:nth-child(6){grid-column:auto!important;flex-direction:column!important;align-items:flex-start!important}}
-</style><style id="payoff-reference-match-v7">
+
+
 #payoffSummary{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:9px!important;align-items:stretch}
 #payoffSummary .summary-box{grid-column:span 2!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;padding:12px!important;min-height:80px!important;background:linear-gradient(140deg,#133b65,#0b2342)!important;border:1px solid #2876c7!important;border-radius:16px!important}
 #payoffSummary .summary-box:nth-child(1),#payoffSummary .summary-box:nth-child(2){grid-column:span 3!important;background:linear-gradient(135deg,#113c70,#0d2c55)!important}
@@ -159,14 +169,16 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 #payoffSummary .summary-box:nth-child(6) .payoff-metric-text{flex:1;flex-direction:row;justify-content:space-between;align-items:center;gap:8px}
 #payoffSummary .summary-box:nth-child(6) strong{white-space:nowrap}
 @media(max-width:600px){#payoffSummary{gap:7px!important}#payoffSummary .summary-box{padding:9px 7px!important;gap:5px!important;min-height:73px!important;border-radius:13px!important}#payoffSummary .summary-box:before{flex-basis:24px;width:24px;height:24px;border-radius:7px;font-size:15px}#payoffSummary .summary-box small{font-size:9px!important}#payoffSummary .summary-box strong,#payoffSummary .summary-box:first-child strong{font-size:clamp(10px,2.7vw,15px)!important}#payoffSummary .summary-box:nth-child(1) strong,#payoffSummary .summary-box:nth-child(2) strong{font-size:clamp(13px,3.4vw,19px)!important}#payoffSummary .summary-box:nth-child(6){min-height:49px!important}}
-</style><style id="payoff-svg-icons-v8">
+
+
 #payoffSummary .summary-box:before{content:none!important;display:none!important}
 #payoffSummary .payoff-icon{flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border:1px solid #2689d7;border-radius:11px;background:linear-gradient(145deg,#0d4b83,#0b315e);color:#66d9ff}
 #payoffSummary .payoff-icon svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 #payoffSummary .summary-box:nth-child(6) .payoff-icon{flex-shrink:0}
 #payoffSummary .summary-box{align-items:center!important}
 @media(max-width:600px){#payoffSummary .payoff-icon{flex-basis:25px;width:25px;height:25px;border-radius:7px}#payoffSummary .payoff-icon svg{width:17px;height:17px}}
-</style><style id="payoff-unified-header-v9">
+
+
 #payoffSummary{position:relative!important}
 #payoffSummary .summary-box:nth-child(1),#payoffSummary .summary-box:nth-child(2){border:0!important;border-radius:0!important;background:linear-gradient(135deg,#123c70,#0d2c55)!important;min-height:88px!important}
 #payoffSummary .summary-box:nth-child(1){border-radius:17px 0 0 17px!important;padding-left:12px!important}
@@ -180,7 +192,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 #payoffSummary .summary-box:nth-child(6) .payoff-metric-text{display:flex!important;flex:1!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;min-height:32px!important}
 #payoffSummary .summary-box:nth-child(6) small,#payoffSummary .summary-box:nth-child(6) strong{display:block!important;margin:0!important;line-height:1.25!important}
 @media(max-width:600px){#payoffSummary .summary-box:nth-child(1),#payoffSummary .summary-box:nth-child(2){min-height:74px!important}#payoffSummary .summary-box:nth-child(6){min-height:52px!important}}
-</style><style id="app-icon-completeness-v10">
+
+
 /* Consistent iconography across existing app; never substitute symbols for account data. */
 .toolbar>button,.toolbar .menu-group>button{gap:7px!important}
 .ui-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:19px;height:19px;vertical-align:middle}
@@ -212,7 +225,8 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 .tx-type-icon[data-type="purchase"],.tx-type-icon[data-type="fee"]{background:#304461;color:#e1edff}
 .tx-type-icon[data-type="interest"]{background:#34476b;color:#d9e6ff}
 @media(max-width:600px){.stat .stat-symbol{width:34px;height:34px;border-radius:10px}.stat .stat-symbol .ui-icon{width:20px;height:20px}.stat:nth-child(3) .stat-symbol{width:35px;height:35px;font-size:9px}.toolbar .ui-icon{width:16px;height:16px}.issuer-mark{min-height:30px;min-width:48px}}
-</style><style id="credit-card-rows-v11">
+
+
 /* Mobile-friendly compact account rows matching the supplied reference. */
 #cards .table-wrap{overflow:visible!important}
 #cards table,#cards tbody{display:block!important;width:100%!important}
@@ -238,7 +252,9 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 #cards #cardsTable tr .card-extra .secondary{background:#244365!important}
 #cards #cardsTable tr .card-extra .danger{background:#68253a!important}
 @media(max-width:390px){#cards #cardsTable tr{grid-template-columns:52px minmax(0,1fr) auto 12px!important;gap:2px 6px!important;padding:8px!important}#cards #cardsTable td[data-label="Card"] .issuer-mark{width:48px;min-width:48px;max-width:48px}#cards #cardsTable td[data-label="Card"] strong{font-size:11px!important}#cards #cardsTable td[data-label="Balance"]{font-size:12px!important}}
-</style><style id="clickable-credit-rows-v12">#cards #cardsTable tr.card-row-clickable{cursor:pointer;touch-action:manipulation}#cards #cardsTable tr.card-row-clickable:focus-visible{outline:2px solid #68b9ff;outline-offset:2px}#cards #cardsTable tr.card-row-clickable:active{filter:brightness(1.12)}</style><style id="bank-logo-sizing-v14">
+
+#cards #cardsTable tr.card-row-clickable{cursor:pointer;touch-action:manipulation}#cards #cardsTable tr.card-row-clickable:focus-visible{outline:2px solid #68b9ff;outline-offset:2px}#cards #cardsTable tr.card-row-clickable:active{filter:brightness(1.12)}
+
 /* Logo-specific visual sizing, retaining full wordmarks where necessary. */
 .issuer-mark:has(.bank-logo-img){position:relative;isolation:isolate;overflow:hidden!important;background:#fff!important;padding:0!important}
 .issuer-mark .bank-logo-img{width:100%!important;height:100%!important;max-height:none!important;object-fit:contain!important;transform-origin:center center}
@@ -249,26 +265,33 @@ th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{bo
 .issuer-mark[data-issuer="truist"]{background:#2c194b!important;border-color:#62488d!important}
 .issuer-mark[data-issuer="truist"] .bank-logo-img{transform:scale(1.65)}
 .issuer-mark[data-issuer="capital"] .bank-logo-img,.issuer-mark[data-issuer="ollo"] .bank-logo-img{transform:scale(1)}
-</style><style id="truist-purple-wordmark-v15">
+
+
 /* Show a large purple Truist wordmark on a neutral logo tile. */
 .issuer-mark[data-issuer="truist"]{background:#fff!important;border-color:#7c6b9d!important;padding:2px!important}
 .issuer-mark[data-issuer="truist"] .bank-logo-img{display:none!important}
 .issuer-mark[data-issuer="truist"]::after{content:"TRUIST";display:flex;align-items:center;justify-content:center;position:absolute;inset:0;color:#47216c;font-weight:900;font-family:Arial,Helvetica,sans-serif;font-size:clamp(11px,2.7vw,16px);letter-spacing:-.5px;line-height:1}
-</style><style id="truist-logo-image-v16">.issuer-mark[data-issuer="truist"]{background:#fff!important;padding:1px!important}.issuer-mark[data-issuer="truist"]::after{display:none!important}.issuer-mark[data-issuer="truist"] .bank-logo-img{display:block!important;transform:scale(1.12)!important;object-fit:contain!important}</style><style id="truist-original-image-v17">.issuer-mark[data-issuer="truist"]{background:#fff!important;padding:1px!important}.issuer-mark[data-issuer="truist"]::after{display:none!important}.issuer-mark[data-issuer="truist"] .bank-logo-img{display:block!important;transform:scale(1.1)!important;object-fit:contain!important}</style><style id="dashboard-only-summary-v18">
+
+.issuer-mark[data-issuer="truist"]{background:#fff!important;padding:1px!important}.issuer-mark[data-issuer="truist"]::after{display:none!important}.issuer-mark[data-issuer="truist"] .bank-logo-img{display:block!important;transform:scale(1.12)!important;object-fit:contain!important}
+.issuer-mark[data-issuer="truist"]{background:#fff!important;padding:1px!important}.issuer-mark[data-issuer="truist"]::after{display:none!important}.issuer-mark[data-issuer="truist"] .bank-logo-img{display:block!important;transform:scale(1.1)!important;object-fit:contain!important}
+
 /* Dashboard shows financial overview only; other tabs focus on their own content. */
 #dashboard > .panel{display:none!important}
 #stats{display:none!important}
 body:has(#dashboard.tab-panel.active) #stats{display:grid!important}
-</style><style id="inline-sync-account-v19">
+
+
 #syncAccountInline{display:none;margin:-8px 0 14px;padding:0 16px 12px 56px;background:#0c2c32;color:#a7dfc8;border:1px solid #19c777;border-top:0;border-radius:0 0 15px 15px;font-size:12px;overflow-wrap:anywhere}
 #status:has(+ #syncAccountInline:not(:empty)){border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;margin-bottom:0!important;border-bottom:0!important}
 #syncAccountInline:not(:empty){display:block}
 #accountStatus{display:none!important}
-</style><style id="sync-single-card-v20">
+
+
 /* Merge cloud status and account into one visually continuous banner. */
 #status:has(+ #syncAccountInline:not(:empty)){border-bottom:0!important;border-radius:16px 16px 0 0!important;padding-bottom:5px!important;margin-bottom:0!important}
 #syncAccountInline:not(:empty){display:block!important;background:#0c2c32!important;border:1px solid #19c777!important;border-top:0!important;border-radius:0 0 16px 16px!important;margin:0 0 16px!important;padding:0 16px 13px 56px!important;color:#a7dfc8!important;font-size:12px!important;text-align:left!important;line-height:1.4!important}
-</style><style id="transactions-compact-v21">
+
+
 #transactions .table-wrap{overflow:visible!important}
 #transactions table,#transactions tbody{display:block;width:100%}
 #transactions thead{display:none!important}
@@ -301,13 +324,15 @@ body:has(#dashboard.tab-panel.active) #stats{display:grid!important}
 #transactions .tx-card-select{width:100%;margin-top:6px;font-size:12px}
 #transactions #txTypeFilter{display:none!important}
 @media(max-width:400px){#transactions .tx-filter-pill{padding:7px 9px;font-size:10px}#transactions .tx-month-picker{max-width:122px;font-size:10px!important}#txTable .tx-row-copy strong{font-size:11px!important}#txTable .tx-row-amount{font-size:12px}}
-</style><style id="tx-left-align-v22">
+
+
 #txTable tr.tx-compact-row td.tx-main{display:flex!important;flex-direction:row!important;align-items:center!important;text-align:left!important;width:100%!important;box-sizing:border-box!important}
 #txTable .tx-row-copy{display:flex!important;flex:1 1 0!important;min-width:0!important;align-items:flex-start!important;text-align:left!important;margin:0!important}
 #txTable .tx-row-copy strong,#txTable .tx-row-copy small{text-align:left!important;width:100%!important}
 #txTable .tx-row-amount{margin-left:auto!important;flex:0 0 auto!important;text-align:right!important}
 #txTable .tx-chevron{flex:0 0 auto!important}
-</style><style id="compact-payoff-layout-v23">
+
+
 #payoff .calculator-grid{display:block!important}
 #payoff .calculator-grid>div:first-child{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px 12px!important}
 #payoff .calculator-grid>div:first-child>label{margin:0!important;min-width:0!important}
@@ -328,26 +353,31 @@ body:has(#dashboard.tab-panel.active) #stats{display:grid!important}
 #payoff .compact-payoff-stat strong{font-size:clamp(12px,3.3vw,20px);line-height:1.2;overflow-wrap:anywhere;color:white}
 #payoff .compact-payoff-date{font-size:10px;color:#b8d4f2;line-height:1.3}
 @media(max-width:380px){#payoff .compact-payoff-stat strong{font-size:12px}#payoff .compact-payoff-stat{padding:4px}}
-</style><style id="payoff-fields-side-by-side-v24">
+
+
 #payoff .calculator-grid>div:first-child{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:10px!important;row-gap:8px!important}
 #payoff .calculator-grid>div:first-child>label:has(#customPayment){grid-column:1!important;grid-row:auto!important;min-width:0!important}
 #payoff .calculator-grid>div:first-child>label:has(#firstPaymentDate){grid-column:2!important;grid-row:auto!important;min-width:0!important}
 #payoff #customPayment,#payoff #firstPaymentDate{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
 #payoff #firstPaymentDate{font-size:clamp(11px,3vw,14px)!important;padding-left:8px!important;padding-right:4px!important}
 #payoff .calculator-grid>div:first-child>label:has(#customPayment),#payoff .calculator-grid>div:first-child>label:has(#firstPaymentDate){overflow:hidden}
-</style><style id="payoff-four-metrics-v25">
+
+
 #payoff #payoffSummary{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 #payoff #payoffSummary .compact-payoff-stat{padding:7px 4px!important;gap:5px!important}
 #payoff #payoffSummary .compact-payoff-stat strong{font-size:clamp(11px,2.6vw,18px)!important;line-height:1.22!important}
 #payoff #payoffSummary .compact-payoff-stat small{font-size:clamp(9px,2.1vw,12px)!important}
 #payoff #payoffSummary .compact-stat-icon{font-size:20px!important}
 @media(max-width:420px){#payoff #payoffSummary .compact-payoff-stat{padding:6px 3px!important}#payoff #payoffSummary .compact-payoff-stat strong{font-size:clamp(10px,2.7vw,13px)!important}}
-</style><style id="payoff-date-vertical-center-v26">
+
+
 #payoff #firstPaymentDate{height:48px!important;min-height:48px!important;line-height:normal!important;display:block!important;box-sizing:border-box!important;padding-top:0!important;padding-bottom:0!important;align-content:center!important}
 #payoff #firstPaymentDate::-webkit-date-and-time-value{min-height:48px!important;display:flex!important;align-items:center!important;text-align:left!important}
 #payoff #firstPaymentDate::-webkit-datetime-edit{display:inline-flex!important;align-items:center!important;height:100%!important;line-height:normal!important}
 #payoff #firstPaymentDate::-webkit-calendar-picker-indicator{align-self:center!important}
-</style><style id="payoff-metric-svg-icons-v27">#payoff .compact-stat-icon{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:28px!important;height:28px!important;color:#5eb9ff!important}#payoff .compact-stat-icon svg{display:block;width:25px;height:25px;stroke:currentColor}#payoff .compact-payoff-stat:nth-child(3) .compact-stat-icon{color:#65ed9c!important}</style><style id="payoff-schedule-contrast-v28">
+
+#payoff .compact-stat-icon{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:28px!important;height:28px!important;color:#5eb9ff!important}#payoff .compact-stat-icon svg{display:block;width:25px;height:25px;stroke:currentColor}#payoff .compact-payoff-stat:nth-child(3) .compact-stat-icon{color:#65ed9c!important}
+
 /* Keep every expanded payoff schedule row readable in dark mode. */
 #payoff #amortizationTable .payoff-payment,
 #payoff #amortizationTable .payoff-payment summary,
@@ -367,7 +397,8 @@ background:#142e50!important;color:#f5f9ff!important;
 #payoff #amortizationTable .payoff-payment .payoff-details-label span{color:#76b6ff!important}
 #payoff #amortizationTable .payoff-payment .payoff-details{border-top-color:#345578!important}
 #payoff #amortizationTable .payoff-payment{border-bottom-color:#345578!important}
-</style><style id="payoff-details-centered-v29">
+
+
 /* Center each detail field within its own equal-width column. */
 #payoff #amortizationTable .payoff-payment .payoff-details{
   display:grid!important;
@@ -389,22 +420,26 @@ background:#142e50!important;color:#f5f9ff!important;
  }
  #payoff #amortizationTable .payoff-payment .payoff-details strong{overflow-wrap:anywhere}
 }
-</style><style id="header-sync-strip-v30">
+
+
 .topbar{display:flex!important;flex-direction:column!important;align-items:stretch!important}
 .topbar>.header-sync-strip{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:0!important;width:100%!important;margin-top:12px!important;border:1px solid #1fc47d!important;border-radius:13px!important;background:#0d2d32!important;overflow:hidden!important;box-sizing:border-box!important}
 .topbar .header-sync-strip>#status,.topbar .header-sync-strip>#syncAccountInline{margin:0!important;padding:10px 12px!important;min-height:0!important;width:auto!important;max-width:none!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;font-size:clamp(10px,2.5vw,14px)!important;line-height:1.35!important;color:#b9f4d7!important;overflow-wrap:anywhere!important;word-break:break-word!important}
 .topbar .header-sync-strip>#status{border-right:1px solid #287d66!important;font-weight:650!important}
 .topbar .header-sync-strip>#syncAccountInline:empty{display:none!important}
 @media(max-width:420px){.topbar .header-sync-strip>#status,.topbar .header-sync-strip>#syncAccountInline{padding:9px 6px!important;font-size:11px!important}}
-</style><style id="header-sync-width-v31">
+
+
 /* Reserve more room for the account email than the short sync status. */
 .topbar>.header-sync-strip{grid-template-columns:minmax(0,0.34fr) minmax(0,0.66fr)!important}
 .topbar .header-sync-strip>#status,.topbar .header-sync-strip>#syncAccountInline{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:normal!important;word-break:normal!important}
 @media(max-width:420px){.topbar>.header-sync-strip{grid-template-columns:minmax(0,0.32fr) minmax(0,0.68fr)!important}.topbar .header-sync-strip>#status,.topbar .header-sync-strip>#syncAccountInline{font-size:clamp(9px,2.35vw,11px)!important;padding-inline:4px!important}}
-</style><style id="tx-two-details-v32">
+
+
 #transactions .tx-detail-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;align-items:center!important}
 #transactions .tx-detail-grid>span{min-width:0!important;text-align:center!important;overflow-wrap:anywhere!important}
-</style><style id="tx-three-columns-v33">
+
+
 /* Transaction detail row: card, balance and utilization always side by side. */
 #txTable .tx-detail-grid,
 #transactions #txTable .tx-detail-grid{
@@ -416,7 +451,8 @@ background:#142e50!important;color:#f5f9ff!important;
 }
 #txTable .tx-detail-grid>span{min-width:0!important;display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important;gap:4px!important;overflow-wrap:anywhere!important}
 #txTable .tx-detail-grid strong{max-width:100%!important;overflow-wrap:anywhere!important}
-</style><style id="header-status-clean-v34">
+
+
 /* One stable neutral banner: status updates never alter its outer border. */
 .topbar>.header-sync-strip{
  display:grid!important;
@@ -470,7 +506,10 @@ background:#142e50!important;color:#f5f9ff!important;
  .topbar>.header-sync-strip>#status:has(+ #syncAccountInline:not(:empty)),
  .topbar>.header-sync-strip>#syncAccountInline:not(:empty){font-size:10px!important;padding:9px 4px!important;min-height:36px!important}
 }
-</style><style>.planner-work-settings{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0;padding:12px 14px;background:#102b4b;border:1px solid #31557a;border-radius:12px;color:#e9f4ff}.planner-work-settings label{font-weight:700}.planner-work-settings select{width:auto;min-width:105px;max-width:150px;background:#081c35;color:#fff;border:1px solid #47688b;border-radius:8px;padding:8px}.planner-work-settings .muted{font-size:12px}.planner-one-time{margin-top:18px;padding:14px;background:#102b4b;border:1px solid #31557a;border-radius:14px}.planner-one-time .planner-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.planner-one-time .planner-section-head h3{margin:0}.planner-one-time .planner-list{margin-top:12px}@media(max-width:450px){.planner-one-time .planner-section-head button{font-size:12px;padding:9px}.planner-work-settings{gap:8px}}</style><style>#plannerSummary.planner-summary{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin:12px 0 18px!important}#plannerSummary .planner-stat{min-width:0;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:14px 8px!important;border:1px solid #3972a5;border-radius:14px;background:linear-gradient(150deg,#14385e,#0a203b);color:#fff}#plannerSummary .planner-stat small{font-size:13px;line-height:1.25;color:#d5e4f6}#plannerSummary .planner-stat strong{font-size:clamp(15px,2vw,24px);line-height:1.2;overflow-wrap:anywhere}#plannerSummary .planner-stat-icon{font-size:23px;color:#5bbdff}#plannerSummary .planner-stat:nth-child(2) strong{color:#61e6a0}#plannerSummary .planner-stat:nth-child(3) .planner-stat-icon{color:#ffbd59}#plannerSummary .planner-stat:nth-child(4) strong{color:#63dcff}#plannerSummary .planner-day-control{display:flex;align-items:center;justify-content:space-around;width:100%;gap:5px}#plannerSummary .planner-day-control button{min-width:34px;min-height:34px;padding:0;background:#234e7b;border:0;border-radius:9px;color:#fff;font-size:22px;cursor:pointer}#plannerSummary .planner-day-control strong{font-size:23px}@media(max-width:650px){#plannerSummary.planner-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}#plannerSummary .planner-stat{min-height:112px;padding:10px 5px!important}#plannerSummary .planner-stat small{font-size:12px}#plannerSummary .planner-stat strong{font-size:clamp(15px,4.2vw,21px)}} </style><style id="payoff-recorded-color-inherit">
+
+.planner-work-settings{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0;padding:12px 14px;background:#102b4b;border:1px solid #31557a;border-radius:12px;color:#e9f4ff}.planner-work-settings label{font-weight:700}.planner-work-settings select{width:auto;min-width:105px;max-width:150px;background:#081c35;color:#fff;border:1px solid #47688b;border-radius:8px;padding:8px}.planner-work-settings .muted{font-size:12px}.planner-one-time{margin-top:18px;padding:14px;background:#102b4b;border:1px solid #31557a;border-radius:14px}.planner-one-time .planner-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.planner-one-time .planner-section-head h3{margin:0}.planner-one-time .planner-list{margin-top:12px}@media(max-width:450px){.planner-one-time .planner-section-head button{font-size:12px;padding:9px}.planner-work-settings{gap:8px}}
+#plannerSummary.planner-summary{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin:12px 0 18px!important}#plannerSummary .planner-stat{min-width:0;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:14px 8px!important;border:1px solid #3972a5;border-radius:14px;background:linear-gradient(150deg,#14385e,#0a203b);color:#fff}#plannerSummary .planner-stat small{font-size:13px;line-height:1.25;color:#d5e4f6}#plannerSummary .planner-stat strong{font-size:clamp(15px,2vw,24px);line-height:1.2;overflow-wrap:anywhere}#plannerSummary .planner-stat-icon{font-size:23px;color:#5bbdff}#plannerSummary .planner-stat:nth-child(2) strong{color:#61e6a0}#plannerSummary .planner-stat:nth-child(3) .planner-stat-icon{color:#ffbd59}#plannerSummary .planner-stat:nth-child(4) strong{color:#63dcff}#plannerSummary .planner-day-control{display:flex;align-items:center;justify-content:space-around;width:100%;gap:5px}#plannerSummary .planner-day-control button{min-width:34px;min-height:34px;padding:0;background:#234e7b;border:0;border-radius:9px;color:#fff;font-size:22px;cursor:pointer}#plannerSummary .planner-day-control strong{font-size:23px}@media(max-width:650px){#plannerSummary.planner-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}#plannerSummary .planner-stat{min-height:112px;padding:10px 5px!important}#plannerSummary .planner-stat small{font-size:12px}#plannerSummary .planner-stat strong{font-size:clamp(15px,4.2vw,21px)}} 
+
 /* Historical payment rows inherit the paid/partial period's color, including expanded details. */
 #payoff #amortizationTable .payoff-history-period .payoff-recorded-payment,
 #payoff #amortizationTable .payoff-history-period .payoff-recorded-payment > summary,
@@ -489,7 +528,8 @@ background:#142e50!important;color:#f5f9ff!important;
 #payoff #amortizationTable .payoff-history-period .payoff-recorded-payment .payoff-details strong {
   color:#83e9ba !important;
 }
-</style><style id="payoff-pending-period-row-style">
+
+
 #payoff #amortizationTable .payoff-history-period .payoff-pending-payment,
 #payoff #amortizationTable .payoff-history-period .payoff-pending-payment > summary,
 #payoff #amortizationTable .payoff-history-period .payoff-pending-payment .payoff-main-row,
@@ -499,7 +539,8 @@ background:#142e50!important;color:#f5f9ff!important;
 #payoff #amortizationTable .payoff-history-period .payoff-pending-payment{
   border-bottom:1px solid rgba(255,255,255,.17) !important;
 }
-</style><style id="paid-in-full-credit-card-v26">
+
+
 /* Emerald paid-in-full styling, scoped to the credit card list. */
 #cards #cardsTable tr.card-paid-in-full{
   background:linear-gradient(125deg,#145348 0%,#10463e 55%,#0c3834 100%)!important;
@@ -514,7 +555,8 @@ background:#142e50!important;color:#f5f9ff!important;
   content:"✓ Paid in Full";display:block;color:#83e9ba;font-size:10px;font-weight:700;line-height:1.1;
 }
 #cards #cardsTable tr.card-paid-in-full .card-extra{border-top-color:rgba(131,233,186,.3)!important}
-</style><style id="credit-card-left-alignment-v27">
+
+
 /* Keep identity text anchored immediately after the logo on all screen sizes. */
 #cards #cardsTable td[data-label="Card"]{
   justify-content:flex-start!important;
@@ -539,7 +581,8 @@ background:#142e50!important;color:#f5f9ff!important;
   margin-right:0!important;
   width:100%;
 }
-</style><style id="payoff-matched-input-heights-v29">
+
+
 /* Match both payoff inputs without inheriting the label's square corners. */
 #payoff .calculator-grid>div:first-child>label:has(#customPayment),
 #payoff .calculator-grid>div:first-child>label:has(#firstPaymentDate){
@@ -570,7 +613,8 @@ background:#142e50!important;color:#f5f9ff!important;
   display:flex!important;align-items:center!important;
   min-height:0!important;padding:0!important;line-height:normal!important;
 }
-</style><style id="transaction-modal-date-sizing-v31">
+
+
 /* Uniform transaction form controls, including iOS native date control. */
 #modal .modal-box,#modal #modalForm,#modal #modalForm label{
   box-sizing:border-box!important;min-width:0!important;max-width:100%!important;
@@ -608,7 +652,8 @@ background:#142e50!important;color:#f5f9ff!important;
 #modal #modalForm input[type="date"]::-webkit-calendar-picker-indicator{
   margin:0!important;vertical-align:middle!important;
 }
-</style><style id="compact-official-bank-logo-tiles-v32">
+
+
 /* Uniform compact tiles matching the approved preview; retain existing data and controls. */
 #cards #cardsTable tr{grid-template-columns:52px minmax(0,1fr) auto 14px!important;min-height:72px!important;padding:10px 11px!important;gap:2px 10px!important;border-radius:14px!important}
 #cards #cardsTable td[data-label="Card"]{gap:11px!important}
@@ -640,8 +685,8 @@ background:#142e50!important;color:#f5f9ff!important;
   #cards #cardsTable td[data-label="Card"] strong{font-size:11px!important}
   #cards #cardsTable td[data-label="Balance"]{font-size:12px!important}
 }
-</style>
-<style id="graphite-depth-v1">
+
+
 :root{--bg:#141518;--surface:#222429;--edge:#3b3e45;--muted:#b8bec8;--blue:#729bff}
 html,body{background:#141518!important;color:#f3f4f6!important}
 .topbar,.tabs{background:#1c1e22!important;border-color:#3b3e45!important}
@@ -659,8 +704,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .progress,.goal-progress{background:#41454d!important}
 th,td,.planner-item,.planner-section-head,.payoff-payment,.payoff-period-body{border-color:#41454d!important}
 @media(max-width:600px){#cards table tr,#transactions table tr{background:#24262b!important;border-color:#41454d!important;box-shadow:0 3px 0 #101114,0 6px 12px #0004!important}#cards table td,#transactions table td{border-color:#41454d!important}}
-</style>
-</head><body><header class="topbar"><div><h1>Credit Card Manager</h1><p>Track balances, interest, payments and payoff plans.</p></div><div class="toolbar"><button id="accountBtn" class="secondary">Sign In / Sync</button><button id="syncNowBtn" class="secondary" style="display:none">Sync Now</button><button id="openBtn" class="secondary">Open Database</button><button id="saveBtn" class="primary">Save Database</button><button id="importJsonBtn" class="secondary">Import JSON</button><button id="downloadBtn" class="secondary">Export JSON</button><input id="jsonFileInput" type="file" accept=".json,application/json" hidden></div><div class="header-sync-strip" aria-label="Cloud sync and account status"><div id="status" class="status">Cloud sync: not signed in</div><div id="syncAccountInline" class="sync-account-inline" aria-live="polite"></div></div></header><main><section class="stats" id="stats"></section><div class="tabs"><button class="tab active" data-tab="dashboard"><span class="nav-icon">⌂</span>Dashboard</button><button class="tab" data-tab="cards"><span class="nav-icon">▣</span>Credit Cards</button><button class="tab" data-tab="transactions"><span class="nav-icon">⇄</span>Transactions</button><button class="tab" data-tab="payoff"><span class="nav-icon">▦</span>Payoff Calculator</button><button class="tab" data-tab="planner"><span class="nav-icon">▥</span>Income Planner</button></div><section id="dashboard" class="tab-panel active"><div class="panel"><div class="panel-head"><h2>Accounts</h2><button class="primary" id="addCardDash">Add Card</button></div><div id="dashboardCards" class="card-grid"></div></div></section><section id="cards" class="tab-panel"><div class="panel"><div class="panel-head"><h2>Credit Cards</h2><button class="primary" id="addCardBtn">Add Card</button></div><div class="table-wrap"><table><thead><tr><th>Card</th><th>Balance</th><th>Limit</th><th>APR</th><th>Est. minimum</th><th>Due</th><th>Actions</th></tr></thead><tbody id="cardsTable"></tbody></table></div></div></section><section id="transactions" class="tab-panel"><div class="panel"><div class="panel-head"><h2>Transactions</h2><button class="primary" id="addTxBtn">Add Transaction</button></div><div class="filters"><select id="txCardFilter"><option value="">All cards</option></select><select id="txTypeFilter"><option value="">All types</option><option value="purchase">Spending</option><option value="payment">Payment</option><option value="interest">Interest</option><option value="fee">Late fee / fee</option><option value="credit">Credit / adjustment</option></select></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Card</th><th>Type</th><th>Description</th><th>Amount</th><th>Balance After</th><th>Actions</th></tr></thead><tbody id="txTable"></tbody></table></div></div></section><section id="payoff" class="tab-panel"><div class="panel"><div class="panel-head"><h2>Payoff Calculator</h2></div><div class="calculator-grid"><div><label>Payment frequency<select id="payoffFrequency"><option value="monthly">Monthly</option><option value="weekly">Weekly</option></select></label><label>Payment amount<input id="customPayment" type="number" min="0" step="0.01" placeholder="Use combined minimums"></label><label id="firstPaymentDateLabel">Start date<input id="firstPaymentDate" type="date"></label><p class="muted payoff-note">Cards below $150 are paid off first (smallest balance first). Then remaining cards receive their minimum payments. Any extra goes to the highest-APR card first.</p><button class="primary" id="calculateBtn" style="display:none" aria-hidden="true" tabindex="-1">Calculate Payoff</button></div><div id="payoffSummary" class="payoff-summary"></div></div><div class="payoff-schedule" id="amortizationTable"></div></div></section><section id="planner" class="tab-panel"><div class="panel"><div class="panel-head"><div><h2>Income Planner</h2><p class="muted planner-subtitle">Track recurring expenses and savings goals, then see the daily income needed to cover them.</p></div></div><div id="plannerSummary" class="planner-summary"></div><div class="planner-grid"><div class="planner-column"><div class="planner-section-head"><h3>Expenses</h3><button class="primary" id="addExpenseBtn" type="button" onclick="addExpense()">+ Add Expense</button></div><div id="expensesList" class="planner-list"></div></div><div class="planner-column"><div class="planner-section-head"><h3>Goals</h3><button class="primary" id="addGoalBtn" type="button" onclick="addGoal()">+ Add Goal</button></div><div id="goalsList" class="planner-list"></div></div></div><div class="planner-one-time"><div class="planner-section-head"><h3>Non-fixed Expenses</h3><button class="primary" id="addOneTimeBtn" type="button">+ Add Spending</button></div><p class="muted">Dated spending is included in the week it occurred, without repeating in future weeks.</p><div id="oneTimeExpensesList" class="planner-list"></div></div></div></section></main><div class="modal hidden" id="modal"><div class="modal-box"><div class="modal-head"><h2 id="modalTitle"></h2><button class="icon" id="closeModal">×</button></div><form id="modalForm"></form></div></div><dialog id="authDialog"><form method="dialog" id="authForm"><h3>Sign in to sync</h3><p>Use the same account on your PC and iPhone.</p><label>Email<input id="authEmail" type="email" required></label><label>Password<input id="authPassword" type="password" minlength="6" required></label><div class="form-actions"><button type="button" class="secondary" id="closeAuthBtn">Cancel</button><button type="button" class="secondary" id="signUpBtn">Create Account</button><button>Sign In</button></div><p id="authMessage"></p><button type="button" class="danger" id="signOutBtn" style="display:none">Sign Out</button></form></dialog><div id="accountStatus" aria-live="polite" style="display:none"></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="app1.js?v=8"></script><script src="app2.js?v=50"></script><script src="app3.js?v=48"></script><script src="app5.js?v=6"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js?v=48").catch(console.error))}</script><script>
+
+</style></head><body><header class="topbar"><div><h1>Credit Card Manager</h1><p>Track balances, interest, payments and payoff plans.</p></div><div class="toolbar"><button id="accountBtn" class="secondary">Sign In / Sync</button><button id="syncNowBtn" class="secondary" style="display:none">Sync Now</button><button id="openBtn" class="secondary">Open Database</button><button id="saveBtn" class="primary">Save Database</button><button id="importJsonBtn" class="secondary">Import JSON</button><button id="downloadBtn" class="secondary">Export JSON</button><input id="jsonFileInput" type="file" accept=".json,application/json" hidden></div><div class="header-sync-strip" aria-label="Cloud sync and account status"><div id="status" class="status">Cloud sync: not signed in</div><div id="syncAccountInline" class="sync-account-inline" aria-live="polite"></div></div></header><main><section class="stats" id="stats"></section><div class="tabs"><button class="tab active" data-tab="dashboard"><span class="nav-icon">⌂</span>Dashboard</button><button class="tab" data-tab="cards"><span class="nav-icon">▣</span>Credit Cards</button><button class="tab" data-tab="transactions"><span class="nav-icon">⇄</span>Transactions</button><button class="tab" data-tab="payoff"><span class="nav-icon">▦</span>Payoff Calculator</button><button class="tab" data-tab="planner"><span class="nav-icon">▥</span>Income Planner</button></div><section id="dashboard" class="tab-panel active"><div class="panel"><div class="panel-head"><h2>Accounts</h2><button class="primary" id="addCardDash">Add Card</button></div><div id="dashboardCards" class="card-grid"></div></div></section><section id="cards" class="tab-panel"><div class="panel"><div class="panel-head"><h2>Credit Cards</h2><button class="primary" id="addCardBtn">Add Card</button></div><div class="table-wrap"><table><thead><tr><th>Card</th><th>Balance</th><th>Limit</th><th>APR</th><th>Est. minimum</th><th>Due</th><th>Actions</th></tr></thead><tbody id="cardsTable"></tbody></table></div></div></section><section id="transactions" class="tab-panel"><div class="panel"><div class="panel-head"><h2>Transactions</h2><button class="primary" id="addTxBtn">Add Transaction</button></div><div class="filters"><select id="txCardFilter"><option value="">All cards</option></select><select id="txTypeFilter"><option value="">All types</option><option value="purchase">Spending</option><option value="payment">Payment</option><option value="interest">Interest</option><option value="fee">Late fee / fee</option><option value="credit">Credit / adjustment</option></select></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Card</th><th>Type</th><th>Description</th><th>Amount</th><th>Balance After</th><th>Actions</th></tr></thead><tbody id="txTable"></tbody></table></div></div></section><section id="payoff" class="tab-panel"><div class="panel"><div class="panel-head"><h2>Payoff Calculator</h2></div><div class="calculator-grid"><div><label>Payment frequency<select id="payoffFrequency"><option value="monthly">Monthly</option><option value="weekly">Weekly</option></select></label><label>Payment amount<input id="customPayment" type="number" min="0" step="0.01" placeholder="Use combined minimums"></label><label id="firstPaymentDateLabel">Start date<input id="firstPaymentDate" type="date"></label><p class="muted payoff-note">Cards below $150 are paid off first (smallest balance first). Then remaining cards receive their minimum payments. Any extra goes to the highest-APR card first.</p><button class="primary" id="calculateBtn" style="display:none" aria-hidden="true" tabindex="-1">Calculate Payoff</button></div><div id="payoffSummary" class="payoff-summary"></div></div><div class="payoff-schedule" id="amortizationTable"></div></div></section><section id="planner" class="tab-panel"><div class="panel"><div class="panel-head"><div><h2>Income Planner</h2><p class="muted planner-subtitle">Track recurring expenses and savings goals, then see the daily income needed to cover them.</p></div></div><div id="plannerSummary" class="planner-summary"></div><div class="planner-grid"><div class="planner-column"><div class="planner-section-head"><h3>Expenses</h3><button class="primary" id="addExpenseBtn" type="button" onclick="addExpense()">+ Add Expense</button></div><div id="expensesList" class="planner-list"></div></div><div class="planner-column"><div class="planner-section-head"><h3>Goals</h3><button class="primary" id="addGoalBtn" type="button" onclick="addGoal()">+ Add Goal</button></div><div id="goalsList" class="planner-list"></div></div></div><div class="planner-one-time"><div class="planner-section-head"><h3>Non-fixed Expenses</h3><button class="primary" id="addOneTimeBtn" type="button">+ Add Spending</button></div><p class="muted">Dated spending is included in the week it occurred, without repeating in future weeks.</p><div id="oneTimeExpensesList" class="planner-list"></div></div></div></section></main><div class="modal hidden" id="modal"><div class="modal-box"><div class="modal-head"><h2 id="modalTitle"></h2><button class="icon" id="closeModal">×</button></div><form id="modalForm"></form></div></div><dialog id="authDialog"><form method="dialog" id="authForm"><h3>Sign in to sync</h3><p>Use the same account on your PC and iPhone.</p><label>Email<input id="authEmail" type="email" required></label><label>Password<input id="authPassword" type="password" minlength="6" required></label><div class="form-actions"><button type="button" class="secondary" id="closeAuthBtn">Cancel</button><button type="button" class="secondary" id="signUpBtn">Create Account</button><button>Sign In</button></div><p id="authMessage"></p><button type="button" class="danger" id="signOutBtn" style="display:none">Sign Out</button></form></dialog><div id="accountStatus" aria-live="polite" style="display:none"></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="app1.js?v=8"></script><script src="app2.js?v=50"></script><script src="app3.js?v=48"></script><script src="app5.js?v=6"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js?v=52").catch(console.error))}</script><script>
 (function(){
 const bar=document.querySelector('.toolbar');if(!bar)return;
 function group(label,ids){const wrap=document.createElement('div');wrap.className='menu-group';const trigger=document.createElement('button');trigger.type='button';trigger.textContent=label+' ▾';trigger.setAttribute('aria-expanded','false');const popup=document.createElement('div');popup.className='menu-popup';ids.forEach(id=>{const original=document.getElementById(id);if(!original)return;const b=document.createElement('button');b.type='button';b.textContent=original.textContent;b.addEventListener('click',()=>{wrap.classList.remove('open');trigger.setAttribute('aria-expanded','false');original.click()});popup.appendChild(b)});trigger.addEventListener('click',e=>{e.stopPropagation();document.querySelectorAll('.menu-group.open').forEach(g=>{if(g!==wrap){g.classList.remove('open');g.querySelector('[aria-expanded]').setAttribute('aria-expanded','false')}});const open=wrap.classList.toggle('open');trigger.setAttribute('aria-expanded',String(open))});wrap.append(trigger,popup);bar.appendChild(wrap)}
@@ -862,4 +907,15 @@ populate();new MutationObserver(()=>{if(month.options.length<2)populate()}).obse
  document.addEventListener('DOMContentLoaded',refresh);
  refresh();
 })();
-</script></body></html>
+</script><script>
+(function(){
+const toolbar=document.querySelector('.toolbar');
+if(!toolbar)return;
+const b=document.createElement('button');b.type='button';b.textContent='Check for updates';b.className='secondary';toolbar.appendChild(b);
+b.addEventListener('click',async()=>{if(!('serviceWorker' in navigator)){alert('Updates are unavailable in this browser.');return;}b.disabled=true;try{const reg=await navigator.serviceWorker.getRegistration();if(!reg)throw Error('App worker not ready');await reg.update();const worker=reg.installing||reg.waiting;if(worker){await new Promise((resolve,reject)=>{const check=()=>{if(worker.state==='activated')resolve();else if(worker.state==='redundant')reject(Error('Update failed'));};worker.addEventListener('statechange',check);check();});}location.reload();}catch(e){alert('Unable to check for updates. Please try again.');}finally{b.disabled=false;}});
+const print=document.createElement('button');print.type='button';print.className='secondary';print.textContent='Print / PDF';toolbar.appendChild(print);print.addEventListener('click',()=>window.print());
+const version=document.createElement('small');version.textContent='Build 52';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
+})();
+</script><style>
+@media print{html,body{background:white!important;color:black!important;overflow:visible!important}.toolbar,.tabs,.header-sync-strip,.modal,dialog,button{display:none!important}main{padding:0!important}.topbar,.panel,.stat,.account-card,.summary-box,.payoff-period,.payoff-period-head,.payoff-details,.planner-column,.planner-stat{background:white!important;color:black!important;box-shadow:none!important;border-color:#ccc!important}.stat strong,.stat small,.muted,th,td,.summary-box strong,.summary-box small,.payoff-period-summary-item strong,.payoff-period-summary-item small{color:black!important}.payoff-period,.account-card,.stat{break-inside:avoid}.table-wrap{overflow:visible!important}}
+</style></body></html>
