@@ -932,7 +932,7 @@ b.addEventListener('click',async()=>{b.disabled=true;status.textContent='Checkin
 apply.addEventListener('click',async()=>{if(document.querySelector('dialog[open],.modal:not(.hidden)')){status.textContent='Close or save your open form first.';return;}if(!confirm('Install update and reload?'))return;applying=true;try{if(typeof saveLocal==='function'&&!saveLocal())throw Error('Local backup failed');if(typeof user!=='undefined'&&user&&localRevision>savedRevision&&!(await saveCloud()))throw Error('Cloud save failed');const w=reg?.waiting||reg?.installing;if(w&&w.state!=='activated'){await new Promise((resolve,reject)=>{const check=()=>{if(w.state==='activated')resolve();else if(w.state==='redundant')reject(Error('Update failed'))};w.addEventListener('statechange',check);w.postMessage({type:'SKIP_WAITING'});check()})}location.replace(location.pathname+'?updated='+Date.now())}catch(e){status.textContent=e.message;applying=false}});
 toolbar.append(apply,status);
 const print=document.createElement('button');print.type='button';print.className='secondary';print.textContent='Print / PDF';toolbar.appendChild(print);print.addEventListener('click',()=>window.print());
-const version=document.createElement('small');version.textContent='Build 56';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
+const version=document.createElement('small');version.textContent='Build 57';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
 })();
 </script><style>
 @media print{html,body{background:white!important;color:black!important;overflow:visible!important}.toolbar,.tabs,.header-sync-strip,.modal,dialog,button{display:none!important}main{padding:0!important}.topbar,.panel,.stat,.account-card,.summary-box,.payoff-period,.payoff-period-head,.payoff-details,.planner-column,.planner-stat{background:white!important;color:black!important;box-shadow:none!important;border-color:#ccc!important}.stat strong,.stat small,.muted,th,td,.summary-box strong,.summary-box small,.payoff-period-summary-item strong,.payoff-period-summary-item small{color:black!important}.payoff-period,.account-card,.stat{break-inside:avoid}.table-wrap{overflow:visible!important}}
@@ -951,7 +951,7 @@ body>header.topbar{min-height:0!important;padding-bottom:18px!important}
 const root=document.querySelector('#settings .panel'),bar=document.querySelector('#settings .toolbar'),strip=root.querySelector('.header-sync-strip');
 const row=(title,description)=>{const el=document.createElement('div');el.className='settings-row';const copy=document.createElement('div');copy.className='settings-copy';const strong=document.createElement('strong');strong.textContent=title;const small=document.createElement('small');small.textContent=description;copy.append(strong,small);const actions=document.createElement('div');actions.className='settings-actions';el.append(copy,actions);root.insertBefore(el,bar);return actions;};
 const account=row('Account','Manage your sign-in and cloud synchronization');account.append(document.getElementById('accountBtn'),document.getElementById('syncNowBtn'));account.parentElement.after(strip);
-const update=row('App Updates','Installed version: Build 56');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
+const update=row('App Updates','Installed version: Build 57');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
 const backups=row('Backups','Import or export your records');for(const g of bar.querySelectorAll('.menu-group'))backups.append(g);
 const pdf=row('Reports','Print or save the current view as PDF');const print=buttons.find(b=>b.textContent==='Print / PDF');if(print){pdf.append(print);}
 bar.style.setProperty('display','none','important');
@@ -986,4 +986,32 @@ html[data-debt-theme="slate"] body{background:#20242b!important}
 html[data-debt-theme="midnight"] body :is(.panel,.account-card,.stat,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details),html[data-debt-theme="midnight"] body #stats .stat:nth-child(n){background:#202d40!important;border-color:#40516b!important}
 html[data-debt-theme="slate"] body :is(.panel,.account-card,.stat,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details),html[data-debt-theme="slate"] body #stats .stat:nth-child(n){background:#303640!important;border-color:#515a68!important}
 @media print{#settings{display:none!important}}
+</style><script>
+(function(){
+const root=document.querySelector('#settings .panel'),rows=[...root.querySelectorAll('.settings-row')],find=t=>rows.find(r=>r.querySelector('strong')?.textContent===t);
+const appearance=find('Appearance'),updates=find('App Updates'),account=find('Account'),backups=find('Backups'),reports=find('Reports');
+root.append(appearance,updates);
+appearance.querySelector('small').textContent='Choose your preferred theme';
+const footer=document.createElement('div');footer.className='settings-footer';footer.innerHTML='<p>Manage your account, cloud synchronization and backups.</p><div class="settings-footer-actions"></div>';root.append(footer);
+const actions=footer.lastElementChild, sync=document.getElementById('syncNowBtn'),login=document.getElementById('accountBtn');
+const json=document.createElement('select');json.setAttribute('aria-label','JSON');json.innerHTML='<option value="">JSON</option><option value="import">Import JSON</option><option value="export">Export JSON</option>';json.onchange=()=>{if(json.value==='import')document.getElementById('importJsonBtn').click();if(json.value==='export')document.getElementById('downloadBtn').click();json.value=''};
+const signout=document.createElement('button');signout.textContent='Sign Out';signout.onclick=()=>document.getElementById('signOutBtn').click();
+actions.append(sync,json,login,signout);
+const hidden=document.createElement('div');hidden.hidden=true;root.append(hidden);hidden.append(account,backups,reports,root.querySelector('.header-sync-strip'));
+const refresh=()=>{const signed=typeof user!=='undefined'&&!!user;login.hidden=signed;signout.hidden=!signed;sync.hidden=!signed;};refresh();new MutationObserver(refresh).observe(sync,{attributes:true,attributeFilter:['style']});
+const print=reports.querySelector('button');if(print){document.querySelectorAll('.tab-panel:not(#settings)').forEach(p=>{const head=p.querySelector('.panel-head');if(!head)return;const b=document.createElement('button');b.type='button';b.className='secondary report-print';b.textContent='Print / PDF';b.onclick=()=>window.print();head.append(b)})}
+})();
+</script><style>
+#settings .panel{padding:20px!important}
+#settings .panel h2{font-size:23px!important;margin:0 0 16px}
+#settings .settings-row{padding:16px 0!important;min-height:90px}
+#settings .settings-copy strong{font-size:15px}
+#settings .settings-actions select,#settings .settings-footer select{min-width:160px;min-height:44px;border-radius:9px;padding:10px 14px}
+#settings .settings-footer{padding-top:16px}
+#settings .settings-footer p{font-size:13px;color:#b8bec8;margin:0 0 12px}
+#settings .settings-footer-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#settings .settings-footer-actions button,#settings .settings-actions button{min-height:44px;padding:10px 14px;border-radius:9px;background:#30333a!important;color:#e0eaff!important;border:1px solid #4c5669;box-shadow:0 3px 5px #0005,inset 0 1px #ffffff15}
+#settings .settings-footer-actions #syncNowBtn{background:#345fbe!important;color:white!important}
+#settings [hidden]{display:none!important}
+@media(max-width:600px){#settings .settings-row{flex-direction:row;align-items:center;gap:8px}#settings .settings-actions{width:auto;justify-content:flex-end}#settings .settings-actions select{min-width:105px;max-width:135px}#settings .settings-actions button{font-size:12px}#settings .panel{padding:14px!important}}
 </style></body></html>
