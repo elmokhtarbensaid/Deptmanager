@@ -53,9 +53,9 @@ function renderTransactions(){
   const tbody=$('#txTable'),years=[...new Set(rows.map(t=>t.date.slice(0,4)))].sort().reverse(),filterKey=JSON.stringify([cf,tf,month]);
 if(filterKey!==txPreviousFilters||!years.includes(txSelectedYear))txSelectedYear=years[0]||'';txPreviousFilters=filterKey;
 let nav=document.getElementById('txYearPagination');if(!nav){nav=document.createElement('div');nav.id='txYearPagination';nav.className='tx-year-pagination';nav.setAttribute('aria-label','Transaction year pagination');tbody.closest('table').parentElement.before(nav)}
-nav.replaceChildren();nav.hidden=!years.length;
-if(years.length){const index=years.indexOf(txSelectedYear);const button=(label,target)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.disabled=target<0||target>=years.length;b.onclick=()=>{txSelectedYear=years[target];renderTransactions()};return b};const title=document.createElement('strong');title.textContent=txSelectedYear+' · '+(index+1)+' / '+years.length;nav.append(button('‹ Newer',index-1),title,button('Older ›',index+1));}
-rows=rows.filter(t=>t.date.slice(0,4)===txSelectedYear);
+nav.replaceChildren();const paginate=new Set(rows.map(t=>t.date.slice(0,7))).size>12;nav.hidden=!paginate;
+if(paginate){const index=years.indexOf(txSelectedYear);const button=(label,target)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.disabled=target<0||target>=years.length;b.onclick=()=>{txSelectedYear=years[target];renderTransactions()};return b};const title=document.createElement('strong');title.textContent=txSelectedYear+' · '+(index+1)+' / '+years.length;nav.append(button('‹ Newer',index-1),title,button('Older ›',index+1));}
+if(paginate)rows=rows.filter(t=>t.date.slice(0,4)===txSelectedYear);
   if(!rows.length){tbody.innerHTML='<tr class="tx-empty"><td colspan="7" class="empty">No transactions match these filters.</td></tr>';return}
   const icons={
     payment:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
@@ -67,7 +67,7 @@ rows=rows.filter(t=>t.date.slice(0,4)===txSelectedYear);
   const svg=type=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[type]||icons.fee)+'</svg>';
   const formatDate=date=>{const d=new Date(String(date)+'T12:00:00');return Number.isNaN(d.getTime())?date:d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})};
   const monthCounts=new Map();for(const t of rows){const m=t.date.slice(0,7);monthCounts.set(m,(monthCounts.get(m)||0)+1)}
-  const firstMonth=rows[0].date.slice(0,7);const isOpen=m=>txMonthOpen.has(m)?txMonthOpen.get(m):m===firstMonth;
+  const isOpen=m=>txMonthOpen.get(m)===true;
   let lastMonth='';
   tbody.innerHTML=rows.map(t=>{
     const m=t.date.slice(0,7),heading=m!==lastMonth?'<tr class="tx-month-heading"><td colspan="7"><button type="button" class="tx-month-toggle" data-month="'+esc(m)+'" aria-expanded="'+isOpen(m)+'"><span>'+esc(new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}))+'</span><small>'+monthCounts.get(m)+' transactions</small><span class="tx-month-chevron" aria-hidden="true">›</span></button></td></tr>':'';lastMonth=m;
