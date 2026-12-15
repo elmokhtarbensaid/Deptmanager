@@ -126,7 +126,7 @@ function calculatePayoff(){
     }
   }
   const s=cards.map(c=>({card:c,bal:balance(c),rate:Math.pow(1+Number(c.apr||0)/100,1/12)-1,min:cardMinimum(c),paidMin:0}));
-  const startDebt=s.reduce((a,x)=>a+x.bal,0);let totalInterest=0,totalPaid=0,period=0;const max=frequency==='weekly'?5200:1200;
+  const startDebt=s.reduce((a,x)=>a+x.bal,0);let totalInterest=0,totalPaid=0,period=0;const max=frequency==='weekly'?1560:360;const simulationStarted=performance.now();
   const today=new Date();
   today.setHours(12,0,0,0);
   const paydayInput=$('#firstPaymentDate');
@@ -163,7 +163,7 @@ function calculatePayoff(){
     x.paidMin=cycle?.satisfied?x.min:Math.min(x.min,cycle?.paid||0);
     if(!Object.prototype.hasOwnProperty.call(data?.minimumAmountOverrides||{},cycle?.key||''))dueWarnings.push(x.card.name+': bank minimum not confirmed for '+isoDate(due));
   }
-  while(s.some(x=>x.bal>0.005)&&period<max){
+  while(s.some(x=>x.bal>0.005)&&period<max&&performance.now()-simulationStarted<500){
     period++;
     if(period>1){
       if(frequency==='weekly'){
@@ -332,6 +332,12 @@ function calculatePayoff(){
       }
     }
     lastMonth=month;lastYear=year;
+  }
+  if(s.some(x=>x.bal>0.005)){
+    window.payoffMinimumSchedule=[];
+    $('#payoffSummary').textContent='No complete payoff projection within the calculation limit.';
+    $('#amortizationTable').innerHTML='<div class="payoff-warning">This budget may be too low to repay the debt within 30 years, or the calculation reached its time limit. Increase the payment amount or review manual allocations. No complete payoff schedule is available.</div>';
+    return;
   }
   // Read-only payment projections for the card status UI. Never mark planned
   // payments as recorded or as bank-confirmed.

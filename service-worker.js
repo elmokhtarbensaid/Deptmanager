@@ -1,4 +1,4 @@
-const CACHE="credit-card-manager-v91";const ASSETS=["./","./index.html","./style1.css?v=7","./style2.css?v=9","./app1.js?v=90","./app2.js?v=88","./app3.js?v=91","./app5.js?v=6","./manifest.webmanifest","./icon.svg"];
+const CACHE="credit-card-manager-v92";const ASSETS=["./","./index.html","./style1.css?v=7","./style2.css?v=9","./app1.js?v=90","./app2.js?v=92","./app3.js?v=92","./app5.js?v=6","./manifest.webmanifest","./icon.svg"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'}))))));
 self.addEventListener("activate",event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('credit-card-manager-v')&&key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));
 self.addEventListener("fetch",event=>{

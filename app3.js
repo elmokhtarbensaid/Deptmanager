@@ -127,7 +127,7 @@ $("#authForm").onsubmit=async e=>{e.preventDefault();if(sb)await signIn()};
 $("#signUpBtn").onclick=async()=>{if(sb)await signUp()};
 $("#signOutBtn").onclick=async()=>{await sb.auth.signOut();$("#authDialog").close()};
 $("#syncNowBtn").onclick=async()=>{await saveCloud()};
-$("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").oninput=queuePayoffRender;$("#calculateBtn").onclick=calculatePayoff;
+$("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").onchange=queuePayoffRender;$("#customPayment").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();queuePayoffRender();}});$("#calculateBtn").onclick=calculatePayoff;
 $("#jsonFileInput").accept=".json,application/json";
 
 loadLocalOrStarter();
