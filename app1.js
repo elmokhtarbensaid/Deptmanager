@@ -45,6 +45,7 @@ function render(){
   renderTransactions(); calculatePayoff();
 }
 let txSelectedYear='',txPreviousFilters='';
+const txMonthOpen=new Map();
 function renderTransactions(){
   const cf=$('#txCardFilter').value,tf=$('#txTypeFilter').value,month=document.querySelector('#txMonthFilter')?.value||'';let rows=[];
   for(const c of data.cards||[]){if(cf&&c.id!==cf)continue;let running=Number(c.startingBalance)||0;for(const t of sortedTx(c)){running+=txSigned(t);if(tf&&t.type!==tf)continue;if(month&&!String(t.date||'').startsWith(month))continue;rows.push({...t,card:c.name,balanceAfter:Math.max(0,running),utilizationAfter:Number(c.creditLimit)>0?(Math.max(0,running)/Number(c.creditLimit)*100).toFixed(1)+'%':'N/A'});}}
@@ -65,17 +66,20 @@ rows=rows.filter(t=>t.date.slice(0,4)===txSelectedYear);
   };
   const svg=type=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[type]||icons.fee)+'</svg>';
   const formatDate=date=>{const d=new Date(String(date)+'T12:00:00');return Number.isNaN(d.getTime())?date:d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})};
+  const monthCounts=new Map();for(const t of rows){const m=t.date.slice(0,7);monthCounts.set(m,(monthCounts.get(m)||0)+1)}
+  const firstMonth=rows[0].date.slice(0,7);const isOpen=m=>txMonthOpen.has(m)?txMonthOpen.get(m):m===firstMonth;
   let lastMonth='';
   tbody.innerHTML=rows.map(t=>{
-    const m=t.date.slice(0,7),heading=m!==lastMonth?'<tr class="tx-month-heading"><td colspan="7">'+esc(new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}))+'</td></tr>':'';lastMonth=m;
+    const m=t.date.slice(0,7),heading=m!==lastMonth?'<tr class="tx-month-heading"><td colspan="7"><button type="button" class="tx-month-toggle" data-month="'+esc(m)+'" aria-expanded="'+isOpen(m)+'"><span>'+esc(new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}))+'</span><small>'+monthCounts.get(m)+' transactions</small><span class="tx-month-chevron" aria-hidden="true">›</span></button></td></tr>':'';lastMonth=m;
     const positive=['payment','credit'].includes(t.type);
     const type=t.type==='purchase'?'Purchase':t.type==='credit'?'Credit':t.type==='fee'?'Fee':t.type.charAt(0).toUpperCase()+t.type.slice(1);
     const label=type+' – '+(t.description||t.card);
     const id=String(t.id).replace(/[^a-zA-Z0-9_-]/g,'');
-    return heading+'<tr class="tx-compact-row" data-tx-id="'+esc(id)+'" tabindex="0" role="button" aria-expanded="false" aria-label="Show details for '+esc(label)+'">'+
+    return heading+'<tr class="tx-compact-row" data-month="'+esc(m)+'"'+(isOpen(m)?'':' hidden')+' data-tx-id="'+esc(id)+'" tabindex="0" role="button" aria-expanded="false" aria-label="Show details for '+esc(label)+'">'+
       '<td class="tx-main" colspan="7"><span class="tx-row-icon tx-icon-'+esc(t.type)+'">'+svg(t.type)+'</span><span class="tx-row-copy"><strong>'+esc(label)+'</strong><small>'+esc(formatDate(t.date))+'</small></span><strong class="tx-row-amount '+(positive?'positive':'')+'">'+(positive?'-':'')+money(t.amount)+'</strong><span class="tx-chevron" aria-hidden="true">›</span></td>'+
       '<td class="tx-expanded" colspan="7"><div class="tx-detail-grid"><span>Card <strong>'+esc(t.card)+'</strong></span><span>Balance after <strong>'+money(t.balanceAfter)+'</strong></span><span>Utilization after <strong>'+esc(t.utilizationAfter)+'</strong></span></div><div class="tx-row-actions"><button type="button" class="secondary" data-tx-action="edit">Edit</button><button type="button" class="danger" data-tx-action="delete">Delete</button></div></td></tr>';
   }).join('');
+  tbody.querySelectorAll('.tx-month-toggle').forEach(b=>b.onclick=()=>{const m=b.dataset.month,open=b.getAttribute('aria-expanded')!=='true';txMonthOpen.set(m,open);b.setAttribute('aria-expanded',String(open));tbody.querySelectorAll('.tx-compact-row').forEach(tr=>{if(tr.dataset.month===m)tr.hidden=!open})});
   tbody.querySelectorAll('.tx-compact-row').forEach((tr,i)=>{
     const t=rows[i];
     function toggle(){const open=tr.classList.toggle('expanded');tr.setAttribute('aria-expanded',String(open))}
