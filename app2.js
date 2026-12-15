@@ -398,7 +398,7 @@ function calculatePayoff(){
         '</div></details>';
     }).join('');
 
-  const historyHtml=historical.map(g=>{
+  const renderHistory=g=>{
     const endExclusive=new Date(g.date);
     if(frequency==='weekly')endExclusive.setDate(endExclusive.getDate()+7);
     else endExclusive.setMonth(endExclusive.getMonth()+1);
@@ -493,7 +493,7 @@ function calculatePayoff(){
       '<span class="payoff-period-chevron" aria-hidden="true">▾</span></summary>'+
       '<div class="payoff-period-body"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 4px 14px"><span>Payment budget: <strong>'+money(target)+'</strong></span><span style="color:'+(fullyPaid?'#83e9ba':'#f3ce7b')+';font-weight:700">Recorded: '+money(g.actual)+'</span></div>'+
       recorded+extraSuggestion+'</div></details>';
-  }).join('');
+  };
   const minimumStatusHtml='<div class="payoff-minimum-status" style="margin:12px 0;padding:12px;border:1px solid #35577d;border-radius:12px;background:#132e4c"><strong>Monthly minimum payment status</strong><div style="font-size:12px;color:#afc6dd;margin:5px 0 10px">Recorded payments are estimated by due-date cycle. Confirm with your bank. Manual status applies only to the shown due date.</div>'+
     cards.map(c=>{const cycle=payoffCurrentCycle(c);if(!cycle)return '';
       const due=cycle.due.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
@@ -503,7 +503,7 @@ function calculatePayoff(){
       const status=cycle.manual?'Manually confirmed':cycle.satisfied?'Estimated satisfied':'Estimated remaining '+money(cycle.remaining);
       return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #315071"><div><strong>'+esc(c.name)+'</strong><div style="font-size:12px;color:#b9cbe0">Due '+due+' · '+status+' · '+(confirmed?'Confirmed minimum ':'Estimated minimum ')+money(cycle.minimum)+(planned!==null?' · Manual planned payment '+money(planned):'')+'</div></div><div style="display:flex;gap:5px;flex-shrink:0"><button type="button" data-minimum-amount-edit="'+esc(String(c.id))+'" style="padding:7px 9px;border:1px solid #4d9df2;border-radius:8px;background:#24516b;color:white;cursor:pointer">Edit min</button><button type="button" data-minimum-toggle="'+esc(String(c.id))+'" style="padding:7px 9px;border:1px solid #4d9df2;border-radius:8px;background:'+(cycle.manual?'#24516b':'#1251a0')+';color:white;cursor:pointer">'+(cycle.manual?'Undo confirmation':'Mark satisfied')+'</button></div></div>';
     }).join('')+'</div>';
-  $('#amortizationTable').innerHTML=warningsHtml+historyHtml+[...groups.values()].map(g=>{
+  const renderFuture=g=>{
     const remaining=g.rows.reduce((sum,x)=>sum+x.end,0);
     const periodBudget=payoffBudget(frequency,g.period,payment);
     const manualIds=payoffCardOverrides()[frequency+':'+g.period]||{};
@@ -533,7 +533,24 @@ function calculatePayoff(){
       '<span class="payoff-period-summary-item"><small>Remaining balance</small><strong>'+money(remaining)+'</strong></span>'+
       '<span class="payoff-period-chevron" aria-hidden="true">▾</span></summary>'+
       '<div class="payoff-period-body"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px 14px"><span>Payment budget: <strong>'+money(payoffBudget(frequency,g.period,payment))+'</strong></span><button type="button" data-payoff-edit="'+g.period+'" data-frequency="'+frequency+'" data-base="'+payment+'" style="padding:8px 12px;border:1px solid #4d9df2;border-radius:9px;background:#1251a0;color:white;font-weight:700;cursor:pointer">✎ Change payment</button></div>'+(actualEntries.length?'<div style="padding:8px;color:#83e9ba">Recorded: '+money(actualTotal)+' · Budget remaining: '+money(Math.max(0,periodBudget-actualTotal))+'</div>'+renderRecorded(actualEntries):'')+rows+'</div></details>';
-  }).join('')||'<div class="empty">No payoff schedule.</div>';
+  };
+  const months=new Map();
+  for(const [items,render] of [[historical,renderHistory],[[...groups.values()],renderFuture]])for(const g of items){
+    const d=new Date(g.date),key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+    if(!months.has(key))months.set(key,[]);months.get(key).push({g,render});
+  }
+  const keys=[...months.keys()].sort(),table=$('#amortizationTable');
+  let page=0;const count=Math.ceil(keys.length/6);
+  table.innerHTML=warningsHtml+'<div id="payoffMonthPages"></div>';
+  const host=table.querySelector('#payoffMonthPages');
+  const draw=()=>{
+    const visible=keys.slice(page*6,page*6+6);
+    const nav=count>1?'<div class="payoff-page-nav"><button type="button" data-page-step="-1" '+(page===0?'disabled':'')+'>‹ Previous</button><strong>'+(page+1)+' / '+count+'</strong><button type="button" data-page-step="1" '+(page+1>=count?'disabled':'')+'>Next ›</button></div>':'';
+    host.innerHTML=nav+visible.map(key=>'<details class="payoff-month-group" data-month="'+key+'"><summary><strong>'+new Date(key+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})+'</strong><span>'+months.get(key).length+' '+(frequency==='weekly'?'weeks':'periods')+'　›</span></summary><div class="payoff-month-content"></div></details>').join('')+(visible.length?'':'<div class="empty">No payoff schedule.</div>');
+  };
+  host.addEventListener('click',e=>{const b=e.target.closest('[data-page-step]');if(!b||b.disabled)return;page=Math.max(0,Math.min(count-1,page+Number(b.dataset.pageStep)));draw();});
+  host.addEventListener('toggle',e=>{const d=e.target;if(!d.matches('.payoff-month-group')||!d.open)return;const body=d.querySelector('.payoff-month-content');if(!body.dataset.loaded){body.innerHTML=months.get(d.dataset.month).map(({g,render})=>render(g)).join('');body.dataset.loaded='1';}},true);
+  draw();
 }
 // Initialize the optional manual first payment date to the next seven-day payday.
 (function(){const field=document.querySelector('#firstPaymentDate');if(!field)return;const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+7);const local=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');field.value=local;field.addEventListener('change',()=>calculatePayoff());})();
