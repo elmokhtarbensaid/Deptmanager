@@ -263,7 +263,7 @@ function calculatePayoff(){
         x.bal-=v;x.paidMin+=v;rem=Math.max(0,rem-v);totalPaid+=v;
         paid.set(x.card.id,(paid.get(x.card.id)||0)+v);
       }
-      if(remainingTarget>v+0.005)dueWarnings.push(x.card.name+': manual allocation reduced to protect minimums or fit available balance in '+(frequency==='weekly'?'Week ':'Month ')+absolutePeriod);
+
     }
     // Only use remaining funds to clear small balances.
     for(const x of s.filter(x=>x.bal>0.005&&x.bal<150&&!fixedIds.has(x.card.id)).sort((a,b)=>a.bal-b.bal)){
@@ -505,7 +505,7 @@ function calculatePayoff(){
     const remaining=g.rows.reduce((sum,x)=>sum+x.end,0);
     const periodBudget=payoffBudget(frequency,g.period,payment);
     const manualIds=payoffCardOverrides()[frequency+':'+g.period]||{};
-    const rows=g.rows.filter(x=>x.payment>0.005||Object.prototype.hasOwnProperty.call(manualIds,x.cardId)).map(x=>{
+    const rows=g.rows.filter(x=>x.payment>0.005).map(x=>{
       return '<details class="payoff-payment"><summary><div class="payoff-main-row">'+
         '<div class="payoff-card-name"><strong>'+esc(x.card)+'</strong></div>'+
         '<div class="payoff-main-value"><span>Payment</span><strong>'+money(x.payment)+'</strong></div>'+
@@ -535,3 +535,5 @@ function calculatePayoff(){
 (function(){const field=document.querySelector('#firstPaymentDate');if(!field)return;const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+7);const local=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');field.value=local;field.addEventListener('change',()=>calculatePayoff());})();
 
  document.addEventListener('click',e=>{const b=e.target.closest('[data-recovery-period]');if(!b)return;const period=Number(b.dataset.recoveryPeriod),frequency=b.dataset.frequency,amount=Number(b.dataset.recoveryAmount);if(!confirm('Set this period only to '+money(amount)+'? Your regular budget stays unchanged.'))return;const state=JSON.parse(JSON.stringify(payoffOverrides())),entries=state[frequency]||[];const existing=entries.find(a=>a.period===period&&a.scope==='future');if(existing){alert('This period starts a recurring adjustment. Use Change payment to review it first.');return;}state[frequency]=entries.filter(a=>a.period!==period).concat([{period,amount,scope:'once'}]).sort((a,b)=>a.period-b.period);data.payoffAdjustments=state;autoSaveDatabase();calculatePayoff();});
+
+document.addEventListener('click',e=>{if(!e.target.closest('#resetPayoffPlan'))return;if(!confirm('Reset all manual card allocations and budget adjustments for weekly and monthly plans? Actual transactions and regular budget will remain unchanged.'))return;data.payoffAdjustments={weekly:[],monthly:[]};data.payoffCardAdjustments={};autoSaveDatabase();calculatePayoff();});
