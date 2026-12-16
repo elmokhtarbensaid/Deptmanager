@@ -1,0 +1,35 @@
+name: Deploy Personal Finance Manager to Firebase Hosting
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check app syntax
+        run: |
+          node --check app1.js
+          node --check app2.js
+          node --check app3.js
+          node --check app5.js
+          node --check service-worker.js
+      - name: Prepare hosting files
+        run: node prepare-hosting.mjs
+      - name: Deploy live site
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_PERSONAL_FINANCE_MANAGER_6FDAF }}'
+          projectId: personal-finance-manager-6fdaf
+          target: personalfinance
+          channelId: live
+          firebaseToolsVersion: '15.39.0'
