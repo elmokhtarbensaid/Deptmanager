@@ -497,7 +497,7 @@ function calculatePayoff(){
         :'';
     return '<details class="payoff-period payoff-period-collapsible payoff-history-period"'+(periodStyle?' style="'+periodStyle+'"':'')+'>'+
       '<summary class="payoff-period-summary" style="background:transparent !important;background-color:transparent !important;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1.5fr) auto;align-items:center">'+
-      '<span class="payoff-period-summary-item"><small>Period</small><strong>'+(frequency==='weekly'?'Week ':'Month ')+g.period+'</strong></span>'+
+      '<span class="payoff-period-summary-item"><small>Period</small><strong>'+(frequency==='weekly'?'Week ':'Month ')+g.period+'</strong>'+(target>0.005&&fullyPaid?'<small class="payoff-paid-label" style="display:block;color:#83e9ba;font-weight:700;margin-top:4px">✓ Paid in full</small>':'')+'</span>'+
       '<span class="payoff-period-summary-item"><small>Payment day</small><strong>'+g.date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+'</strong></span>'+
       '<span class="payoff-period-summary-item"><small>Remaining balance</small><strong>'+money(historicalRemaining)+'</strong></span>'+
       '<span class="payoff-period-chevron" aria-hidden="true">▾</span></summary>'+
@@ -538,7 +538,7 @@ function calculatePayoff(){
     }).join('');
     return '<details class="payoff-period payoff-period-collapsible">'+
       '<summary class="payoff-period-summary">'+
-      '<span class="payoff-period-summary-item"><small>Period</small><strong>'+word+' '+g.period+'</strong></span>'+
+      '<span class="payoff-period-summary-item"><small>Period</small><strong>'+word+' '+g.period+'</strong>'+(periodBudget>0.005&&actualTotal+0.005>=periodBudget?'<small class="payoff-paid-label" style="display:block;color:#83e9ba;font-weight:700;margin-top:4px">✓ Paid in full</small>':'')+'</span>'+
       '<span class="payoff-period-summary-item"><small>Payment day</small><strong>'+g.date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+'</strong></span>'+
       '<span class="payoff-period-summary-item"><small>Remaining balance</small><strong>'+money(remaining)+'</strong></span>'+
       '<span class="payoff-period-chevron" aria-hidden="true">▾</span></summary>'+
