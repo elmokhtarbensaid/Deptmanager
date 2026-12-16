@@ -1,4 +1,4 @@
-const CACHE="credit-card-manager-v128";const ASSETS=["./","./index.html","./style1.css?v=7","./style2.css?v=9","./app1.js?v=116","./app2.js?v=97","./app3.js?v=110","./app5.js?v=6","./manifest.webmanifest?v=128","./finance-icon-180-v120.png?v=128","./finance-icon-192-v120.png?v=128","./finance-icon-512-v120.png?v=128"];
+const CACHE="credit-card-manager-v129";const ASSETS=["./","./index.html","./style1.css?v=7","./style2.css?v=9","./app1.js?v=116","./app2.js?v=97","./app3.js?v=110","./app5.js?v=6","./manifest.webmanifest?v=128","./finance-icon-180-v120.png?v=129","./finance-icon-192-v120.png?v=128","./finance-icon-512-v120.png?v=128"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'}))))));
 self.addEventListener("activate",event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('credit-card-manager-v')&&key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));
 self.addEventListener("fetch",event=>{
