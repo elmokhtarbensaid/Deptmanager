@@ -1,90 +1,120 @@
-const DEFAULT={version:1,cards:[],expenses:[],goals:[],workDaysPerWeek:6,oneTimeExpenses:[],payoffAdjustments:{weekly:[],monthly:[]}};
-const SUPABASE_URL="https://hvfsgpixzbblpqruapik.supabase.co";
-const SUPABASE_KEY="sb_publishable_48cBvLI6JMtH1Haw6Tu0EQ_5dKZL3bv";
-let sb=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-let user=null,channel=null,saveTimer=null,databaseReady=false;
-let localRevision=0, savedRevision=0, cloudWrite=Promise.resolve(), loadingCloud=false;
+const DEFAULT={version:1,cards:[],bills:[],expenses:[],goals:[],workDaysPerWeek:6,oneTimeExpenses:[],payoffAdjustments:{weekly:[],monthly:[]}};
+const FIREBASE_CONFIG={
+  "apiKey": "AIzaSyDpA3Mt0wPwSZiAcbAv4s-q4nXz0r89cBE",
+  "authDomain": "personal-finance-manager-6fdaf.firebaseapp.com",
+  "projectId": "personal-finance-manager-6fdaf",
+  "storageBucket": "personal-finance-manager-6fdaf.firebasestorage.app",
+  "messagingSenderId": "990437896599",
+  "appId": "1:990437896599:web:fb13725b6fb9a95ce054d2"
+};
+const LOCAL_KEY="creditCardManagerDatabaseV2",META_KEY="creditCardManagerFirebaseSyncV1";
+let user=null,auth=null,db=null,fb=null,channel=null,saveTimer=null,databaseReady=false;
+let localRevision=0,savedRevision=0,cloudWrite=Promise.resolve(),loadingCloud=false,cloudReady=false,remoteRevision=0,localUid=null,writeInFlight=false,cloudConflict=false;
 let isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-
-function saveLocal(){try{localStorage.setItem("creditCardManagerDatabaseV2",JSON.stringify(data));return true}catch(e){console.warn("Could not save local database:",e);return false}}
+function saveLocal(){try{localStorage.setItem(LOCAL_KEY,JSON.stringify(data));localStorage.setItem(META_KEY,JSON.stringify({uid:localUid,revision:remoteRevision,dirty:localRevision>savedRevision}));return true}catch(e){console.warn("Could not save local database:",e);return false}}
 function toast(message){const el=document.createElement("div");el.textContent=message;el.style.cssText="position:fixed;right:20px;bottom:20px;background:#111;color:#fff;padding:12px 16px;border-radius:10px;z-index:9999;box-shadow:0 4px 18px rgba(0,0,0,.25);font:14px system-ui,sans-serif";document.body.appendChild(el);setTimeout(()=>el.remove(),2200)}
 function normalize(){data={version:1,bills:Array.isArray(data.bills)?data.bills.filter(b=>b&&typeof b.name==='string'&&Number.isFinite(Number(b.amount))&&Number(b.amount)>=0&&/^\d{4}-\d{2}-\d{2}$/.test(b.start)&&['weekly','monthly','yearly','once'].includes(b.frequency)).map(b=>({...b,amount:Number(b.amount),paid:b.paid&&typeof b.paid==='object'?b.paid:{}})):[],cards:Array.isArray(data.cards)?data.cards.map(c=>({...c,startingBalance:Number(c.startingBalance||0),creditLimit:Number(c.creditLimit||0),apr:Number(c.apr||0),minimumPayment:Number(c.minimumPayment||0),dueDay:c.dueDay?Number(c.dueDay):null,closingDay:c.closingDay?Number(c.closingDay):null,transactions:Array.isArray(c.transactions)?c.transactions.map(t=>({...t,amount:Number(t.amount||0)})):[]})):[],expenses:Array.isArray(data.expenses)?data.expenses.map(x=>({...x,amount:Number(x.amount||0),frequency:['daily','weekly','monthly'].includes(x.frequency)?x.frequency:'monthly'})):[],goals:Array.isArray(data.goals)?data.goals.map(x=>({...x,target:Number(x.target||0),current:Number(x.current||0),deadline:x.deadline||''})):[],workDaysPerWeek:Math.max(1,Math.min(7,Number(data.workDaysPerWeek)||6)),oneTimeExpenses:Array.isArray(data.oneTimeExpenses)?data.oneTimeExpenses.map(x=>({...x,amount:Number(x.amount)||0,date:x.date||''})):[],minimumAmountOverrides:Object.fromEntries(Object.entries(data.minimumAmountOverrides||{}).filter(([key,value])=>/\|\d{4}-\d{2}-\d{2}$/.test(key)&&Number.isFinite(Number(value))&&Number(value)>=0).map(([key,value])=>[key,Math.round(Number(value)*100)/100])),minimumCycleOverrides:Object.fromEntries(Object.entries(data.minimumCycleOverrides||{}).filter(([key,value])=>/\|\d{4}-\d{2}-\d{2}$/.test(key)&&value===true)),payoffCardAdjustments:Object.fromEntries(Object.entries(data.payoffCardAdjustments||{}).filter(([key,values])=>/^(weekly|monthly):[1-9]\d*$/.test(key)&&values&&typeof values==='object'&&!Array.isArray(values)).map(([key,values])=>[key,Object.fromEntries(Object.entries(values).filter(([id,amount])=>id&&Number.isFinite(Number(amount))&&Number(amount)>=0).map(([id,amount])=>[id,Math.round(Number(amount)*100)/100]))])),payoffAdjustments:Object.fromEntries(['weekly','monthly'].map(f=>[f,(Array.isArray(data.payoffAdjustments?.[f])?data.payoffAdjustments[f]:[]).filter(a=>Number.isInteger(Number(a.period))&&Number(a.period)>0&&Number.isFinite(Number(a.amount))&&Number(a.amount)>0).map(a=>({period:Number(a.period),amount:Number(a.amount),scope:a.scope==='once'?'once':'future'}))]))}}
 function changed(){render();autoSaveDatabase()}
-function autoSaveDatabase(){localRevision++;const localOK=saveLocal();notifyDebt(localOK?'Changes saved on this device.':'Local save failed.',''+(localOK?'success':'error'));clearTimeout(saveTimer);if(user)saveTimer=setTimeout(()=>{saveCloud()},400);else setStatus("Saved on this device only. Sign in to sync.",false)}
+function autoSaveDatabase(){
+  localRevision++;const ok=saveLocal();notifyDebt(ok?'Changes saved on this device.':'Local save failed.',ok?'success':'error');
+  clearTimeout(saveTimer);if(user&&cloudReady&&!cloudConflict)saveTimer=setTimeout(()=>saveCloud(),400);
+  else setStatus("Saved on this device. Cloud sync is not ready.",false);
+}
+function cloudRef(uid){return fb.doc(db,"users",uid,"finance","state")}
+function validSnapshot(value){if(!value||!Number.isInteger(value.revision)||value.revision<1||typeof value.payload!=="string")throw new Error("Invalid cloud database");const next=JSON.parse(value.payload);if(!next||!Array.isArray(next.cards))throw new Error("Invalid cloud records");return next;}
+function applyRemote(snap){
+  const value=snap.data(),next=validSnapshot(value);
+  data=next;normalize();localUid=user.uid;remoteRevision=value.revision;localRevision=0;savedRevision=0;cloudConflict=false;saveLocal();
+  render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Cloud sync: loaded.",true);
+}
 async function saveCloud(){
   clearTimeout(saveTimer);
-  if(!user||!sb){setStatus("Not signed in — changes saved on this device only.",false);return false}
-  const accountId=user.id;
-  const revision=localRevision;
-  const snapshot=JSON.parse(JSON.stringify(data));
+  if(!user||!fb||!cloudReady||cloudConflict|| (localUid&&localUid!==user.uid)){setStatus("Cloud not ready or a conflict exists. Export a backup before resolving.",false);return false}
+  const uid=user.uid,revision=localRevision,payload=JSON.stringify(data);
+  if(new TextEncoder().encode(payload).length>900000){setStatus("Cloud data exceeds the safe size limit. Export a backup.",false);return false}
   const operation=async()=>{
-    if(!user||user.id!==accountId)return false;
-    setStatus("Cloud sync: saving…",false);
+    if(!user||user.uid!==uid||!cloudReady||cloudConflict)return false;
+    const expected=remoteRevision;writeInFlight=true;setStatus("Cloud sync: saving…",false);
     try{
-      const {data:confirmed,error}=await sb.from("credit_card_data")
-        .upsert({user_id:accountId,data:snapshot,updated_at:new Date().toISOString()},{onConflict:"user_id"})
-        .select("user_id").single();
-      if(error)throw error;
-      if(!confirmed)throw new Error("Database did not confirm the save.");
-      savedRevision=Math.max(savedRevision,revision);
-      if(localRevision===revision)setStatus("Cloud sync: saved successfully.",true);
-      else setStatus("Cloud sync: newer changes still pending.",false);
-      return true;
+      const next=await fb.runTransaction(db,async tx=>{
+        const ref=cloudRef(uid);const current=await tx.get(ref);
+        const actual=current.exists()?current.data().revision:0;
+        if(actual!==expected)throw new Error("CLOUD_CONFLICT");
+        tx.set(ref,{payload,revision:expected+1,updatedAt:fb.serverTimestamp()});return expected+1;
+      });
+      if(!user||user.uid!==uid)return false;
+      remoteRevision=next;localUid=uid;savedRevision=Math.max(savedRevision,revision);saveLocal();
+      setStatus(localRevision===revision?"Cloud sync: saved successfully.":"Cloud sync: newer changes pending.",localRevision===revision);return true;
     }catch(error){
-      console.error("Cloud save failed:",error);
-      setStatus("Cloud sync FAILED: "+(error.message||String(error)),false);
+      if(error.message==="CLOUD_CONFLICT"){cloudConflict=true;setStatus("Cloud changed on another device. Export your local backup, then use Sync Now to reload the cloud.",false)}
+      else setStatus("Cloud sync FAILED: "+(error.message||String(error)),false);
       return false;
-    }
+    }finally{writeInFlight=false}
   };
   cloudWrite=cloudWrite.then(operation,operation);
-  const success=await cloudWrite;
-  if(success&&localRevision>revision&&user?.id===accountId){
-    clearTimeout(saveTimer);
-    saveTimer=setTimeout(()=>{saveCloud()},400);
-  }
-  return success;
+  const ok=await cloudWrite;
+  if(ok&&localRevision>revision&&user?.uid===uid){clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveCloud(),400)}
+  return ok;
 }
-async function loadCloud(){
-  if(!user)return;
-  const accountId=user.id;
-  loadingCloud=true;
-  setStatus("Cloud sync: loading…",false);
+async function loadCloud({discardLocal=false}={}){
+  if(!user||!fb)return;
+  const uid=user.uid;cloudReady=false;loadingCloud=true;setStatus("Cloud sync: loading…",false);
+  if(channel){channel();channel=null}
   try{
-    const {data:r,error}=await sb.from("credit_card_data").select("data").eq("user_id",accountId).maybeSingle();
-    if(error)throw error;
-    if(!user||user.id!==accountId)return;
-    if(localRevision>savedRevision){
-      setStatus("Unsaved local changes detected. Use Sync Now to upload them.",false);
-    }else if(r?.data){
-      data=r.data;normalize();saveLocal();databaseReady=true;render();
-      if(typeof renderPlanner==="function")renderPlanner();
-      setStatus("Cloud sync: loaded.",true);
-    }else{
-      setStatus("No cloud database found. Use Sync Now to upload local data.",false);
+    const snap=await fb.getDocFromServer(cloudRef(uid));
+    if(!user||user.uid!==uid)return;
+    const dirty=localRevision>savedRevision;
+    if(!discardLocal&&localUid&&localUid!==uid&&dirty){
+      cloudConflict=true;setStatus("Local data belongs to another account. Export it before reloading cloud.",false);return;
     }
-    subscribe();
-  }catch(error){
-    console.error("Cloud load failed:",error);
-    setStatus("Cloud sync FAILED: "+(error.message||String(error)),false);
-  }finally{loadingCloud=false}
+    if(snap.exists()){
+      const value=snap.data();validSnapshot(value);
+      if(discardLocal||!dirty){applyRemote(snap)}
+      else if(localUid===uid&&remoteRevision===value.revision){setStatus("Local changes pending. Use Sync Now to upload.",false)}
+      else{cloudConflict=true;setStatus("Local and cloud data differ. Export your backup before reloading cloud.",false)}
+    }else{
+      if(discardLocal||(localUid&&localUid!==uid)){data=structuredClone(DEFAULT);normalize();localRevision=savedRevision=0;render();if(typeof renderPlanner==="function")renderPlanner();}
+      localUid=uid;remoteRevision=0;cloudConflict=false;saveLocal();setStatus("No cloud data yet. Import your JSON backup or use Sync Now.",false);
+    }
+    cloudReady=true;subscribe();
+  }catch(error){setStatus("Cloud sync FAILED: "+(error.message||String(error)),false)}
+  finally{loadingCloud=false}
 }
 function subscribe(){
-  if(channel)sb.removeChannel(channel);
-  channel=sb.channel("credit-card-"+user.id)
-    .on("postgres_changes",{event:"*",schema:"public",table:"credit_card_data",filter:"user_id=eq."+user.id},p=>{
-      if(!p.new?.data||loadingCloud||localRevision>savedRevision)return;
-      data=p.new.data;normalize();saveLocal();render();
-      if(typeof renderPlanner==="function")renderPlanner();
-      setStatus("Cloud sync: updated.",true);
-    }).subscribe();
+  if(channel)channel();
+  const uid=user.uid;
+  channel=fb.onSnapshot(cloudRef(uid),{includeMetadataChanges:true},snap=>{
+    if(!user||user.uid!==uid||loadingCloud||writeInFlight||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+    if(!snap.exists()){if(remoteRevision!==0){cloudConflict=true;setStatus("Cloud data was removed. Export your local backup before syncing.",false)}return}
+    try{
+      const value=snap.data();validSnapshot(value);
+      if(value.revision===remoteRevision)return;
+      if(localRevision>savedRevision){cloudConflict=true;setStatus("Cloud changed on another device. Export local data before reloading cloud.",false);return}
+      applyRemote(snap);
+    }catch(e){setStatus("Could not read cloud records: "+e.message,false)}
+  },error=>setStatus("Cloud listener failed: "+error.message,false));
 }
-async function signIn(){const {error}=await sb.auth.signInWithPassword({email:$("#authEmail").value.trim(),password:$("#authPassword").value});$("#authMessage").textContent=error?.message||"Signed in."}
-async function signUp(){const {error}=await sb.auth.signUp({email:$("#authEmail").value.trim(),password:$("#authPassword").value});$("#authMessage").textContent=error?.message||"Account created. Check your email if confirmation is required."}
+async function signIn(){try{await fb.signInWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Signed in."}catch(e){$("#authMessage").textContent=e.message}}
+async function signUp(){try{await fb.createUserWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Account created."}catch(e){$("#authMessage").textContent=e.message}}
+async function syncNow(){
+  if(cloudConflict){
+    if(!confirm("Local and cloud data differ. Download a backup of local data, then reload the cloud version?"))return;
+    download();cloudConflict=false;await loadCloud({discardLocal:true});return;
+  }
+  if(!cloudReady){await loadCloud();if(!cloudReady||cloudConflict)return}
+  await saveCloud();
+}
 function openFile(){const input=$("#jsonFileInput");input.click()}
 async function importJson(file){try{const imported=JSON.parse(await file.text());if(!imported||typeof imported!=="object"||!Array.isArray(imported.cards))throw new Error("JSON must contain a cards array");data=imported;normalize();databaseReady=true;changed();toast(user?"Imported and syncing to cloud":"Imported locally")}catch(e){alert("Could not import JSON: "+e.message)}}
 async function saveFile(){saveLocal();if(user){await saveCloud()}else{download();setStatus("Saved locally and exported as JSON. Sign in to sync.",true)}}
 function download(){const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="credit-card-manager.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function loadLocalOrStarter(){try{const saved=localStorage.getItem("creditCardManagerDatabaseV2");if(saved){data=JSON.parse(saved);normalize();databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Local database loaded. Sign in to sync across devices.",true);return}}catch(e){console.warn(e)}fetch("data.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(json=>{data=json;normalize();databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Database ready. Sign in to sync across devices.",true)}).catch(e=>{data=structuredClone(DEFAULT);render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Ready. Sign in to create your cloud database.",true)})}
+function loadLocalOrStarter(){
+  try{
+    const saved=localStorage.getItem(LOCAL_KEY),meta=JSON.parse(localStorage.getItem(META_KEY)||"{}");
+    if(saved){data=JSON.parse(saved);normalize();localUid=meta.uid||null;remoteRevision=Number(meta.revision)||0;localRevision=(meta.dirty||!meta.uid)?1:0;savedRevision=0;databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Local database loaded. Sign in to sync.",true);return}
+  }catch(e){console.warn(e)}
+  data=structuredClone(DEFAULT);normalize();databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Ready. Sign in or import your backup.",true);
+}
 
 // Remember interface preferences on this device, separate from financial cloud data.
 let payoffRenderTimer;
@@ -123,17 +153,24 @@ $("#importJsonBtn").onclick=()=>$("#jsonFileInput").click();
 $("#jsonFileInput").onchange=async e=>{const file=e.target.files?.[0];if(file)await importJson(file);e.target.value=""};
 $("#accountBtn").onclick=()=>{$("#authMessage").textContent=user?user.email:"";$("#signOutBtn").style.display=user?"block":"none";$("#authDialog").showModal()};
 $("#closeAuthBtn").onclick=()=>$("#authDialog").close();
-$("#authForm").onsubmit=async e=>{e.preventDefault();if(sb)await signIn()};
-$("#signUpBtn").onclick=async()=>{if(sb)await signUp()};
-$("#signOutBtn").onclick=async()=>{await sb.auth.signOut();$("#authDialog").close()};
-$("#syncNowBtn").onclick=async()=>{await saveCloud()};
+$("#authForm").onsubmit=async e=>{e.preventDefault();if(fb)await signIn();else $("#authMessage").textContent="Cloud connection is not ready."};
+$("#signUpBtn").onclick=async()=>{if(fb)await signUp();else $("#authMessage").textContent="Cloud connection is not ready."};
+$("#signOutBtn").onclick=async()=>{if(!auth||!fb)return;await fb.signOut(auth);$("#authDialog").close()};
+$("#syncNowBtn").onclick=async()=>{await syncNow()};
 $("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").onchange=queuePayoffRender;$("#customPayment").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();queuePayoffRender();}});$("#calculateBtn").onclick=calculatePayoff;
 $("#jsonFileInput").accept=".json,application/json";
 
 loadLocalOrStarter();
-function startCloudClient(){
- if(!sb&&window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- if(!sb){setStatus("Cloud unavailable — local records remain available.",false);return;}
- if(sb)sb.auth.onAuthStateChange((_event,session)=>{user=session?.user||null;$("#syncNowBtn").style.display=user?"inline-flex":"none";if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;setTimeout(()=>loadCloud(),0)}else{$("#accountBtn").textContent="Sign In / Sync";$("#accountStatus").textContent="Cloud sync: not signed in";if(channel){sb.removeChannel(channel);channel=null}setStatus("Cloud sync: not signed in")}});
-}
-if(sb)startCloudClient();else{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';script.onload=startCloudClient;script.onerror=()=>setStatus('Cloud unavailable — local records remain available.',false);document.head.appendChild(script);}
+(async function startCloudClient(){
+  try{
+    const root="https://www.gstatic.com/firebasejs/13.5.1/";
+    const [app,authApi,firestore]=await Promise.all([import(root+"firebase-app.js"),import(root+"firebase-auth.js"),import(root+"firebase-firestore.js")]);
+    fb={...authApi,...firestore};const instance=app.initializeApp(FIREBASE_CONFIG);auth=fb.getAuth(instance);db=fb.getFirestore(instance);
+    fb.onAuthStateChanged(auth,async next=>{
+      clearTimeout(saveTimer);if(channel){channel();channel=null}
+      user=next;cloudReady=false;cloudConflict=false;$("#syncNowBtn").style.display=user?"inline-flex":"none";
+      if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}
+      else{$("#accountBtn").textContent="Sign In / Sync";$("#accountStatus").textContent="Cloud sync: not signed in";setStatus("Cloud sync: not signed in",false)}
+    });
+  }catch(error){console.error(error);setStatus("Firebase unavailable — local records remain available.",false)}
+})();

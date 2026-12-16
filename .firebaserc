@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "personal-finance-manager-6fdaf"
+  },
+  "targets": {
+    "personal-finance-manager-6fdaf": {
+      "hosting": {
+        "personalfinance": [
+          "personalfinance-manager"
+        ]
+      }
+    }
+  }
+}
