@@ -993,7 +993,7 @@ if(!toolbar)return;
 const b=document.createElement('button');b.type='button';b.textContent='Check for updates';b.className='secondary';toolbar.appendChild(b);
 const status=document.createElement('small');status.id='releaseStatus';status.setAttribute('role','status');
 const apply=document.createElement('button');apply.type='button';apply.textContent='Update Now';apply.hidden=true;
-const installedBuild=134;
+const installedBuild=135;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
 const watch=w=>{if(!w)return;const check=()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)ready()};w.addEventListener('statechange',check);check()};
@@ -1005,7 +1005,7 @@ checkRelease();
 apply.addEventListener('click',async()=>{if(document.querySelector('dialog[open],.modal:not(.hidden)')){status.textContent='Close or save your open form first.';return;}if(!confirm('Install update and reload?'))return;applying=true;try{if(typeof saveLocal==='function'&&!saveLocal())throw Error('Local backup failed');if(typeof user!=='undefined'&&user&&localRevision>savedRevision&&!(await saveCloud()))throw Error('Cloud save failed');if(reg)await reg.update();const w=reg?.waiting||reg?.installing;if(w&&w.state!=='activated'){await new Promise((resolve,reject)=>{const check=()=>{if(w.state==='activated')resolve();else if(w.state==='redundant')reject(Error('Update failed'))};w.addEventListener('statechange',check);const activate=()=>{if(w.state==='installed')w.postMessage({type:'SKIP_WAITING'});check()};w.addEventListener('statechange',activate);activate();setTimeout(()=>reject(Error('Update timed out; try again')),30000)})}location.replace(location.pathname+'?updated='+Date.now())}catch(e){status.textContent=e.message;applying=false}});
 toolbar.append(apply,status);
 const print=document.createElement('button');print.type='button';print.className='secondary';print.textContent='Print / PDF';toolbar.appendChild(print);print.addEventListener('click',()=>window.print());
-const version=document.createElement('small');version.textContent='Build 134';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
+const version=document.createElement('small');version.textContent='Build 135';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
 })();
 </script><style>
 @media print{html,body{background:white!important;color:black!important;overflow:visible!important}.toolbar,.tabs,.header-sync-strip,.modal,dialog,button{display:none!important}main{padding:0!important}.topbar,.panel,.stat,.account-card,.summary-box,.payoff-period,.payoff-period-head,.payoff-details,.planner-column,.planner-stat{background:white!important;color:black!important;box-shadow:none!important;border-color:#ccc!important}.stat strong,.stat small,.muted,th,td,.summary-box strong,.summary-box small,.payoff-period-summary-item strong,.payoff-period-summary-item small{color:black!important}.payoff-period,.account-card,.stat{break-inside:avoid}.table-wrap{overflow:visible!important}}
@@ -1024,7 +1024,7 @@ body>header.topbar{min-height:0!important;padding-bottom:18px!important}
 const root=document.querySelector('#settings .panel'),bar=document.querySelector('#settings .toolbar'),strip=root.querySelector('.header-sync-strip');
 const row=(title,description)=>{const el=document.createElement('div');el.className='settings-row';const copy=document.createElement('div');copy.className='settings-copy';const strong=document.createElement('strong');strong.textContent=title;const small=document.createElement('small');small.textContent=description;copy.append(strong,small);const actions=document.createElement('div');actions.className='settings-actions';el.append(copy,actions);root.insertBefore(el,bar);return actions;};
 const account=row('Account','Manage your sign-in and cloud synchronization');account.append(document.getElementById('accountBtn'),document.getElementById('syncNowBtn'));account.parentElement.after(strip);
-const update=row('App Updates','Installed version: Build 134');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
+const update=row('App Updates','Installed version: Build 135');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
 const backups=row('Backups','Import or export your records');for(const g of bar.querySelectorAll('.menu-group'))backups.append(g);
 const pdf=row('Reports','Print or save the current view as PDF');const print=buttons.find(b=>b.textContent==='Print / PDF');if(print){pdf.append(print);}
 bar.style.setProperty('display','none','important');
@@ -1230,4 +1230,33 @@ html[data-debt-theme] body #dashboardExtras .dash-panel{min-width:0!important}
 @media screen and (min-width:601px) and (max-width:950px){html[data-debt-theme] body #dashboardExtras .dash-grid{grid-template-columns:minmax(0,1fr)!important}html[data-debt-theme] body main{padding:calc(var(--desktop-header) + 14px) 12px 30px!important}}
 @media screen and (min-width:601px) and (prefers-reduced-motion:reduce){html[data-debt-theme] body.rail-animate main,html[data-debt-theme] body.rail-animate #mainNav{transition:none!important}}
 @media screen and (min-width:601px){html[data-debt-theme] body #mainNav,html[data-debt-theme] body #mainNav.menu-open{box-sizing:border-box!important}html[data-debt-theme] body #railToggle{margin:0!important}html[data-debt-theme] body>header.topbar>div:first-child{margin:0!important}}
-</style><style id="dashboard-stack-v134">#dashboardExtras .dash-grid>.dash-stack{display:flex!important;flex-direction:column!important;gap:14px!important;min-width:0!important;align-self:start!important}#dashboardExtras .dash-grid>.dash-stack>.dash-panel{width:100%!important;margin:0!important;min-width:0!important}@media(max-width:600px){#dashboardExtras .dash-grid>.dash-stack{gap:12px!important}}</style></body></html>
+</style><style id="dashboard-stack-v134">#dashboardExtras .dash-grid>.dash-stack{display:flex!important;flex-direction:column!important;gap:14px!important;min-width:0!important;align-self:start!important}#dashboardExtras .dash-grid>.dash-stack>.dash-panel{width:100%!important;margin:0!important;min-width:0!important}@media(max-width:600px){#dashboardExtras .dash-grid>.dash-stack{gap:12px!important}}</style>
+<style id="payoff-paid-v135">
+@media screen{
+/* A fully paid period remains recognizably complete even when collapsed. */
+html[data-debt-theme] body #payoff #amortizationTable .payoff-period:has(> .payoff-period-summary .payoff-paid-label){
+  background:linear-gradient(110deg,#236344 0%,#194b37 48%,#18392e 100%)!important;
+  border:1px solid #60c795!important;border-left:5px solid #79e5af!important;
+  box-shadow:inset 0 1px 0 #a4f6cb35,0 5px 12px #0005!important;
+}
+html[data-debt-theme] body #payoff #amortizationTable .payoff-period-summary:has(.payoff-paid-label){
+  background:transparent!important;
+}
+html[data-debt-theme] body #payoff #amortizationTable .payoff-period-summary .payoff-paid-label{
+  display:inline-block!important;align-self:flex-start;
+  width:fit-content;max-width:100%;box-sizing:border-box;
+  color:#fff!important;background:#137348!important;border:1px solid #8ce9b8!important;
+  border-radius:999px;padding:4px 10px!important;
+  font-size:12px!important;font-weight:800!important;line-height:1.25!important;
+  text-align:center;white-space:normal;margin-top:4px!important;
+}
+html[data-debt-theme] body #payoff #amortizationTable .payoff-period-summary:has(.payoff-paid-label) .payoff-period-chevron{
+  color:#b8f8d5!important;
+}
+@media(max-width:600px){
+  html[data-debt-theme] body #payoff #amortizationTable .payoff-period-summary .payoff-paid-label{
+    font-size:10px!important;padding:4px 6px!important;align-self:auto;
+  }
+}
+}
+</style></body></html>
