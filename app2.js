@@ -382,6 +382,7 @@ function calculatePayoff(){
   const currentRows=display.filter(r=>r.period===1&&r.payment>.005);
   window.dashboardPlan={key:dashboardPlanKey(),warnings:shortages.map(m=>m[1]+' — '+m[2]+' projected short by '+m[3]),current:display.length?{budget:payoffBudget(frequency,pastCount+1,payment),actual:(activeRecorded?.entries||[]).reduce((s,t)=>s+t.amount,0),rows:currentRows.map(r=>({card:r.card,payment:r.payment,date:localPayoffISO(r.recommendedDate)}))}:null};
   if(typeof renderDashboardExtras==='function')renderDashboardExtras();
+  queueMicrotask(()=>{if(window.debtBills){renderBills();window.renderPlanner?.()}});
   const groups=new Map();display.forEach(r=>{const key=r.period+pastCount;if(!groups.has(key))groups.set(key,{period:key,date:r.date,rows:[]});groups.get(key).rows.push(r)});
   const word=frequency==='weekly'?'Week':'Month';
     const renderRecorded=entries=>entries.map(t=>{
