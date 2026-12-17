@@ -75,7 +75,7 @@ function plannerRender(){
  const work=q('#workDaysPerWeek');if(work)work.value=String(m.work);
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
  q('#plannerPeriodRange').textContent=range;
- const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?' · Paid':x.date<today()?' · Overdue':x.estimated?' · Estimate':''),'',x.paid?'finance-paid':'');
+ const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':''),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
  q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal target',p.goal)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)).sort((x,y)=>y.e.date.localeCompare(x.e.date));
