@@ -2,12 +2,12 @@
 const q=s=>document.querySelector(s), today=()=>billISO(new Date()), num=x=>Number(x)||0, sum=(a,f=x=>x.amount)=>a.reduce((s,x)=>s+num(f(x)),0);
 const date=s=>new Date(s+'T12:00:00'), add=(s,n)=>{let d=date(s);d.setDate(d.getDate()+n);return billISO(d)}, inRange=(d,a,z)=>d>=a&&d<=z;
 const monday=s=>add(s,-((date(s).getDay()+6)%7));
-function bounds(type,s=today()){if(type==='weekly'){const a=monday(s);return [a,add(a,6)]}const y=+s.slice(0,4),m=+s.slice(5,7);return type==='yearly'?[y+'-01-01',y+'-12-31']:[s.slice(0,7)+'-01',billISO(new Date(y,m,0,12))]}
+function bounds(type,s=today()){if(type==='daily')return [s,s];if(type==='weekly'){const a=monday(s);return [a,add(a,6)]}const y=+s.slice(0,4),m=+s.slice(5,7);return type==='yearly'?[y+'-01-01',y+'-12-31']:[s.slice(0,7)+'-01',billISO(new Date(y,m,0,12))]}
 const category=b=>b.category==='business'?'business':'personal';
 function paymentRows(){return (data.cards||[]).flatMap(c=>(c.transactions||[]).filter(t=>t.type==='payment'&&t.date<=today()&&num(t.amount)>0).map(t=>({b:{name:c.name+' payment',category:'debt'},date:t.date,amount:num(t.amount),paid:true})))}
 function weeklyPaymentRows(actual,from,to){
  const groups=new Map();
- for(const x of actual){if(!inRange(x.date,from,to))continue;const week=monday(x.date);let group=groups.get(week);if(!group){const start=week<from?from:week, end=add(week,6)>to?to:add(week,6);group={b:{name:'Credit Card Payment',category:'debt'},date:start,displayDate:start+' – '+end,amount:0,paid:true};groups.set(week,group)}group.amount+=Math.round(x.amount*100)}
+ for(const x of actual){if(!inRange(x.date,from,to))continue;const week=monday(x.date);let group=groups.get(week);if(!group){const start=week<from?from:week, end=add(week,6)>to?to:add(week,6);group={b:{name:'Credit Card Payment',category:'debt'},date:start,displayDate:start===end?start:start+' – '+end,amount:0,paid:true};groups.set(week,group)}group.amount+=Math.round(x.amount*100)}
  return [...groups.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>({...x,amount:x.amount/100}));
 }
 function debtBills(from,to){
@@ -28,18 +28,25 @@ function allBillRows(a,z){return [...billRows(a,z),...debtBills(a,z)]}
 function paidDates(a,z){const out=paymentRows().filter(x=>inRange(x.date,a,z));for(const b of data.bills||[]){for(const due of Object.keys(b.paid||{})){if(!b.paid[due])continue;if(inRange(due,a,z))out.push({b,date:due,due,amount:billAmount(b,due),paid:true})}}return out}
 function legacy(){return [...(data.expenses||[]).map(e=>({e,kind:'recurring'})),...(data.oneTimeExpenses||[]).map(e=>({e,kind:'once'}))]}
 function match({e,kind}){return (data.bills||[]).find(b=>b.includePlanner!==false&&String(b.name).trim().toLowerCase()===String(e.name).trim().toLowerCase()&&Math.abs(num(b.amount)-num(e.amount))<.005&&b.frequency===(kind==='once'?'once':e.frequency)&&(kind!=='once'||b.start===e.date))}
-function legacyAmount(a,z){return sum(legacy().filter(x=>!match(x)),({e,kind})=>kind==='once'?(inRange(e.date,a,z)?e.amount:0):num(e.amount)*(e.frequency==='daily'?7:e.frequency==='weekly'?1:7/30.4375))}
-function weekModel(){
- const now=today(),[a,z]=bounds('weekly'), included=(data.bills||[]).filter(b=>b.includePlanner!==false);
- const due=billRows(a,z).filter(x=>x.b.includePlanner!==false);
- const overdue=included.flatMap(b=>b.start<a?billDates(b,b.start,add(a,-1)).filter(d=>!b.paid?.[d]).map(d=>({b,date:d,amount:billAmount(b,d),paid:false})):[]);
- const debt=debtBills(a,z), rows=[...due,...overdue,...debt];
- const legacyTotal=legacyAmount(a,z), income=sum((data.incomes||[]).filter(x=>inRange(x.date,a,z)));
- const goals=(data.goals||[]), goal=sum(goals,g=>{const contributed=sum((g.contributions||[]).filter(c=>inRange(c.date,a,z)));const left=Math.max(0,num(g.target)-num(g.current));let days=Math.max(1,Math.round((date(g.deadline||now)-date(now))/86400000)+1)||1;return contributed+Math.min(left,left* Math.min(7,days)/days)});
- const work=Math.max(1,Math.min(7,num(data.workDaysPerWeek)||6)), dow=(date(now).getDay()+6)%7, remainingDays=Math.max(0,work-dow);
+function periodDays(a,z){return Math.round((date(z)-date(a))/86400000)+1}
+function legacyAmount(a,z){const days=periodDays(a,z);return sum(legacy().filter(x=>!match(x)),({e,kind})=>kind==='once'?(inRange(e.date,a,z)?e.amount:0):num(e.amount)*(e.frequency==='daily'?days:e.frequency==='weekly'?days/7:days/30.4375))}
+function periodModel(type){
+ const now=today(),[a,z]=bounds(type),included=(data.bills||[]).filter(b=>b.includePlanner!==false);
+ const due=billRows(a,z).filter(x=>x.b.includePlanner!==false),debt=debtBills(a,z);
+ const rows=[...due,...debt].sort((x,y)=>x.date.localeCompare(y.date));
+ const overdue=included.flatMap(b=>b.start<a?billDates(b,b.start,add(a,-1)).filter(d=>!b.paid?.[d]).map(d=>({b,date:d,amount:billAmount(b,d),paid:false})):[]).sort((x,y)=>x.date.localeCompare(y.date));
+ const legacyTotal=legacyAmount(a,z),income=sum((data.incomes||[]).filter(x=>inRange(x.date,a,z)));
+ const daysInPeriod=periodDays(a,z);
+ const goal=sum(data.goals||[],g=>{const contributed=sum((g.contributions||[]).filter(c=>inRange(c.date,a,z)));const left=Math.max(0,num(g.target)-num(g.current));const days=Math.max(1,Math.round((date(g.deadline||now)-date(now))/86400000)+1)||1;return contributed+Math.min(left,left*Math.min(daysInPeriod,days)/days)});
  const categories={personal:sum(rows.filter(x=>category(x.b)==='personal'&&x.b.category!=='debt')),business:sum(rows.filter(x=>category(x.b)==='business')),debt:sum(debt)};
- const total=categories.personal+categories.business+categories.debt+legacyTotal+goal, remaining=Math.max(0,total-income);
- return {a,z,rows,overdue,legacyTotal,goal,income,work,remainingDays,total,remaining,categories};
+ return {a,z,rows,overdue,legacyTotal,goal,income,categories};
+}
+function weekModel(){
+ const p=periodModel('weekly'),now=today();
+ const work=Math.max(1,Math.min(7,num(data.workDaysPerWeek)||6)),dow=(date(now).getDay()+6)%7,remainingDays=Math.max(0,work-dow);
+ const categories={...p.categories,personal:p.categories.personal+sum(p.overdue.filter(x=>category(x.b)==='personal')),business:p.categories.business+sum(p.overdue.filter(x=>category(x.b)==='business'))};
+ const total=categories.personal+categories.business+categories.debt+p.legacyTotal+p.goal,remaining=Math.max(0,total-p.income);
+ return {...p,rows:[...p.rows,...p.overdue],categories,work,remainingDays,total,remaining};
 }
 const tile=(name,amount)=>'<div class="bill-tile"><small>'+name+'</small><strong>'+money(amount)+'</strong></div>';
 const line=(name,amount,cls='')=>'<div class="finance-report-row"><span>'+name+'</span><strong class="'+cls+'">'+money(amount)+'</strong></div>';
@@ -51,12 +58,16 @@ let requestedPlanKey='',planTimer;
 function refreshPlan(){const key=dashboardPlanKey();if(key===requestedPlanKey||window.dashboardPlan?.key===key||!(data.cards||[]).some(c=>balance(c)>.005))return;requestedPlanKey=key;clearTimeout(planTimer);planTimer=setTimeout(()=>{try{if(window.dashboardPlan?.key!==dashboardPlanKey())calculatePayoff()}catch(e){console.warn('Linked plan unavailable',e)}},80)}
 function plannerRender(){
  if(!q('#plannerSummary'))return;
- refreshPlan();const w=weekModel(),daily=w.remainingDays?Math.ceil(w.remaining/w.remainingDays*100-1e-8)/100:null;
- q('#plannerSummary').innerHTML='<div class="planner-stat planner-stat-work"><small>Work days per week</small><div class="planner-day-control"><button type="button" data-workday-step="-1">−</button><strong>'+w.work+'</strong><button type="button" data-workday-step="1">+</button></div></div>'+[['Weekly target',money(w.total)],['Income received',money(w.income)],['Still needed',money(w.remaining)],['Daily target remaining',daily===null?(w.remaining?'No workdays left':money(0)):money(daily)]].map(([k,v])=>'<div class="planner-stat planner-stat-compact"><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
+ refreshPlan();const w=weekModel(),selected=q('#financeReportPeriod').value,p=periodModel(selected),daily=w.remainingDays?Math.ceil(w.remaining/w.remainingDays*100-1e-8)/100:null;
+ q('#plannerSummary').innerHTML='<div class="planner-stat planner-stat-work"><small>Work days per week</small><div class="planner-day-control"><button type="button" data-workday-step="-1">−</button><strong>'+w.work+'</strong><button type="button" data-workday-step="1">+</button></div></div>'+[['Weekly target',money(w.total)],['Income received this week',money(w.income)],['Still needed this week',money(w.remaining)],['Daily target remaining',daily===null?(w.remaining?'No workdays left':money(0)):money(daily)]].map(([k,v])=>'<div class="planner-stat planner-stat-compact"><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
  const work=q('#workDaysPerWeek');if(work)work.value=String(w.work);
- q('#expensesList').innerHTML='<p class="finance-note">'+w.a+' to '+w.z+' · '+w.remainingDays+' workdays remaining (Monday onward, including today).</p><div class="finance-summary">'+tile('Personal',w.categories.personal)+tile('Business',w.categories.business)+tile('Credit cards',w.categories.debt)+tile('Savings goals',w.goal)+'</div>'+(w.overdue.length?'<p class="finance-warn">Overdue bills carried forward: '+money(sum(w.overdue))+'</p>':'')+(w.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(w.legacyTotal)+'</p>':'')+w.rows.map(x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?' · Paid':x.date<today()?' · Overdue':x.estimated?' · Estimate':''),'',x.paid?'finance-paid':'')).join('')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
+ const range=p.a===p.z?p.a:p.a+' to '+p.z;
+ q('#plannerPeriodRange').textContent=range;
+ const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?' · Paid':x.date<today()?' · Overdue':x.estimated?' · Estimate':''),'',x.paid?'finance-paid':'');
+ q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal target',p.goal)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<details class="finance-overdue"><summary class="finance-warn">Overdue before this period · '+money(sum(p.overdue))+'</summary>'+p.overdue.map(billItem).join('')+'</details>':'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
- q('#oneTimeExpensesList').innerHTML=(data.incomes||[]).map((e,i)=>({e,i})).sort((x,y)=>y.e.date.localeCompare(x.e.date)).map(({e,i})=>item(e.source,esc(e.date)+' · '+money(e.amount)+(e.note?' · '+esc(e.note):''),button('Edit','incomeEdit',i)+button('Delete','incomeDelete',i))).join('')||'<div class="planner-empty">No income recorded yet.</div>';
+ const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)).sort((x,y)=>y.e.date.localeCompare(x.e.date));
+ q('#oneTimeExpensesList').innerHTML='<div class="finance-summary">'+tile('Income received',p.income)+'</div>'+(incomeRows.map(({e,i})=>item(e.source,esc(e.date)+' · '+money(e.amount)+(e.note?' · '+esc(e.note):''),button('Edit','incomeEdit',i)+button('Delete','incomeDelete',i))).join('')||'<div class="planner-empty">No income recorded in this period.</div>');
  q('#goalsList').innerHTML=(data.goals||[]).map((g,i)=>{const pct=num(g.target)?Math.min(100,num(g.current)/num(g.target)*100):0;return item(g.name,money(g.current)+' of '+money(g.target)+' · '+esc(g.deadline||'')+'<div class="goal-progress"><span style="width:'+pct+'%"></span></div>'+((g.contributions||[]).length?'<details class="finance-goal-history"><summary>Contribution history</summary>'+g.contributions.map((c,j)=>line(esc(c.date),c.amount)+button('Undo','contrib:'+i,j)).join('')+'</details>':''),button('Add savings','contribute',i)+button('Edit','goalEdit',i)+button('Delete','goalDelete',i))}).join('')||'<div class="planner-empty">No goals yet.</div>';
  renderLegacy();renderReport();
  const dash=q('#dashboardFinance');if(dash)dash.innerHTML='<h3>Income &amp; bills · This week</h3><div class="finance-summary">'+tile('Income received',w.income)+tile('Personal bills',w.categories.personal)+tile('Business bills',w.categories.business)+tile('Debt payments',w.categories.debt)+tile('Still needed',w.remaining)+'</div><button class="secondary" type="button" id="dashboardPlannerLink">Income Planner</button>';
@@ -77,7 +88,7 @@ function action(e){const b=e.target.closest('[data-action]');if(!b)return;const 
  else if(a==='link'){const x=legacy()[i],m=match(x);if(m&&confirm('Use the existing matching bill? The old entry will be archived.')){archive(x,m);changed()}}
  else if(a==='convert'){const x=legacy()[i];if(!x)return;openBill(-1,{name:x.e.name,amount:x.e.amount,start:x.kind==='once'?x.e.date:today(),frequency:x.kind==='once'?'once':x.e.frequency,onSave(b){if(x.kind==='once'&&b.start===x.e.date&&b.frequency==='once'){b.paid[b.start]=true;b.actual[b.start]=b.amount;b.paidDates={[b.start]:b.start}}archive(x,b)}})}
 }
-function init(){q('#addExpenseBtn').onclick=()=>openBill();q('#addGoalBtn').onclick=()=>goal();q('#addOneTimeBtn').onclick=()=>income();q('#billCategoryFilter').onchange=renderBills;q('#financeReportPeriod').onchange=renderReport;q('#planner').addEventListener('click',action);q('#plannerSummary').addEventListener('click',e=>{const b=e.target.closest('[data-workday-step]');if(!b)return;data.workDaysPerWeek=Math.max(1,Math.min(7,(num(data.workDaysPerWeek)||6)+num(b.dataset.workdayStep)));changed()});q('#workDaysPerWeek')?.addEventListener('change',e=>{data.workDaysPerWeek=num(e.target.value);changed()});renderBills();plannerRender()}
+function init(){q('#addExpenseBtn').onclick=()=>openBill();q('#addGoalBtn').onclick=()=>goal();q('#addOneTimeBtn').onclick=()=>income();q('#billCategoryFilter').onchange=renderBills;q('#financeReportPeriod').onchange=plannerRender;q('#planner').addEventListener('click',action);q('#plannerSummary').addEventListener('click',e=>{const b=e.target.closest('[data-workday-step]');if(!b)return;data.workDaysPerWeek=Math.max(1,Math.min(7,(num(data.workDaysPerWeek)||6)+num(b.dataset.workdayStep)));changed()});q('#workDaysPerWeek')?.addEventListener('change',e=>{data.workDaysPerWeek=num(e.target.value);changed()});renderBills();plannerRender()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 window.addEventListener('plannerrefresh',plannerRender);
 })();
