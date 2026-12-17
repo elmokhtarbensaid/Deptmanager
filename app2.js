@@ -208,7 +208,10 @@ function calculatePayoff(){
     const activePeriodStart=new Date(date);const activePeriodEnd=new Date(date);if(frequency==='weekly')activePeriodEnd.setDate(activePeriodEnd.getDate()+7);else activePeriodEnd.setMonth(activePeriodEnd.getMonth()+1);
     const recordedThisPeriod=period===1?(data.cards||[]).reduce((sum,c)=>sum+(c.transactions||[]).filter(t=>t.type==='payment'&&t.date>=isoDate(activePeriodStart)&&t.date<isoDate(activePeriodEnd)&&t.date<=isoDate(today)).reduce((v,t)=>v+Math.max(0,Number(t.amount)||0),0),0):0;
     let rem=Math.max(0,payoffBudget(frequency,period+historical.length,payment)-recordedThisPeriod);
-    if(date<today)date=new Date(today);
+    // Keep the weekly schedule anchored to its original payment day.
+    // Only the recommendation for an unpaid current period moves to today.
+    if(frequency!=='weekly'&&date<today)date=new Date(today);
+    const recommendedPaymentDate=date<today?new Date(today):new Date(date);
     const absolutePeriod=period+historical.length;
     const fixedPayments=payoffCardOverrides()[frequency+':'+absolutePeriod]||{};
     const fixedIds=new Set();
@@ -324,7 +327,7 @@ function calculatePayoff(){
         need-=move;
       }
     }
-    for(const x of s.slice().sort((a,b)=>a.bal-b.bal)){const st=start.get(x.card.id)||0,v=interest.get(x.card.id)||0,p=paid.get(x.card.id)||0;if(st>0.005||p>0.005||x.bal>0.005){const d=Number(x.card.dueDay);let due=x.nextDue?new Date(x.nextDue):(d>=1&&d<=31?dueDateForMonth(year,month,d):new Date(date));let recommended=new Date(date);display.push({period,date:new Date(date),recommendedDate:recommended,dueDate:due,card:x.card.name,cardId:x.card.id,start:st,interest:v,payment:p,end:x.bal})}}
+    for(const x of s.slice().sort((a,b)=>a.bal-b.bal)){const st=start.get(x.card.id)||0,v=interest.get(x.card.id)||0,p=paid.get(x.card.id)||0;if(st>0.005||p>0.005||x.bal>0.005){const d=Number(x.card.dueDay);let due=x.nextDue?new Date(x.nextDue):(d>=1&&d<=31?dueDateForMonth(year,month,d):new Date(date));let recommended=new Date(recommendedPaymentDate);display.push({period,date:new Date(date),recommendedDate:recommended,dueDate:due,card:x.card.name,cardId:x.card.id,start:st,interest:v,payment:p,end:x.bal})}}
     // Reconcile minimums with the FINAL payment total for this period.
     for(const x of s.filter(x=>x.nextDue&&x.nextDue<nextPayDate&&x.bal>0.005)){
       if(x.paidMin+0.005<x.min){
@@ -343,7 +346,7 @@ function calculatePayoff(){
   // Read-only payment projections for the card status UI. Never mark planned
   // payments as recorded or as bank-confirmed.
   window.payoffMinimumSchedule=display.filter(row=>row.payment>0.005).map(row=>({
-    cardId:String(row.cardId),date:localPayoffISO(row.date),payment:row.payment
+    cardId:String(row.cardId),date:localPayoffISO(row.recommendedDate),payment:row.payment
   }));
   if(typeof window.refreshCardMinimumButtons==='function')queueMicrotask(window.refreshCardMinimumButtons);
   const pastCount=historical.length;
@@ -367,17 +370,17 @@ function calculatePayoff(){
   const totalShort=shortages.reduce((sum,m)=>sum+Number(m[2].replace(/[^0-9.]/g,'')),0);
   const recovery=new Map();
   for(const m of shortages){
-    const candidates=display.filter(r=>isoDate(new Date(r.date))<=m[3]).sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const candidates=display.filter(r=>isoDate(r.recommendedDate)<=m[3]).sort((a,b)=>b.recommendedDate-a.recommendedDate);
     const target=candidates[0];if(!target)continue;
     const period=target.period+pastCount,extra=Number(m[2].replace(/[^0-9.]/g,''));
-    const item=recovery.get(period)||{period,date:target.date,extra:0};item.extra+=extra;recovery.set(period,item);
+    const item=recovery.get(period)||{period,date:target.recommendedDate,extra:0};item.extra+=extra;recovery.set(period,item);
   }
   const recoveryHtml=recovery.size?'<div style="margin:12px 0;padding:12px;border:1px solid #655743;border-radius:10px"><strong>One-time shortage recovery plan</strong><p>Keep your regular budget unchanged. Apply one period at a time, then review the recalculated shortages.</p>'+[...recovery.values()].sort((a,b)=>a.period-b.period).map(g=>{const base=payoffBudget(frequency,g.period,payment),next=Math.round((base+g.extra)*100)/100;return '<div style="padding:8px 0;border-top:1px solid #ffffff18"><strong>'+esc(new Date(g.date).toLocaleDateString('en-US'))+' — '+money(g.extra)+' extra</strong><div>One-time budget: '+money(next)+' (regular '+money(base)+')</div><button type="button" data-recovery-period="'+g.period+'" data-frequency="'+frequency+'" data-recovery-amount="'+next+'">Apply this period only</button></div>'}).join('')+'<small>Projected suggestions, not completed payments. Later amounts may change after recalculation.</small></div>':'';
   const warningsHtml=manualChangesHtml()+recoveryHtml+(actionable.length?'<div role="alert" style="margin:12px 0;padding:12px 14px;border:1px solid #655743;border-radius:10px;background:#302e29;color:#e1d2ba"><strong>Upcoming payment shortages (next 45 days)</strong>'+warningRows(actionable)+(shortages.length?'<div style="margin-top:10px"><strong>Total projected shortfalls: '+money(totalShort)+'</strong></div>':'')+'<small>Estimates based on the current plan. Confirm bank minimums and posted payments; recalculate after changing the budget. Do not record a payment until made.</small></div>':'')+
     (unconfirmed.length?'<details style="margin:12px 0;padding:12px 14px;border:1px solid #494b53;border-radius:10px;background:#292b31;color:#cbd0d8"><summary style="cursor:pointer;font-weight:700">Estimated minimum payments ('+unconfirmed.length+')</summary><p>Optional: enter the actual bank minimum for the due month in the card editor to improve accuracy. These notices do not mean a payment is late.</p>'+warningRows(unconfirmed)+'</details>':'')+
     (futureWarnings.length?'<details style="margin:12px 0;padding:12px 14px;border:1px solid #494b53;border-radius:10px;background:#292b31;color:#cbd0d8"><summary style="cursor:pointer;font-weight:700">Future projected warnings ('+futureWarnings.length+')</summary>'+warningRows(futureWarnings)+'</details>':'');
   const currentRows=display.filter(r=>r.period===1&&r.payment>.005);
-  window.dashboardPlan={key:dashboardPlanKey(),warnings:shortages.map(m=>m[1]+' — '+m[2]+' projected short by '+m[3]),current:display.length?{budget:payoffBudget(frequency,pastCount+1,payment),actual:(activeRecorded?.entries||[]).reduce((s,t)=>s+t.amount,0),rows:currentRows.map(r=>({card:r.card,payment:r.payment,date:localPayoffISO(r.date)}))}:null};
+  window.dashboardPlan={key:dashboardPlanKey(),warnings:shortages.map(m=>m[1]+' — '+m[2]+' projected short by '+m[3]),current:display.length?{budget:payoffBudget(frequency,pastCount+1,payment),actual:(activeRecorded?.entries||[]).reduce((s,t)=>s+t.amount,0),rows:currentRows.map(r=>({card:r.card,payment:r.payment,date:localPayoffISO(r.recommendedDate)}))}:null};
   if(typeof renderDashboardExtras==='function')renderDashboardExtras();
   const groups=new Map();display.forEach(r=>{const key=r.period+pastCount;if(!groups.has(key))groups.set(key,{period:key,date:r.date,rows:[]});groups.get(key).rows.push(r)});
   const word=frequency==='weekly'?'Week':'Month';
