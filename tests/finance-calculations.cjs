@@ -3,8 +3,8 @@ const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(origin
 const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
-const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18'};
-const context={Date:MockDate,console,document:{readyState:'loading',addEventListener(){},querySelector(s){return {value:vals[s]||''}}},window:{addEventListener(){}},setInterval(){},setTimeout(){},clearTimeout(){},balance:c=>c.balance,cardMinimum:()=>25,payoffCurrentCycle:c=>c.cycle||null,payoffBudget:(f,n,b)=>b,dashboardPlanKey:()=>'key',data:{}};
+const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
+const context={Date:MockDate,console,document:{readyState:'loading',addEventListener(){},querySelector(s){if(!nodes.has(s))nodes.set(s,{value:vals[s]||'',innerHTML:'',addEventListener(){}});return nodes.get(s)}},window:{addEventListener(){}},setInterval(){},setTimeout(){},clearTimeout(){},balance:c=>c.balance,cardMinimum:()=>25,payoffCurrentCycle:c=>c.cycle||null,payoffBudget:(f,n,b)=>b,dashboardPlanKey:()=>'key',money:x=>'$'+Number(x).toFixed(2),esc:x=>String(x??''),data:{}};
 vm.createContext(context);vm.runInContext(billCode+'\n'+planner,context);
 const api=context.window.test;
 const bill=(name,amount,start,extras={})=>({id:name,name,amount,start,frequency:'once',category:'personal',paid:{},...extras});
@@ -78,5 +78,17 @@ test('Payoff projection and unmet card minimum included once',()=>{
 test('Unpaid reimbursed bill survives schedule edit and does not leave cash permanently reserved',()=>{
  reset({bills:[bill('Phone',100,'2027-01-19',{shared:true,fullAmount:400,frequency:'monthly',reimbursements:{'2026-12-19':[{date:now,amount:300}]}})]},300);
  assert.equal(api.monthTarget().weekCoverage.billsGross,400);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
+});
+test('Planner and dashboard display the same weekly target and overdue obligations',()=>{
+ reset({bills:[bill('Past due',51,'2026-12-10'),bill('Rent',425,'2026-12-19')]},100);
+ context.window.renderPlanner();
+ assert(nodes.get('#plannerSummary').innerHTML.includes('$376.00'));
+ assert(nodes.get('#dashboardFinance').innerHTML.includes('$376.00'));
+ assert(nodes.get('#expensesList').innerHTML.includes('Overdue before this period'));
+ assert(nodes.get('#expensesList').innerHTML.includes('Past due'));
+});
+test('Fallback payoff budget cannot omit a minimum due before the first planned payment',()=>{
+ reset({cards:[{id:'c',name:'Card',balance:1000,cycle:{due:new MockDate('2026-12-19T12:00:00'),remaining:100,satisfied:false}}]});
+ vals['#firstPaymentDate']='2026-12-21';assert.equal(api.monthTarget().weekCoverage.billsGross,100);vals['#firstPaymentDate']='2026-12-18';
 });
 console.log(tests+' finance calculation tests passed.');
