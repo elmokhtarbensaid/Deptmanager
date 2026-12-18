@@ -227,4 +227,24 @@ test('Payment changes survive data reload and invalid changes leave the bill unt
  context.data=JSON.parse(JSON.stringify(d));assert.equal(api.billRows('2026-12-20','2026-12-20')[0].amount,110);
  assert.equal(api.billRows('2026-12-27','2026-12-27')[0].amount,110);assert.equal(api.reservedReimbursements(),300);
 });
+test('Legacy confirmed rental amount on a retired Monday does not create a duplicate Tuesday bill',()=>{
+ const b=bill('Limousine Car Rental',425,'2026-12-15',{frequency:'weekly',amountType:'variable',actual:{'2026-12-14':390},fullActual:{'2026-12-14':390}});
+ reset({bills:[b]},523.50);
+ const rows=api.billRows('2026-12-14','2026-12-20');
+ assert.equal(rows.length,1);assert.equal(rows[0].date,'2026-12-15');assert.equal(rows[0].estimated,true);
+ assert.equal(api.monthTarget().weekCoverage.billsGross,425);
+ assert.equal(api.billRows('2026-12-01','2026-12-31').length,3);
+ assert.equal(b.actual['2026-12-14'],390);assert.equal(b.fullActual['2026-12-14'],390);
+});
+test('Actual amount override on the active schedule still counts, and paid or rescheduled old dates survive',()=>{
+ const b=bill('Rental',425,'2026-12-15',{frequency:'weekly',amountType:'variable',actual:{'2026-12-08':410,'2026-12-14':390,'2026-12-15':400,'2026-12-01':380},paid:{'2026-12-08':true},paymentDates:{'2026-12-01':'2026-12-18'}});
+ reset({bills:[b]},1000);
+ const rows=api.billRows('2026-12-01','2026-12-20');
+ assert.deepEqual(Array.from(rows,x=>[x.date,x.amount,x.paid]),[['2026-12-08',410,true],['2026-12-15',400,false],['2026-12-18',380,false]]);
+ assert.equal(api.monthTarget().weekCoverage.billsGross,780);
+});
+test('Separate bills with the same name are never merged',()=>{
+ reset({bills:[bill('Rental',425,'2026-12-15',{id:'a'}),bill('Rental',390,'2026-12-15',{id:'b'})]});
+ assert.equal(api.billRows('2026-12-14','2026-12-20').length,2);assert.equal(api.monthTarget().weekCoverage.billsGross,815);
+});
 console.log(tests+' finance calculation tests passed.');
