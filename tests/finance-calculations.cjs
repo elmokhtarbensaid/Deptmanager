@@ -59,7 +59,7 @@ test('Verizon example: saving $222.23 leaves $0 this week; manual balance update
  const g=d.goals[0];g.current=222.23;g.contributions.push({date:now,amount:222.23});
  assert.equal(api.availableFunds(),745.73);assert.equal(api.monthTarget().weekCoverage.savingsLeft,0);assert.equal(api.monthTarget().weekCoverage.billsGap,118.19);api.setManualFunds(523.50);const after=api.monthTarget();assert.equal(api.availableFunds(),523.5);assert.equal(after.weekCoverage.savingsLeft,0);assert.equal(after.weekCoverage.billsGap,340.42);assert.equal(after.weekCoverage.incomeNeeded,340.42);assert.equal(after.incomeNeeded,before.incomeNeeded);assert.equal(after.weekNeeded,before.weekNeeded);
  assert.equal(api.periodModel('daily').savingsLeft,0);assert.equal(api.periodModel('monthly').savingsLeft,Math.round((before.savingsLeft-222.23)*100)/100);
- context.window.renderPlanner();assert(nodes.get('#plannerSummary').innerHTML.includes('Savings left $0.00'));assert(nodes.get('#expensesList').innerHTML.includes('Savings goal remaining</small><strong>$0.00'));
+ context.window.renderPlanner();assert(api.plannerExplanations(api.monthTarget()).weekly[1].includes('Savings left: $0.00'));assert(nodes.get('#expensesList').innerHTML.includes('Savings goal remaining</small><strong>$0.00'));
  now='2026-12-19';assert.equal(api.weekModel().savingsLeft,0);assert.equal(api.periodModel('daily').savingsLeft,0);
  now='2026-12-21';assert.equal(api.weekModel().savingsLeft,518.52);
  g.current=0;g.contributions.pop();now='2026-12-18';assert.equal(api.weekModel().savingsLeft,222.23);assert.equal(api.availableFunds(),523.50);api.setManualFunds(745.73);
@@ -364,11 +364,20 @@ test('Unset funds stay unset until manually entered; legacy and new records surv
 test('All seven planner summary cards have an accessible information button; explanation is on demand',()=>{
  reset({},523.50);context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;
  assert.equal((html.match(/data-planner-info=/g)||[]).length,7);
- assert(html.includes('Last updated 2026-12-18'));assert(!html.includes('The exact bank balance you enter manually'));
+ assert(!html.includes('Last updated'));assert(!html.includes('planner-target-detail'));assert(!html.includes('The exact bank balance you enter manually'));assert.equal((html.match(/<small>/g)||[]).length,7);assert.equal((html.match(/<strong>/g)||[]).length,7);assert.equal(typeof nodes.get('#adjustFunds').onclick,'function');assert.equal(typeof nodes.get('#manageWorkSchedule').onclick,'function');
  const dialog={showModal(){this.open=true}};nodes.set('#plannerInfoDialog',dialog);
  api.openPlannerInfo('funds',api.monthTarget());assert.equal(dialog.open,true);
  assert.equal(nodes.get('#plannerInfoTitle').textContent,'Available funds');
- assert(nodes.get('#plannerInfoText').textContent.includes('Recording income, bills, reimbursements or savings does not change it'));
+ assert(nodes.get('#plannerInfoText').textContent.includes('Recording income, bills, reimbursements or savings does not change it'));assert(nodes.get('#plannerInfoText').textContent.includes('Last updated 2026-12-18'));
  assert.equal(nodes.get('.planner-target-note').hidden,true);
+});
+test('Planner cards show title and value only; all operational details remain in information dialogs',()=>{
+ reset({bills:[bill('Rent',1000,'2026-12-18'),bill('Phone',100,'2026-12-20',{shared:true,fullAmount:400,reimbursements:{'2026-12-20':[{amount:300,date:now}]}})]},523.50);
+ const m=api.monthTarget();assert(m.timingGap);context.window.renderPlanner();
+ const html=nodes.get('#plannerSummary').innerHTML;
+ for(const detail of ['Reserved ','Unreserved ','Last updated','Others’ share','workdays left','Bills gap','Savings left','Monday – Sunday','schedule-card-icon'])assert(!html.includes(detail),detail);
+ const help=api.plannerExplanations(m);assert(help.work[1].includes('Monday – Sunday'));assert(help.funds[1].includes('Reserved: $300.00'));assert(help.daily[1].includes('workdays left this week'));assert(help.weekly[1].includes('Bills gap:'));assert(help.weekly[1].includes('earlier to cover bills due by'));
+ assert.equal(nodes.get('.planner-target-note').hidden,true);
+ assert.equal(api.availableFunds(),523.50);
 });
 console.log(tests+' finance calculation tests passed.');
