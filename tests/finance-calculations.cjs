@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
-const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate};');
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
@@ -8,7 +8,7 @@ const context={Date:MockDate,console,document:{readyState:'loading',addEventList
 vm.createContext(context);vm.runInContext(billCode+'\n'+planner,context);
 const api=context.window.test;
 const bill=(name,amount,start,extras={})=>({id:name,name,amount,start,frequency:'once',category:'personal',paid:{},...extras});
-function reset(overrides={},cash=0){now='2026-12-18';context.data={bills:[],cards:[],incomes:[],goals:[],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{},...overrides};context.window.dashboardPlan=null;context.window.payoffMinimumSchedule=[];context.data.fundsBalance={offset:cash-api.cashLedger(),date:now};return context.data}
+function reset(overrides={},cash=0){now='2026-12-18';context.data={bills:[],cards:[],incomes:[],goals:[],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{},...overrides};context.window.dashboardPlan=null;context.window.payoffMinimumSchedule=[];context.data.fundsBalance={manualAmount:cash,date:now};return context.data}
 let tests=0;
 function test(name,fn){fn();tests++;console.log('PASS',name)}
 test('Shared bill must be paid in full; receipts already in balance count once',()=>{
@@ -24,17 +24,17 @@ test('Receipt for future bill remains reserved for that bill',()=>{
  reset({bills:[bill('Rental',425,'2026-12-19'),bill('Next week phone',100,'2026-12-26',{shared:true,fullAmount:400,reimbursements:{'2026-12-26':[{amount:300,date:now}]}})]},500);
  let m=api.monthTarget();assert.equal(m.weekCoverage.usable,200);assert.equal(m.weekCoverage.billsGap,225);assert.equal(m.usable,500);assert.equal(m.incomeNeeded,325);
 });
-test('Pending reimbursement not assumed and later receipt increases ledger once',()=>{
+test('Received reimbursement reserves funds but only a manual adjustment changes the balance',()=>{
  const d=reset({bills:[bill('Phone',100,'2026-12-19',{shared:true,fullAmount:400})]},100);
  assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);
  d.bills[0].reimbursements={'2026-12-19':[{amount:150,date:now}]};
- assert.equal(api.availableFunds(),250);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,150);
- d.bills[0].reimbursements['2026-12-19'][0].amount=200;assert.equal(api.availableFunds(),300);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
+ assert.equal(api.availableFunds(),100);assert.equal(api.reservedReimbursements(),150);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);api.setManualFunds(250);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,150);
+ d.bills[0].reimbursements['2026-12-19'][0].amount=200;assert.equal(api.availableFunds(),250);api.setManualFunds(300);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
 });
-test('Paid shared bill debits full amount immediately and releases reimbursement reserve; undo reverses',()=>{
+test('Paid shared bill releases reimbursement reserve; neither payment nor undo changes manual cash',()=>{
  const d=reset({bills:[bill('Phone',100,'2026-12-19',{shared:true,fullAmount:400,reimbursements:{'2026-12-19':[{amount:300,date:now}]}})]},500);
  const b=d.bills[0];b.paid['2026-12-19']=true;b.cashPaidDates={'2026-12-19':now};
- assert.equal(api.availableFunds(),100);assert.equal(api.reservedReimbursements(),0);assert.equal(api.monthTarget().weekCoverage.billsGross,0);
+ assert.equal(api.availableFunds(),500);assert.equal(api.reservedReimbursements(),0);assert.equal(api.monthTarget().weekCoverage.billsGross,0);
  delete b.paid['2026-12-19'];assert.equal(api.availableFunds(),500);assert.equal(api.reservedReimbursements(),300);
 });
 test('Overdue bills and actual estimate changes are reflected automatically',()=>{
@@ -45,24 +45,24 @@ test('Overdue bills and actual estimate changes are reflected automatically',()=
 test('Records dated in the future are not income received today',()=>{
  const d=reset({incomes:[{date:'2026-12-20',amount:200}],bills:[bill('Rent',300,'2026-12-19')]},0);
  assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);assert.equal(api.weekModel().income,0);
- d.incomes[0].date=now;assert.equal(api.availableFunds(),200);assert.equal(api.weekModel().income,200);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
+ d.incomes[0].date=now;assert.equal(api.availableFunds(),0);assert.equal(api.weekModel().income,200);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);api.setManualFunds(200);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
 });
 test('Savings contributions fulfill the original period target dollar-for-dollar',()=>{
  const d=reset({goals:[{target:1000,current:100,deadline:'2026-12-26',contributions:[{amount:100,date:now}]}]},0);
  const p=api.weekModel();assert.equal(p.contributed,100);assert.equal(p.savingsLeft,233.34);assert.equal(p.goal,333.34);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,233.34);
  d.goals[0].contributions.push({amount:100,date:now});d.goals[0].current+=100;
- assert.equal(api.availableFunds(),-100);assert.equal(api.weekModel().savingsLeft,133.34);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,233.34);
+ assert.equal(api.availableFunds(),0);assert.equal(api.weekModel().savingsLeft,133.34);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,133.34);
 });
-test('Verizon example: saving $222.23 leaves $0 this week and keeps total immediate/monthly income needed unchanged',()=>{
+test('Verizon example: saving $222.23 leaves $0 this week; manual balance update reconciles the bank outflow',()=>{
  const d=reset({bills:[bill('Rental',425,'2026-12-19'),bill('Verizon',153.86,'2026-12-19',{shared:true,fullAmount:438.92,reimbursements:{'2026-12-19':[{amount:285.06,date:'2026-12-18'}]}})],goals:[{name:'Goal',target:2000,current:0,deadline:'2027-01-13',contributions:[]}]},745.73);
  const before=api.monthTarget();assert.equal(before.weekCoverage.savingsLeft,222.23);assert.equal(before.weekCoverage.billsGap,118.19);assert.equal(before.weekCoverage.incomeNeeded,340.42);
  const g=d.goals[0];g.current=222.23;g.contributions.push({date:now,amount:222.23});
- const after=api.monthTarget();assert.equal(api.availableFunds(),523.5);assert.equal(after.weekCoverage.savingsLeft,0);assert.equal(after.weekCoverage.billsGap,340.42);assert.equal(after.weekCoverage.incomeNeeded,340.42);assert.equal(after.incomeNeeded,before.incomeNeeded);assert.equal(after.weekNeeded,before.weekNeeded);
+ assert.equal(api.availableFunds(),745.73);assert.equal(api.monthTarget().weekCoverage.savingsLeft,0);assert.equal(api.monthTarget().weekCoverage.billsGap,118.19);api.setManualFunds(523.50);const after=api.monthTarget();assert.equal(api.availableFunds(),523.5);assert.equal(after.weekCoverage.savingsLeft,0);assert.equal(after.weekCoverage.billsGap,340.42);assert.equal(after.weekCoverage.incomeNeeded,340.42);assert.equal(after.incomeNeeded,before.incomeNeeded);assert.equal(after.weekNeeded,before.weekNeeded);
  assert.equal(api.periodModel('daily').savingsLeft,0);assert.equal(api.periodModel('monthly').savingsLeft,Math.round((before.savingsLeft-222.23)*100)/100);
  context.window.renderPlanner();assert(nodes.get('#plannerSummary').innerHTML.includes('Savings left $0.00'));assert(nodes.get('#expensesList').innerHTML.includes('Savings goal remaining</small><strong>$0.00'));
  now='2026-12-19';assert.equal(api.weekModel().savingsLeft,0);assert.equal(api.periodModel('daily').savingsLeft,0);
  now='2026-12-21';assert.equal(api.weekModel().savingsLeft,518.52);
- g.current=0;g.contributions.pop();now='2026-12-18';assert.equal(api.weekModel().savingsLeft,222.23);assert.equal(api.availableFunds(),745.73);
+ g.current=0;g.contributions.pop();now='2026-12-18';assert.equal(api.weekModel().savingsLeft,222.23);assert.equal(api.availableFunds(),523.50);api.setManualFunds(745.73);
 });
 test('Partial savings contributions and undo change the remaining target by exactly the recorded amount',()=>{
  const d=reset({goals:[{target:2000,current:0,deadline:'2027-01-13',contributions:[]}]},500),g=d.goals[0];
@@ -147,7 +147,7 @@ test('Reschedule only the missed Monday rental to Friday, preserving next Monday
  assert.equal(api.billRows('2026-12-21','2026-12-21').length,1);
  assert.equal(api.availableFunds(),523.5);
  api.billSetPaid(b,'2026-12-14',true,'2026-12-18');
- assert.equal(api.availableFunds(),98.5);
+ assert.equal(api.availableFunds(),523.5);
  assert.equal(api.billRows('2026-12-18','2026-12-18')[0].paid,true);
  api.billSetPaid(b,'2026-12-14',false);
  assert.equal(api.availableFunds(),523.5);assert.equal(api.billRows('2026-12-18','2026-12-18')[0].paid,false);
@@ -200,7 +200,7 @@ test('Two occurrences on the same rescheduled date keep independent amounts and 
  const b=bill('Rental',425,'2026-12-14',{frequency:'weekly'});
  reset({bills:[b]},1000);editOccurrence(b,'2026-12-14','2026-12-21',390);
  const rows=api.billRows('2026-12-21','2026-12-21');assert.equal(rows.length,2);assert.deepEqual(Array.from(rows,x=>x.amount),[390,425]);
- api.billSetPaid(b,'2026-12-14',true,'2026-12-18');assert.equal(api.availableFunds(),610);
+ api.billSetPaid(b,'2026-12-14',true,'2026-12-18');assert.equal(api.availableFunds(),1000);
  assert.equal(api.billRows('2026-12-21','2026-12-21').filter(x=>x.paid).length,1);
 });
 test('Shared reimbursement stays attached to a moved occurrence and future amount changes preserve it',()=>{
@@ -211,7 +211,7 @@ test('Shared reimbursement stays attached to a moved occurrence and future amoun
  assert.equal(api.billFullAmount(b,'2027-01-01'),410);assert.equal(api.billAmount(b,'2027-01-01'),110);
  editOccurrence(b,'2026-12-25','2026-12-20',100,{full:400});
  assert.equal(api.reservedReimbursements(),300);assert.equal(api.monthTarget().weekCoverage.billsGross,810);
- api.billSetPaid(b,'2026-12-25',true,'2026-12-18');assert.equal(api.availableFunds(),100);assert.equal(api.reservedReimbursements(),0);
+ api.billSetPaid(b,'2026-12-25',true,'2026-12-18');assert.equal(api.availableFunds(),500);assert.equal(api.reservedReimbursements(),0);
 });
 test('Editing a paid occurrence date preserves its original cash payment date and ledger',()=>{
  const b=bill('Rental',425,'2026-12-14',{frequency:'weekly',actual:{'2026-12-14':425},paid:{'2026-12-14':true},paidDates:{'2026-12-14':'2026-12-14'}});
@@ -252,7 +252,7 @@ test('A schedule-only edit cannot change thousands of dollars in historical paid
  reset({bills:[b]},523.50);
  const keys=api.billRows('2026-06-19','2026-12-11').map(x=>x.occurrenceDate);
  for(const k of keys)b.paid[k]=true; // historical data without per-payment amounts
- context.data.fundsBalance.offset=523.50-api.cashLedger();
+ api.setManualFunds(523.50);
  const before=api.cashLedger(),paid=JSON.stringify(b.paid),start=b.start;
  assert(before<-10000);
  editOccurrence(b,'2026-12-18','2026-12-19',390,{futureAmount:true,futureDate:true});
@@ -272,17 +272,17 @@ test('Previously saved paid date is displayed instead of the original recurrence
  assert.equal(api.availableFunds(),previous);assert.equal(b.cashPaidDates['2026-12-14'],'2026-12-18');
  assert.equal(api.billRows('2026-12-20','2026-12-20')[0].paid,true);
 });
-test('An explicitly corrected paid amount changes cash by only that difference; future dates do not',()=>{
+test('A corrected paid amount changes only historical ledger; manual cash never changes',()=>{
  const b=bill('Rental',425,'2026-12-07',{frequency:'weekly'});
  reset({bills:[b]},1000);
  api.billSetPaid(b,'2026-12-07',true,'2026-12-07');api.billSetPaid(b,'2026-12-14',true,'2026-12-14');
- assert.equal(api.availableFunds(),150);
+ assert.equal(api.availableFunds(),1000);assert.equal(api.cashLedger(),-850);
  editOccurrence(b,'2026-12-14','2026-12-18',390,{futureDate:true,futureAmount:true});
- assert.equal(api.availableFunds(),185);
+ assert.equal(api.availableFunds(),1000);assert.equal(api.cashLedger(),-815);
  assert.equal(b.cashPaidAmounts['2026-12-07'],425);assert.equal(b.cashPaidAmounts['2026-12-14'],390);
  assert.equal(b.cashPaidDates['2026-12-14'],'2026-12-14');
  assert.equal(api.billRows('2026-12-25','2026-12-25')[0].amount,390);
- api.billSetPaid(b,'2026-12-14',true,'2026-12-18');assert.equal(api.availableFunds(),185);
+ api.billSetPaid(b,'2026-12-14',true,'2026-12-18');assert.equal(api.availableFunds(),1000);assert.equal(api.cashLedger(),-815);
 });
 test('Balance calculation details reconcile with net cash without mutating financial data',()=>{
  const b=bill('Phone',100,'2026-12-18',{shared:true,fullAmount:400,paid:{'2026-12-18':true},reimbursements:{'2026-12-18':[{amount:300,date:now}]}});
@@ -309,7 +309,7 @@ test('An older generated identity-date override never masks a manually saved pai
  assert.equal(api.billRows('2026-11-30','2026-11-30')[0].date,'2026-11-30');assert.equal(api.availableFunds(),523.50);
  api.billSetPaid(b,'2026-11-27',false);
  assert.equal(api.billRows('2026-11-30','2026-11-30')[0].paid,false);
- assert.equal(api.availableFunds(),948.50);
+ assert.equal(api.availableFunds(),523.50);
 });
 test('A manually changed paid date persists through save, reload and future schedule changes',()=>{
  const b=bill('Rental',425,'2026-11-27',{frequency:'weekly',paid:{'2026-11-27':true},paidDates:{'2026-11-27':'2026-11-27'}});
@@ -320,5 +320,55 @@ test('A manually changed paid date persists through save, reload and future sche
  editOccurrence(r,'2026-12-18','2026-12-20',425,{futureDate:true});
  assert.equal(api.billRows('2026-11-29','2026-11-29')[0].date,'2026-11-29');
  assert.equal(api.cashLedger('2026-11-27'),-425);assert.equal(api.availableFunds(),523.50);
+});
+test('Legacy offset migration preserves the exact previously displayed balance and the last adjustment date',()=>{
+ const d=reset({incomes:[{amount:3066.95,date:now}],bills:[bill('Historical expenses',14354.60,'2026-12-01',{paid:{'2026-12-01':true}}),bill('Shared phone',153.86,'2026-12-20',{shared:true,fullAmount:438.92,reimbursements:{'2026-12-20':[{amount:285.06,date:now}]}})],cards:[{transactions:[{type:'payment',amount:1584.81,date:now}]}],goals:[{contributions:[{amount:222.23,date:now}]}]});
+ d.fundsBalance={offset:13333.13,date:'2026-12-15'};
+ assert.equal(api.manualFundsRecord(d).manualAmount,523.50);
+ d.fundsBalance=api.manualFundsRecord(d);assert.equal(d.fundsBalance.date,'2026-12-15');assert.equal(api.availableFunds(),523.50);assert.equal('offset' in d.fundsBalance,false);
+ d.incomes.push({amount:1000,date:now});d.bills[0].actual={'2026-12-01':14000};
+ assert.equal(api.manualFundsRecord(d).manualAmount,523.50);
+ context.data=JSON.parse(JSON.stringify(d));assert.equal(api.availableFunds(),523.50);
+ now='2026-12-19';assert.equal(api.availableFunds(),523.50);
+});
+test('Only a valid manual balance entry changes the amount or its last update date',()=>{
+ const d=reset({},523.50);now='2026-12-19';assert.equal(api.setManualFunds(''),false);assert.equal(api.setManualFunds('bad'),false);assert.equal(api.setManualFunds(null),false);assert.equal(d.fundsBalance.date,'2026-12-18');assert.equal(api.availableFunds(),523.50);
+ assert.equal(api.setManualFunds('0'),true);assert.equal(api.availableFunds(),0);assert.equal(d.fundsBalance.date,now);
+ assert.equal(api.setManualFunds('-25.75'),true);assert.equal(api.availableFunds(),-25.75);
+ assert.equal(api.setManualFunds('987.65'),true);assert.equal(api.availableFunds(),987.65);
+});
+test('All recorded activity and calendar changes preserve the manually entered balance',()=>{
+ const b=bill('Rental',425,'2026-12-14',{frequency:'weekly'});
+ const d=reset({bills:[b],goals:[{target:2000,current:0,deadline:'2027-01-13',contributions:[]}]},523.50);
+ const old=JSON.stringify(d.fundsBalance);
+ d.incomes.push({date:now,amount:500});
+ editOccurrence(b,'2026-12-14','2026-12-19',390,{futureDate:true,futureAmount:true});
+ api.billSetPaid(b,'2026-12-14',true,now);
+ d.bills.push(bill('Shared',100,'2026-12-20',{shared:true,fullAmount:300,reimbursements:{'2026-12-20':[{date:now,amount:200}]}}));
+ d.cards.push({transactions:[{type:'payment',date:now,amount:100}]});
+ d.goals[0].current=222.23;d.goals[0].contributions.push({amount:222.23,date:now});
+ assert.equal(api.availableFunds(),523.50);assert.equal(api.reservedReimbursements(),200);
+ api.billSetPaid(b,'2026-12-14',false);d.incomes=[];d.cards=[];d.goals[0].contributions=[];d.goals[0].current=0;
+ now='2026-12-20';assert.equal(api.availableFunds(),523.50);assert.equal(JSON.stringify(d.fundsBalance),old);
+});
+test('Unset funds stay unset until manually entered; legacy and new records survive normalization',()=>{
+ const d=reset({},0);d.fundsBalance=null;assert.equal(api.manualFundsRecord(d),null);assert.equal(api.availableFunds(),null);
+ d.incomes.push({date:now,amount:200});assert.equal(api.availableFunds(),null);
+ // Exercise the real app3 normalizer, which runs on local load, import and cloud sync.
+ const sync=fs.readFileSync('app3.js','utf8');context.uid=()=> 'generated';vm.runInContext(sync.slice(sync.indexOf('function normalize(){'),sync.indexOf('function changed(){')),context);
+ d.fundsBalance={offset:323.50,date:now};assert.equal(vm.runInContext('normalize()',context),true);
+ assert.equal(api.availableFunds(),523.50);
+ context.data.incomes.push({date:now,amount:400});assert.equal(vm.runInContext('normalize()',context),false);assert.equal(api.availableFunds(),523.50);
+ assert.equal(context.data.fundsBalance.date,now);
+});
+test('All seven planner summary cards have an accessible information button; explanation is on demand',()=>{
+ reset({},523.50);context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;
+ assert.equal((html.match(/data-planner-info=/g)||[]).length,7);
+ assert(html.includes('Last updated 2026-12-18'));assert(!html.includes('The exact bank balance you enter manually'));
+ const dialog={showModal(){this.open=true}};nodes.set('#plannerInfoDialog',dialog);
+ api.openPlannerInfo('funds',api.monthTarget());assert.equal(dialog.open,true);
+ assert.equal(nodes.get('#plannerInfoTitle').textContent,'Available funds');
+ assert(nodes.get('#plannerInfoText').textContent.includes('Recording income, bills, reimbursements or savings does not change it'));
+ assert.equal(nodes.get('.planner-target-note').hidden,true);
 });
 console.log(tests+' finance calculation tests passed.');
