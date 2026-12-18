@@ -144,138 +144,20 @@ function renderDashboardExtras(){
 
 function billISO(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function billDates(b,from,to){let a=new Date(b.start+'T12:00:00'),d=new Date(a),out=[];for(let i=0;i<100000&&billISO(d)<=to;i++){let s=billISO(d);if(s>=from)out.push(s);if(b.frequency==='once')break;if(b.frequency==='weekly'||b.frequency==='daily')d.setDate(d.getDate()+(b.frequency==='daily'?1:7));else{d=new Date(a.getFullYear(),a.getMonth()+(i+1)*(b.frequency==='yearly'?12:1),1,12);d.setDate(Math.min(a.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}}return out}
-// An occurrence keeps its original recurrence date as a stable record key.
-// Its displayed/payment date can move independently, including across months.
-function billDateValid(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&billISO(new Date(d+'T12:00:00'))===d}
-function billDayDiff(a,z){return Math.round((Date.parse(z+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000)}
-function billShiftDays(d,n){const t=new Date(d+'T12:00:00');t.setDate(t.getDate()+n);return billISO(t)}
-function billNthDate(start,frequency,n){const a=new Date(start+'T12:00:00');if(frequency==='daily'||frequency==='weekly')return billShiftDays(start,n*(frequency==='weekly'?7:1));if(frequency==='once')return start;const d=new Date(a.getFullYear(),a.getMonth()+n*(frequency==='yearly'?12:1),1,12);d.setDate(Math.min(a.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return billISO(d)}
-function billOccurrenceIndex(b,d){if(!billDateValid(d)||!billDateValid(b.start)||d<b.start)return -1;const f=b.frequency;let n;if(f==='once')n=0;else if(f==='daily'||f==='weekly')n=billDayDiff(b.start,d)/(f==='weekly'?7:1);else n=((+d.slice(0,4)-+b.start.slice(0,4))*12+(+d.slice(5,7)-+b.start.slice(5,7)))/(f==='yearly'?12:1);return Number.isInteger(n)&&n>=0&&billNthDate(b.start,f,n)===d?n:-1}
-function billKey(x){return x.occurrenceDate||x.date}
-function billScheduledDate(b,key){
- const explicit=b.paymentDates?.[key];if(billDateValid(explicit))return explicit;
- if(b.paid?.[key])return billDateValid(b.paidDates?.[key])?b.paidDates[key]:key;
- const n=billOccurrenceIndex(b,key);if(n<0)return key;
- const anchor=Object.keys(b.recurringDates||{}).filter(d=>d<=key&&billDateValid(b.recurringDates[d])&&billOccurrenceIndex(b,d)>=0).sort().pop();
- return anchor?billNthDate(b.recurringDates[anchor],b.frequency,n-billOccurrenceIndex(b,anchor)):key;
-}
-function billDefaultRate(b){return {amount:Number(b.amount)||0,fullAmount:Number(b.fullAmount??b.amount)||0,shared:!!b.shared}}
-function billRateAt(b,key){
- const history=b.recurringRates||{},anchor=Object.keys(history).filter(d=>d<=key).sort().pop();
- return anchor?history[anchor]:b.recurringRateBase||billDefaultRate(b);
-}
-function billAmount(b,key){return Number(b.actual?.[key]??billRateAt(b,key).amount)||0}
-function billFullAmount(b,key){const own=billAmount(b,key),rate=billRateAt(b,key);return Math.max(own,Number(b.fullActual?.[key]??(rate.shared?rate.fullAmount:own))||0)}
-function billIsShared(b,key){return key?billFullAmount(b,key)>billAmount(b,key)+.005||!!b.reimbursements?.[key]?.length||!!billRateAt(b,key).shared&&b.fullActual?.[key]==null:!!b.shared}
-function billFreezeRecordedAmounts(b,except){
- b.actual??={};b.fullActual??={};
- const records=new Set([...Object.keys(b.actual),...Object.keys(b.fullActual),...Object.keys(b.paid||{}).filter(k=>b.paid[k]),...Object.keys(b.reimbursements||{}).filter(k=>b.reimbursements[k]?.length)]);
- for(const key of records){if(key===except)continue;const own=billAmount(b,key),full=billFullAmount(b,key);if(b.actual[key]==null)b.actual[key]=own;if(b.fullActual[key]==null)b.fullActual[key]=full}
-}
-function billSetRecurringRate(b,key,amount,full,shared,except){
- billFreezeRecordedAmounts(b,except);b.recurringRateBase??=billDefaultRate(b);b.recurringRates??={};
- for(const k of Object.keys(b.recurringRates))if(k>=key)delete b.recurringRates[k];
- b.recurringRates[key]={amount,fullAmount:shared?full:amount,shared:!!shared};b.amount=amount;b.fullAmount=shared?full:amount;b.shared=!!shared;
-}
-function billSetRecurringDate(b,key,paymentDate){
- if(billOccurrenceIndex(b,key)<0)throw Error('This payment no longer belongs to the recurring schedule. Change only this payment.');
- b.recurringDates??={};
- for(const k of Object.keys(b.recurringDates))if(k>=key)delete b.recurringDates[k];
- b.recurringDates[key]=paymentDate;
-}
-function billSetPaid(b,key,paid,cashDate=billISO(new Date())){
- b.paid??={};
- if(!paid){delete b.paid[key];if(b.paidDates)delete b.paidDates[key];if(b.cashPaidDates)delete b.cashPaidDates[key];return}
- const paymentDate=billScheduledDate(b,key),own=billAmount(b,key),full=billFullAmount(b,key);
- b.actual??={};b.actual[key]=own;if(billIsShared(b,key)){b.fullActual??={};b.fullActual[key]=full}
- b.paymentDates??={};if(paymentDate!==key)b.paymentDates[key]=paymentDate;
- b.paid[key]=true;b.paidDates??={};b.paidDates[key]=paymentDate;b.cashPaidDates??={};b.cashPaidDates[key]=cashDate;
-}
-function saveBillOccurrence(b,key,values){
- const roundMoney=n=>Math.round(Number(n)*100)/100;
- if(!Number.isFinite(Number(values.amount))||!Number.isFinite(Number(values.full))||!billDateValid(values.paymentDate))throw Error('Enter a valid payment date and amount.');
- const amount=roundMoney(values.amount),full=roundMoney(values.full),shared=billIsShared(b,key)||!!b.shared;
- if(amount<0||full<amount||full-amount+.005<billReimbursementTotal(b,key))throw Error('Full amount must cover your share and reimbursements already received.');
- const recurring=b.frequency!=='once';
- if(recurring&&values.futureDate&&billOccurrenceIndex(b,key)<0)throw Error('This payment no longer belongs to the recurring schedule. Change only this payment.');
- const oldDate=billScheduledDate(b,key);
- // A date adjustment never changes the original history keys or cash payment date.
- if(recurring&&values.futureDate)billSetRecurringDate(b,key,values.paymentDate);
- if(values.paymentDate!==oldDate||values.futureDate){b.paymentDates??={};b.paymentDates[key]=values.paymentDate;if(b.paid?.[key]){b.paidDates??={};if(!b.cashPaidDates?.[key]){b.cashPaidDates??={};b.cashPaidDates[key]=b.paidDates[key]||key}b.paidDates[key]=values.paymentDate}}
- if(recurring&&values.futureAmount)billSetRecurringRate(b,key,amount,full,shared,key);
- b.actual??={};b.actual[key]=amount;
- if(shared||b.fullActual?.[key]!=null){b.fullActual??={};b.fullActual[key]=full}
- if(values.markPaid)billSetPaid(b,key,true,values.cashDate);
-}
+function billAmount(b,date){return Number(b.actual?.[date]??b.amount)||0}
+function billFullAmount(b,date){const own=billAmount(b,date);return Math.max(own,Number(b.fullActual?.[date]??(b.shared?b.fullAmount:own))||0)}
+function billIsShared(b,date){return date?billFullAmount(b,date)>billAmount(b,date)+.005||!!b.reimbursements?.[date]?.length||!!b.shared&&b.fullActual?.[date]==null:!!b.shared}
 function billReimbursementTotal(b,date){return (b.reimbursements?.[date]||[]).reduce((s,r)=>s+Number(r.amount||0),0)}
 function billSharedDetails(b,date){if(!billIsShared(b,date))return '';const full=date?billFullAmount(b,date):Math.max(b.amount,Number(b.fullAmount)||0),own=date?billAmount(b,date):b.amount,received=date?billReimbursementTotal(b,date):0;return '<small class="shared-bill-detail">Shared · Full '+money(full)+' · '+(date?'Received '+money(received)+' · Outstanding '+money(Math.max(0,full-own-received)):'Others’ share '+money(full-own))+'</small>'}
-function openBillReimbursements(x){const b=x.b,date=billKey(x),d=document.getElementById('billReimbursementDialog'),f=d.querySelector('form'),today=billISO(new Date());let editing=-1;
+function openBillReimbursements(x){const b=x.b,date=x.date,d=document.getElementById('billReimbursementDialog'),f=d.querySelector('form'),today=billISO(new Date());let editing=-1;
  const records=()=>b.reimbursements?.[date]||[];
  const expected=()=>Math.max(0,billFullAmount(b,date)-billAmount(b,date));
- function refresh(){const received=billReimbursementTotal(b,date);d.querySelector('h3').textContent=b.name+' · '+x.date;d.querySelector('[data-reimbursement-summary]').textContent='Expected '+money(expected())+' · Received '+money(received)+' · Outstanding '+money(Math.max(0,expected()-received));d.querySelector('[data-reimbursement-history]').innerHTML=records().map((r,i)=>'<div class="bill-reimbursement-row"><span>'+esc(r.date)+' · '+money(r.amount)+'</span><button type="button" class="secondary" data-reimb-edit="'+i+'">Edit</button><button type="button" class="secondary" data-reimb-remove="'+i+'">Delete</button></div>').join('');f.elements.amount.value=editing>=0?records()[editing].amount:'';f.elements.date.value=editing>=0?records()[editing].date:today;f.elements.date.max=today;f.elements.amount.max=Math.max(0,Math.round((expected()-received+(editing>=0?Number(records()[editing].amount):0))*100)/100);f.querySelector('[type=submit]').disabled=Number(f.elements.amount.max)<=0;f.querySelector('[type=submit]').textContent=editing>=0?'Save changes':'Record reimbursement';}
+ function refresh(){const received=billReimbursementTotal(b,date);d.querySelector('h3').textContent=b.name+' · '+date;d.querySelector('[data-reimbursement-summary]').textContent='Expected '+money(expected())+' · Received '+money(received)+' · Outstanding '+money(Math.max(0,expected()-received));d.querySelector('[data-reimbursement-history]').innerHTML=records().map((r,i)=>'<div class="bill-reimbursement-row"><span>'+esc(r.date)+' · '+money(r.amount)+'</span><button type="button" class="secondary" data-reimb-edit="'+i+'">Edit</button><button type="button" class="secondary" data-reimb-remove="'+i+'">Delete</button></div>').join('');f.elements.amount.value=editing>=0?records()[editing].amount:'';f.elements.date.value=editing>=0?records()[editing].date:today;f.elements.date.max=today;f.elements.amount.max=Math.max(0,Math.round((expected()-received+(editing>=0?Number(records()[editing].amount):0))*100)/100);f.querySelector('[type=submit]').disabled=Number(f.elements.amount.max)<=0;f.querySelector('[type=submit]').textContent=editing>=0?'Save changes':'Record reimbursement';}
  d.querySelector('[data-reimbursement-history]').onclick=e=>{const edit=e.target.closest('[data-reimb-edit]'),del=e.target.closest('[data-reimb-remove]');if(edit){editing=+edit.dataset.reimbEdit;refresh()}if(del&&confirm('Delete this reimbursement?')){records().splice(+del.dataset.reimbRemove,1);editing=-1;changed();refresh()}};
  f.onsubmit=e=>{e.preventDefault();const amount=Math.round(Number(f.elements.amount.value)*100)/100,receivedDate=f.elements.date.value;if(!(amount>0)||amount>Number(f.elements.amount.max)+.005||!receivedDate||receivedDate>today)return;b.fullActual??={};b.fullActual[date]=billFullAmount(b,date);b.reimbursements??={};b.reimbursements[date]??=[];const r={amount,date:receivedDate};if(editing>=0)b.reimbursements[date][editing]=r;else b.reimbursements[date].push(r);editing=-1;changed();refresh();toast('Reimbursement saved')};refresh();d.showModal();
 }
-function billRows(from,to){
- if(from>to)return [];
- return (data.bills||[]).flatMap(b=>{
-  // Recurring shifts may move an occurrence across the query window. Expand
-  // the original-date range, then filter on the actual scheduled date.
-  const shifts=Object.entries(b.recurringDates||{}).filter(([k,d])=>billDateValid(k)&&billDateValid(d)).map(([k,d])=>billDayDiff(k,d)),margin=shifts.length&&['monthly','yearly'].includes(b.frequency)?32:0;
-  const lo=Math.min(0,...shifts),hi=Math.max(0,...shifts);
-  const start=from==='0001-01-01'?from:billShiftDays(from,-hi-margin),end=billShiftDays(to,-lo+margin);
-  // A confirmed amount alone is not a scheduled occurrence. Older schedules
-  // can leave amount overrides on retired dates. Keep those records stored,
-  // but count only active dates, explicit reschedules, payments and receipts.
-  const keys=new Set([...billDates(b,start,end),...Object.keys(b.paymentDates||{}).filter(d=>billDateValid(b.paymentDates[d])),...Object.keys(b.paid||{}).filter(d=>b.paid[d]),...Object.keys(b.reimbursements||{}).filter(d=>b.reimbursements[d]?.length)]);
-  return [...keys].map(key=>({b,occurrenceDate:key,date:billScheduledDate(b,key),amount:billAmount(b,key),estimated:b.amountType==='variable'&&b.actual?.[key]==null&&!b.paid?.[key],paid:!!b.paid?.[key]})).filter(x=>x.date>=from&&x.date<=to);
- }).sort((a,b)=>a.date.localeCompare(b.date)||a.occurrenceDate.localeCompare(b.occurrenceDate))
-}
-function renderBills(){
- const host=document.getElementById('billList');if(!host)return;
- const today=billISO(new Date()),m=document.getElementById('billMonth');m.value=m.value||today.slice(0,7);
- const month=m.value,end=billISO(new Date(+month.slice(0,4),+month.slice(5),0,12));
- const rows=[...billRows(month+'-01',end),...(window.debtBills?.(month+'-01',end)||[])].filter(x=>!$('#billCategoryFilter').value||(x.b.category||'personal')===$('#billCategoryFilter').value).sort((a,b)=>a.date.localeCompare(b.date));
- const total=rows.reduce((s,x)=>s+x.amount,0),paid=rows.filter(x=>x.paid).reduce((s,x)=>s+x.amount,0);
- const totals=[['Scheduled (your share)',total],['Paid (your share)',paid],['Unpaid (your share)',total-paid]];
- if(rows.some(x=>!x.paid&&x.b.category!=='debt'&&billIsShared(x.b,billKey(x))))totals.push(['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x))),0)]);
- document.getElementById('billTotals').innerHTML=totals.map(([k,v])=>'<div class="bill-tile"><small>'+k+'</small><strong>'+money(v)+'</strong></div>').join('');
- const row=(x,action='')=>'<div class="bill-row"><div><strong>'+esc(x.b.name)+'</strong><small>'+esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt payment':x.b.category==='business'?'Business':'Personal')+(x.estimated?' · Estimated':x.b.amountType==='variable'&&x.amount!=null?' · Confirmed':'')+(x.paid?'':x.date<today?' · Overdue':'')+'</small>'+billSharedDetails(x.b,x.amount==null?null:billKey(x))+'</div><strong>'+money(x.amount??x.b.amount)+'</strong>'+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+action+'</div>';
- host.innerHTML=rows.map((x,i)=>row(x,x.b.category==='debt'?'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button>':'<button class="secondary" data-actual="'+i+'">Set amount</button>'+(billIsShared(x.b,billKey(x))?'<button class="secondary" data-reimburse="'+i+'">Reimbursements</button>':'')+'<button class="secondary" data-pay="'+i+'">'+(x.paid?'Undo':'Mark paid')+'</button>')).join('')||'<p>No bills this month.</p>';
- host.querySelectorAll('[data-debt-view]').forEach(e=>e.onclick=()=>document.querySelector('[data-tab="'+e.dataset.debtView+'"]').click());
- host.querySelectorAll('[data-actual]').forEach(e=>e.onclick=()=>editBillAmount(rows[+e.dataset.actual]));
- host.querySelectorAll('[data-reimburse]').forEach(e=>e.onclick=()=>openBillReimbursements(rows[+e.dataset.reimburse]));
- host.querySelectorAll('[data-pay]').forEach(e=>e.onclick=()=>{const x=rows[+e.dataset.pay];if(!x.paid&&x.estimated){editBillAmount(x,true);return}billSetPaid(x.b,billKey(x),!x.paid);changed();toast('Bill status saved')});
- const manage=document.getElementById('billManage');manage.innerHTML=(data.bills||[]).map((b,i)=>row({b,date:b.frequency+' · '+b.start},'<button class="secondary" data-edit="'+i+'">Edit</button><button class="secondary" data-delete="'+i+'">Delete</button>')).join('');
- manage.querySelectorAll('[data-edit]').forEach(e=>e.onclick=()=>openBill(+e.dataset.edit));
- manage.querySelectorAll('[data-delete]').forEach(e=>e.onclick=()=>{if(confirm('Delete bill and payment history?')){data.bills.splice(+e.dataset.delete,1);changed();toast('Bill deleted')}});
- const next=new Date();next.setDate(next.getDate()+7);
- const upcoming=[...billRows(today,billISO(next)),...(window.debtBills?.(today,billISO(next))||[])].filter(x=>!x.paid).sort((a,b)=>a.date.localeCompare(b.date));
- document.getElementById('dashboardBills').innerHTML='<h3>Upcoming bills · Next 7 days</h3>'+(upcoming.map(x=>row(x)).join('')||'<p class="muted">No unpaid bills due in the next 7 days.</p>')+'<button class="secondary" id="viewBills">View bills</button>';
- document.getElementById('viewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
-}
-function openBill(i=-1,preset={}){let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');f.elements.namedItem('name').value=b?.name||preset.name||'';f.elements.amount.value=b?.amount??preset.amount??'';f.elements.shared.checked=b?.shared===true;f.elements.fullAmount.value=b?.shared?b.fullAmount??b.amount:'';const sharedFields=()=>{const shared=f.elements.shared.checked;f.querySelector('[data-full-amount]').hidden=!shared;f.elements.fullAmount.disabled=!shared;f.elements.fullAmount.required=shared;f.querySelector('[data-own-label]').textContent=shared?'My share / estimate':'Amount / estimate';};f.elements.shared.onchange=sharedFields;sharedFields();f.elements.amountType.value=b?.amountType||preset.amountType||'fixed';f.elements.category.value=b?.category||preset.category||'personal';f.elements.includePlanner.checked=b?.includePlanner!==false;f.elements.start.value=b?.start||preset.start||billISO(new Date());f.elements.frequency.value=b?.frequency||preset.frequency||'monthly';f.onsubmit=e=>{e.preventDefault();let v=new FormData(f),name=String(v.get('name')).trim(),amount=Number(v.get('amount'));if(!name||!Number.isFinite(amount)||amount<0)return;const shared=f.elements.shared.checked,fullAmount=shared?Number(v.get('fullAmount')):amount;if(!Number.isFinite(fullAmount)||fullAmount<amount){alert('Full bill amount must be at least your share.');return}data.bills??=[];let item={...b,id:b?.id||uid('bill'),category:String(v.get('category')),includePlanner:f.elements.includePlanner.checked,name,amount,shared,fullAmount:Math.round(fullAmount*100)/100,fullActual:{...(b?.fullActual||{})},start:String(v.get('start')),frequency:String(v.get('frequency')),paid:b?.paid||{},actual:{...(b?.actual||{})},amountType:String(v.get('amountType'))};if(b){
- for(const k of new Set([...Object.keys(item.paid),...Object.keys(b.reimbursements||{})])){if(item.actual[k]==null)item.actual[k]=billAmount(b,k);if(item.fullActual[k]==null)item.fullActual[k]=billFullAmount(b,k)}
- if(b.start!==item.start||b.frequency!==item.frequency){if((Object.keys(b.recurringDates||{}).length||Object.keys(item.paid).length)&&!confirm('Changing the original schedule resets future date shifts; recorded payments and one-time date changes stay saved. Continue?'))return;item.recurringDates={};item.paymentDates={...(b.paymentDates||{})};for(const k of Object.keys(b.paid||{}))if(b.paid[k])item.paymentDates[k]=billScheduledDate(b,k)}
- if(b.recurringRateBase&&(Number(b.amount)!==amount||Number(b.fullAmount)!==fullAmount||!!b.shared!==shared)){item.recurringRates={...(b.recurringRates||{})};billSetRecurringRate(item,billISO(new Date()),amount,Math.round(fullAmount*100)/100,shared)}
-}if(b)data.bills[i]=item;else data.bills.push(item);if(preset.onSave)preset.onSave(item);d.close();changed();toast('Bill saved')};d.showModal()}
+function billRows(from,to){return (data.bills||[]).flatMap(b=>[...new Set([...billDates(b,from,to),...Object.keys(b.paid||{}).filter(d=>b.paid[d]&&d>=from&&d<=to),...Object.keys(b.reimbursements||{}).filter(d=>b.reimbursements[d]?.length&&d>=from&&d<=to)])].map(date=>({b,date,amount:billAmount(b,date),estimated:b.amountType==='variable'&&b.actual?.[date]==null&&!b.paid?.[date],paid:!!b.paid?.[date]}))).sort((a,b)=>a.date.localeCompare(b.date))}
+function renderBills(){let host=document.getElementById('billList');if(!host)return;let today=billISO(new Date()),m=document.getElementById('billMonth');m.value=m.value||today.slice(0,7);let month=m.value,end=billISO(new Date(+month.slice(0,4),+month.slice(5),0,12)),rows=[...billRows(month+'-01',end),...(window.debtBills?.(month+'-01',end)||[])].filter(x=>!$('#billCategoryFilter').value|| (x.b.category||'personal')===$('#billCategoryFilter').value).sort((a,b)=>a.date.localeCompare(b.date)),total=rows.reduce((s,x)=>s+x.amount,0),paid=rows.filter(x=>x.paid).reduce((s,x)=>s+x.amount,0);document.getElementById('billTotals').innerHTML=[['Scheduled (your share)',total],['Paid (your share)',paid],['Unpaid (your share)',total-paid],...(rows.some(x=>!x.paid&&x.b.category!=='debt'&&billIsShared(x.b,x.date))?[['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,x.date)),0)]]:[])].map(([k,v])=>'<div class="bill-tile"><small>'+k+'</small><strong>'+money(v)+'</strong></div>').join('');let row=(x,action='')=>'<div class="bill-row"><div><strong>'+esc(x.b.name)+'</strong><small>'+esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt payment':x.b.category==='business'?'Business':'Personal')+(x.estimated?' · Estimated':x.b.amountType==='variable'&&x.amount!=null?' · Confirmed':'')+(x.paid?'':x.date<today?' · Overdue':'')+'</small>'+billSharedDetails(x.b,x.amount==null?null:x.date)+'</div><strong>'+money(x.amount??x.b.amount)+'</strong>'+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+action+'</div>';host.innerHTML=rows.map((x,i)=>row(x,x.b.category==='debt'?'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button>':((x.b.amountType==='variable'||billIsShared(x.b,x.date)||x.b.fullActual?.[x.date]!=null&&x.b.shared)?'<button class="secondary" data-actual="'+i+'">Set amount</button>':'')+(billIsShared(x.b,x.date)?'<button class="secondary" data-reimburse="'+i+'">Reimbursements</button>':'')+'<button class="secondary" data-pay="'+i+'">'+(x.paid?'Undo':'Mark paid')+'</button>')).join('')||'<p>No bills this month.</p>';host.querySelectorAll('[data-debt-view]').forEach(e=>e.onclick=()=>document.querySelector('[data-tab="'+e.dataset.debtView+'"]').click());host.querySelectorAll('[data-actual]').forEach(e=>e.onclick=()=>editBillAmount(rows[+e.dataset.actual]));host.querySelectorAll('[data-reimburse]').forEach(e=>e.onclick=()=>openBillReimbursements(rows[+e.dataset.reimburse]));host.querySelectorAll('[data-pay]').forEach(e=>e.onclick=()=>{let x=rows[+e.dataset.pay];x.b.paid??={};if(x.paid){delete x.b.paid[x.date];if(x.b.paidDates)delete x.b.paidDates[x.date];if(x.b.cashPaidDates)delete x.b.cashPaidDates[x.date]}else{if(x.estimated){editBillAmount(x,true);return}x.b.actual??={};x.b.actual[x.date]=x.amount;if(billIsShared(x.b,x.date)){x.b.fullActual??={};x.b.fullActual[x.date]=billFullAmount(x.b,x.date)}x.b.paid[x.date]=true;x.b.paidDates??={};x.b.paidDates[x.date]=x.date;x.b.cashPaidDates??={};x.b.cashPaidDates[x.date]=billISO(new Date());}changed();toast('Bill status saved')});let manage=document.getElementById('billManage');manage.innerHTML=(data.bills||[]).map((b,i)=>row({b,date:b.frequency+' · '+b.start},'<button class="secondary" data-edit="'+i+'">Edit</button><button class="secondary" data-delete="'+i+'">Delete</button>')).join('');manage.querySelectorAll('[data-edit]').forEach(e=>e.onclick=()=>openBill(+e.dataset.edit));manage.querySelectorAll('[data-delete]').forEach(e=>e.onclick=()=>{if(confirm('Delete bill and payment history?')){data.bills.splice(+e.dataset.delete,1);changed();toast('Bill deleted')}});let next=new Date();next.setDate(next.getDate()+7);let upcoming=[...billRows(today,billISO(next)),...(window.debtBills?.(today,billISO(next))||[])].filter(x=>!x.paid).sort((a,b)=>a.date.localeCompare(b.date));document.getElementById('dashboardBills').innerHTML='<h3>Upcoming bills · Next 7 days</h3>'+(upcoming.map(x=>row(x)).join('')||'<p class="muted">No unpaid bills due in the next 7 days.</p>')+'<button class="secondary" id="viewBills">View bills</button>';document.getElementById('viewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click()}
+function openBill(i=-1,preset={}){let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');f.elements.namedItem('name').value=b?.name||preset.name||'';f.elements.amount.value=b?.amount??preset.amount??'';f.elements.shared.checked=b?.shared===true;f.elements.fullAmount.value=b?.shared?b.fullAmount??b.amount:'';const sharedFields=()=>{const shared=f.elements.shared.checked;f.querySelector('[data-full-amount]').hidden=!shared;f.elements.fullAmount.disabled=!shared;f.elements.fullAmount.required=shared;f.querySelector('[data-own-label]').textContent=shared?'My share / estimate':'Amount / estimate';};f.elements.shared.onchange=sharedFields;sharedFields();f.elements.amountType.value=b?.amountType||preset.amountType||'fixed';f.elements.category.value=b?.category||preset.category||'personal';f.elements.includePlanner.checked=b?.includePlanner!==false;f.elements.start.value=b?.start||preset.start||billISO(new Date());f.elements.frequency.value=b?.frequency||preset.frequency||'monthly';f.onsubmit=e=>{e.preventDefault();let v=new FormData(f),name=String(v.get('name')).trim(),amount=Number(v.get('amount'));if(!name||!Number.isFinite(amount)||amount<0)return;const shared=f.elements.shared.checked,fullAmount=shared?Number(v.get('fullAmount')):amount;if(!Number.isFinite(fullAmount)||fullAmount<amount){alert('Full bill amount must be at least your share.');return}data.bills??=[];let item={...b,id:b?.id||uid('bill'),category:String(v.get('category')),includePlanner:f.elements.includePlanner.checked,name,amount,shared,fullAmount:Math.round(fullAmount*100)/100,fullActual:{...(b?.fullActual||{})},start:String(v.get('start')),frequency:String(v.get('frequency')),paid:b?.paid||{},actual:{...(b?.actual||{})},amountType:String(v.get('amountType'))};if(b){for(const date of new Set([...Object.keys(item.paid),...Object.keys(b.reimbursements||{})])){if(item.actual[date]==null)item.actual[date]=b.amount;if(item.fullActual[date]==null)item.fullActual[date]=billFullAmount(b,date);}if(Object.keys(item.paid).length&&(b.start!==item.start||b.frequency!==item.frequency)&&!confirm('Changing the schedule may hide earlier payment dates. Continue?'))return;}if(b)data.bills[i]=item;else data.bills.push(item);if(preset.onSave)preset.onSave(item);d.close();changed();toast('Bill saved')};d.showModal()}
 
-function editBillAmount(x,markPaid=false){
- const b=x.b,key=billKey(x),d=document.getElementById('billAmountDialog'),f=d.querySelector('form');
- d.querySelector('h3').textContent=b.name+' · '+x.date;
- const recurring=b.frequency!=='once',shared=billIsShared(b,key)||!!b.shared;
- f.elements.actual.value=x.amount;f.elements.paymentDate.value=x.date;
- f.querySelector('[data-actual-own]').textContent=shared?'My actual share':'Actual amount';
- f.querySelector('[data-actual-full]').hidden=!shared;f.elements.fullActual.disabled=!shared;f.elements.fullActual.required=shared;
- f.elements.fullActual.value=shared?billFullAmount(b,key):'';
- f.querySelector('[data-future-amount]').hidden=!recurring;f.elements.futureAmount.disabled=!recurring;f.elements.futureAmount.checked=false;
- const canShift=recurring&&billOccurrenceIndex(b,key)>=0;
- f.querySelector('[data-future-date]').hidden=!canShift;f.elements.futureDate.disabled=!canShift;f.elements.futureDate.checked=false;
- f.querySelector('[type=submit]').textContent=markPaid?'Save & mark paid':'Save payment';
- f.onsubmit=e=>{e.preventDefault();try{
-  const amount=Number(f.elements.actual.value),full=shared?Number(f.elements.fullActual.value):amount;
-  saveBillOccurrence(b,key,{amount,full,paymentDate:f.elements.paymentDate.value,futureAmount:f.elements.futureAmount.checked,futureDate:f.elements.futureDate.checked,markPaid,cashDate:billISO(new Date())});
- }catch(error){alert(error.message);return}
- d.close();changed();toast('Bill payment saved')};
- d.showModal();
-}
+function editBillAmount(x,markPaid=false){const d=document.getElementById('billAmountDialog'),f=d.querySelector('form');d.querySelector('h3').textContent=x.b.name+' · '+x.date;f.elements.actual.value=x.amount;const shared=billIsShared(x.b,x.date)||x.b.shared;f.querySelector('[data-actual-own]').textContent=shared?'My actual share':'Actual amount';f.querySelector('[data-actual-full]').hidden=!shared;f.elements.fullActual.disabled=!shared;f.elements.fullActual.required=shared;f.elements.fullActual.value=shared?Math.max(billFullAmount(x.b,x.date),x.b.shared&&x.b.fullActual?.[x.date]===x.amount?Number(x.b.fullAmount)||0:0):'';f.onsubmit=e=>{e.preventDefault();const amount=Number(f.elements.actual.value);if(!Number.isFinite(amount)||amount<0)return;const full=shared?Number(f.elements.fullActual.value):amount;if(!Number.isFinite(full)||full<amount||full-amount+.005<billReimbursementTotal(x.b,x.date)){alert('Full amount must cover your share and reimbursements already received.');return}if(shared||x.b.fullActual?.[x.date]!=null){x.b.fullActual??={};x.b.fullActual[x.date]=Math.round(full*100)/100}x.b.actual??={};x.b.actual[x.date]=Math.round(amount*100)/100;if(markPaid){x.b.paid??={};x.b.paid[x.date]=true;x.b.paidDates??={};x.b.paidDates[x.date]=x.date;x.b.cashPaidDates??={};x.b.cashPaidDates[x.date]=billISO(new Date())}d.close();changed();toast('Bill amount saved')};d.showModal()}
