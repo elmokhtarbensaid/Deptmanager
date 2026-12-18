@@ -153,7 +153,12 @@ function billNthDate(start,frequency,n){const a=new Date(start+'T12:00:00');if(f
 function billOccurrenceIndex(b,d){if(!billDateValid(d)||!billDateValid(b.start)||d<b.start)return -1;const f=b.frequency;let n;if(f==='once')n=0;else if(f==='daily'||f==='weekly')n=billDayDiff(b.start,d)/(f==='weekly'?7:1);else n=((+d.slice(0,4)-+b.start.slice(0,4))*12+(+d.slice(5,7)-+b.start.slice(5,7)))/(f==='yearly'?12:1);return Number.isInteger(n)&&n>=0&&billNthDate(b.start,f,n)===d?n:-1}
 function billKey(x){return x.occurrenceDate||x.date}
 function billScheduledDate(b,key){
- const explicit=b.paymentDates?.[key];if(billDateValid(explicit))return explicit;
+ const explicit=b.paymentDates?.[key],storedPaid=b.paidDates?.[key];
+ // A paid occurrence must keep its saved payment date. Older builds
+ // also wrote generated identity-date overrides while editing schedules;
+ // those must not mask a different, explicitly recorded paid date.
+ if(b.paid?.[key]&&billDateValid(storedPaid)&&(!billDateValid(explicit)||explicit===key))return storedPaid;
+ if(billDateValid(explicit))return explicit;
  if(b.paid?.[key])return key;
  const n=billOccurrenceIndex(b,key);if(n<0)return key;
  const anchor=Object.keys(b.recurringDates||{}).filter(d=>d<=key&&billDateValid(b.recurringDates[d])&&billOccurrenceIndex(b,d)>=0).sort().pop();
@@ -199,7 +204,7 @@ function billSetRecurringDate(b,key,paymentDate){
 }
 function billSetPaid(b,key,paid,cashDate=billISO(new Date())){
  b.paid??={};
- if(!paid){delete b.paid[key];if(b.paidDates)delete b.paidDates[key];if(b.cashPaidDates)delete b.cashPaidDates[key];if(b.cashPaidAmounts)delete b.cashPaidAmounts[key];return}
+ if(!paid){const scheduled=billScheduledDate(b,key);if(b.paid[key]&&scheduled!==key){b.paymentDates??={};b.paymentDates[key]=scheduled}delete b.paid[key];if(b.paidDates)delete b.paidDates[key];if(b.cashPaidDates)delete b.cashPaidDates[key];if(b.cashPaidAmounts)delete b.cashPaidAmounts[key];return}
  if(b.paid[key])return;
  const paymentDate=billScheduledDate(b,key),own=billAmount(b,key),full=billFullAmount(b,key);
  b.actual??={};b.actual[key]=own;if(billIsShared(b,key)){b.fullActual??={};b.fullActual[key]=full}
@@ -279,7 +284,7 @@ function renderBills(){
 function openBill(i=-1,preset={}){let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');f.elements.namedItem('name').value=b?.name||preset.name||'';const rate=b?billCurrentRate(b):null;f.elements.amount.value=rate?.amount??preset.amount??'';f.elements.shared.checked=rate?.shared===true;f.elements.fullAmount.value=rate?.shared?rate.fullAmount??rate.amount:'';const sharedFields=()=>{const shared=f.elements.shared.checked;f.querySelector('[data-full-amount]').hidden=!shared;f.elements.fullAmount.disabled=!shared;f.elements.fullAmount.required=shared;f.querySelector('[data-own-label]').textContent=shared?'My share / estimate':'Amount / estimate';};f.elements.shared.onchange=sharedFields;sharedFields();f.elements.amountType.value=b?.amountType||preset.amountType||'fixed';f.elements.category.value=b?.category||preset.category||'personal';f.elements.includePlanner.checked=b?.includePlanner!==false;f.elements.start.value=b?.start||preset.start||billISO(new Date());f.elements.frequency.value=b?.frequency||preset.frequency||'monthly';f.onsubmit=e=>{e.preventDefault();let v=new FormData(f),name=String(v.get('name')).trim(),amount=Number(v.get('amount'));if(!name||!Number.isFinite(amount)||amount<0)return;const shared=f.elements.shared.checked,fullAmount=shared?Number(v.get('fullAmount')):amount;if(!Number.isFinite(fullAmount)||fullAmount<amount){alert('Full bill amount must be at least your share.');return}data.bills??=[];let item={...b,id:b?.id||uid('bill'),category:String(v.get('category')),includePlanner:f.elements.includePlanner.checked,name,amount,shared,fullAmount:Math.round(fullAmount*100)/100,fullActual:{...(b?.fullActual||{})},start:String(v.get('start')),frequency:String(v.get('frequency')),paid:b?.paid||{},actual:{...(b?.actual||{})},amountType:String(v.get('amountType'))};if(b){
  billFreezeCashHistory(item,b);
  for(const k of new Set([...Object.keys(item.paid),...Object.keys(b.reimbursements||{})])){if(item.actual[k]==null)item.actual[k]=billAmount(b,k);if(item.fullActual[k]==null)item.fullActual[k]=billFullAmount(b,k)}
- if(b.start!==item.start||b.frequency!==item.frequency){if((Object.keys(b.recurringDates||{}).length||Object.keys(item.paid).length)&&!confirm('Changing the original schedule resets future date shifts; recorded payments and one-time date changes stay saved. Continue?'))return;item.recurringDates={};item.paymentDates={...(b.paymentDates||{})};for(const k of Object.keys(b.paid||{}))if(b.paid[k])item.paymentDates[k]=billScheduledDate(b,k)}
+ if(b.start!==item.start||b.frequency!==item.frequency){if((Object.keys(b.recurringDates||{}).length||Object.keys(item.paid).length)&&!confirm('Changing the original schedule resets future date shifts; recorded payments and one-time date changes stay saved. Continue?'))return;item.recurringDates={};item.paymentDates={...(b.paymentDates||{})};for(const k of Object.keys(b.paid||{}))if(b.paid[k]&&!billDateValid(item.paymentDates[k])&&!billDateValid(b.paidDates?.[k])){const scheduled=billScheduledDate(b,k);if(scheduled!==k)item.paymentDates[k]=scheduled}}
  if(b.recurringRateBase){
   item.amount=b.amount;item.fullAmount=b.fullAmount??b.amount;item.shared=!!b.shared;
   if(Number(rate.amount)!==amount||Number(rate.fullAmount)!==fullAmount||!!rate.shared!==shared){item.recurringRates={...(b.recurringRates||{})};billSetRecurringRate(item,billISO(new Date()),amount,Math.round(fullAmount*100)/100,shared)}
