@@ -50,15 +50,30 @@ function weekModel(){
 function remainingWorkdays(from,to,work){
  let count=0;for(let d=from;d<=to;d=add(d,1))if((date(d).getDay()+6)%7<work)count++;return count;
 }
+// A balance adjustment establishes the actual cash on hand, without replaying past spending twice.
+function cashLedger(asOf=today()){
+ const dated=(d)=>typeof d==='string'&&d<=asOf&&/^\d{4}-\d{2}-\d{2}$/.test(d);
+ let cents=0;const addCash=(v)=>{cents+=Math.round(num(v)*100)};
+ for(const e of data.incomes||[])if(dated(e.date))addCash(e.amount);
+ for(const b of data.bills||[]){
+  for(const [d,paid] of Object.entries(b.paid||{}))if(paid&&dated(d))addCash(-billFullAmount(b,d));
+  for(const records of Object.values(b.reimbursements||{}))for(const r of records)if(dated(r.date))addCash(r.amount);
+ }
+ for(const c of data.cards||[])for(const t of c.transactions||[])if(t.type==='payment'&&dated(t.date))addCash(-t.amount);
+ for(const g of data.goals||[])for(const c of g.contributions||[])if(dated(c.date))addCash(-c.amount);
+ return cents/100;
+}
+function availableFunds(){return data.fundsBalance&&Number.isFinite(data.fundsBalance.offset)?Math.round((data.fundsBalance.offset+cashLedger())*100)/100:null}
 function monthTarget(p=periodModel('monthly')){
  const now=today(),work=Math.max(1,Math.min(7,Math.floor(num(data.workDaysPerWeek)||6))), weekEnd=add(monday(now),6), until=weekEnd<p.z?weekEnd:p.z;
  const monthDays=remainingWorkdays(now,p.z,work),weekDays=remainingWorkdays(now,until,work);
  const contributions=sum((data.goals||[]).flatMap(g=>g.contributions||[]).filter(c=>inRange(c.date,p.a,p.z)));
  const paidBills=sum(p.rows.filter(x=>x.paid)),unpaidBills=sum(p.rows.filter(x=>!x.paid))+sum(p.overdue),savingsLeft=Math.max(0,p.goal-contributions);
- // Paid expenses are already excluded; do not subtract earned income a second time.
  const round=n=>Math.round(n*100)/100,remaining=round(unpaidBills+savingsLeft+p.legacyTotal),required=round(paidBills+contributions+remaining);
- const daily=monthDays?Math.ceil(remaining/monthDays*100-1e-8)/100:null,weekNeeded=daily===null?null:round(Math.min(remaining,daily*weekDays));
- return {required,remaining,monthDays,weekDays,daily,weekNeeded,work};
+ const sharedAdvance=round(sum([...p.rows,...p.overdue].filter(x=>!x.paid&&x.b.category!=='debt'),x=>Math.max(0,billFullAmount(x.b,x.date)-x.amount)));
+ const available=availableFunds(),incomeNeeded=round(Math.max(0,remaining+sharedAdvance-(available??0)));
+ const daily=monthDays?Math.ceil(incomeNeeded/monthDays*100-1e-8)/100:null,weekNeeded=daily===null?null:round(Math.min(incomeNeeded,daily*weekDays));
+ return {required,remaining,sharedAdvance,available,incomeNeeded,monthDays,weekDays,daily,weekNeeded,work};
 }
 const tile=(name,amount)=>'<div class="bill-tile"><small>'+name+'</small><strong>'+money(amount)+'</strong></div>';
 const line=(name,amount,cls='')=>'<div class="finance-report-row"><span>'+name+'</span><strong class="'+cls+'">'+money(amount)+'</strong></div>';
@@ -70,12 +85,13 @@ function refreshPlan(){const key=dashboardPlanKey();if(key===requestedPlanKey||w
 function plannerRender(){
  if(!q('#plannerSummary'))return;
  refreshPlan();const w=weekModel(),selected=q('#plannerPeriod').value,p=periodModel(selected),m=monthTarget(selected==='monthly'?p:undefined);
- const stat=(label,value,detail='')=>'<div class="planner-stat planner-stat-compact"><small>'+label+'</small><strong>'+value+'</strong>'+(detail?'<span class="planner-target-detail">'+detail+'</span>':'')+'</div>';
- q('#plannerSummary').innerHTML='<div class="planner-stat planner-stat-work"><small>Work days per week</small><div class="planner-day-control"><button type="button" data-workday-step="-1">−</button><strong>'+m.work+'</strong><button type="button" data-workday-step="1">+</button></div></div>'+stat('Monthly required',money(m.required))+stat('Remaining to cover',money(m.remaining))+stat('Daily required income',m.daily===null?(m.remaining?'No workdays left':money(0)):money(m.daily),m.monthDays+' workdays left this month')+stat('Remaining this week',m.weekNeeded===null?(m.remaining?'—':money(0)):money(m.weekNeeded),m.weekDays+' workdays left this week');
+ const stat=(label,value,detail='',extra='')=>'<div class="planner-stat planner-stat-compact"><small>'+label+'</small><strong>'+value+'</strong>'+(detail?'<span class="planner-target-detail">'+detail+'</span>':'')+extra+'</div>';
+ q('#plannerSummary').innerHTML='<div class="planner-stat planner-stat-work"><small>Work days per week</small><div class="planner-day-control"><button type="button" data-workday-step="-1">−</button><strong>'+m.work+'</strong><button type="button" data-workday-step="1">+</button></div></div>'+stat('Monthly required',money(m.required))+stat('Remaining to cover',money(m.remaining))+stat('Available funds',m.available===null?'Not set':money(m.available),'','<button type="button" class="secondary" id="adjustFunds">'+(m.available===null?'Set balance':'Adjust balance')+'</button>')+stat('Income still needed',money(m.incomeNeeded),m.sharedAdvance?'Includes '+money(m.sharedAdvance)+' shared bill advances':'')+stat('Daily required income',m.daily===null?(m.incomeNeeded?'No workdays left':money(0)):money(m.daily),m.monthDays+' workdays left this month')+stat('Remaining this week',m.weekNeeded===null?(m.incomeNeeded?'—':money(0)):money(m.weekNeeded),m.weekDays+' workdays left this week');
+ q('#adjustFunds').onclick=adjustFunds;const note=q('.planner-target-note');if(note)note.textContent=m.available===null?'Set your current available funds to track earnings and payments automatically. Until then, targets assume no available funds.':'Income targets use unpaid obligations plus shared bill advances, minus available funds. Only received reimbursements count as funds.';
  const work=q('#workDaysPerWeek');if(work)work.value=String(m.work);
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
  q('#plannerPeriodRange').textContent=range;
- const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':''),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
+ const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':'')+billSharedDetails(x.b,x.date),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
  q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal target',p.goal)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)).sort((x,y)=>y.e.date.localeCompare(x.e.date));
@@ -88,6 +104,7 @@ function plannerRender(){
 window.renderPlanner=plannerRender;
 function modal(title,html,save){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=html+'<div class="form-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();save(new FormData(e.target));closeModal();changed()}}
 const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(String(value))+'" '+extra+'></label>';
+function adjustFunds(){const available=availableFunds();modal(available===null?'Set available funds':'Adjust available funds','<p class="muted">Enter the money you have available right now to cover bills, including any reimbursements already received. Existing income and payments are already reflected in this starting point. Future edits and new records will adjust it automatically.</p>'+field('Available funds now','amount',available??'','number','step=".01" required'),f=>{const value=Number(f.get('amount'));if(Number.isFinite(value))data.fundsBalance={offset:Math.round((value-cashLedger())*100)/100,date:today()}})}
 function income(i=-1){const e=data.incomes?.[i]||{};modal(i<0?'Add income':'Edit income','<label>Source<select name="source">'+['Uber','Lyft','Limousine','Other'].map(x=>'<option '+(e.source===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+field('Amount','amount',e.amount??'','number','min="0.01" step=".01" required')+field('Date received','date',e.date||today(),'date','required')+field('Note','note',e.note||''),f=>{const v={source:String(f.get('source')),amount:num(f.get('amount')),date:String(f.get('date')),note:String(f.get('note'))};data.incomes??=[];if(i<0)data.incomes.push(v);else data.incomes[i]=v})}
 function goal(i=-1){const g=data.goals?.[i]||{};modal(i<0?'Add savings goal':'Edit savings goal',field('Name','name',g.name||'','text','required')+field('Target amount','target',g.target??'','number','min="0.01" step=".01" required')+field('Already saved','current',g.current??0,'number','min="0" step=".01" required')+field('Target date','deadline',g.deadline||today(),'date','required'),f=>{const v={...g,id:g.id||uid('goal'),name:String(f.get('name')),target:num(f.get('target')),current:num(f.get('current')),deadline:String(f.get('deadline'))};data.goals??=[];if(i<0)data.goals.push(v);else data.goals[i]=v})}
 function contribute(i){const g=data.goals[i];modal('Add savings to '+g.name,field('Contribution','amount','','number','min=".01" step=".01" required')+field('Date','date',today(),'date','required'),f=>{const amount=num(f.get('amount'));g.current=Math.round((num(g.current)+amount)*100)/100;g.contributions??=[];g.contributions.push({amount,date:String(f.get('date'))})})}
