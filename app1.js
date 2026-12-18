@@ -234,6 +234,29 @@ function saveBillOccurrence(b,key,values){
  if(billCashSignature(original,except)!==billCashSignature(b,except))throw Error('Payment history would change unexpectedly. Nothing was saved.');
  Object.assign(original,b);
 }
+// Convert a pre-manual balance exactly once using the former calculation.
+function legacyFundsLedger(state,asOf=billISO(new Date())){
+ const dated=d=>typeof d==='string'&&d<=asOf&&/^\d{4}-\d{2}-\d{2}$/.test(d);
+ const totals={income:0,reimbursements:0,billPayments:0,cardPayments:0,savings:0};
+ const add=(key,v)=>{const n=Number(v);totals[key]+=Math.round((Number.isFinite(n)?n:0)*100)};
+ for(const e of state.incomes||[])if(dated(e.date))add('income',e.amount);
+ for(const b of state.bills||[]){
+  for(const [d,paid] of Object.entries(b.paid||{}))if(paid&&dated(billCashDate(b,d)))add('billPayments',billCashAmount(b,d));
+  for(const records of Object.values(b.reimbursements||{}))for(const r of records)if(dated(r.date))add('reimbursements',r.amount);
+ }
+ for(const c of state.cards||[])for(const t of c.transactions||[])if(t.type==='payment'&&dated(t.date))add('cardPayments',t.amount);
+ for(const g of state.goals||[])for(const c of g.contributions||[])if(dated(c.date))add('savings',c.amount);
+ const net=totals.income+totals.reimbursements-totals.billPayments-totals.cardPayments-totals.savings;
+ return {...Object.fromEntries(Object.entries(totals).map(([key,v])=>[key,v/100])),net:net/100};
+}
+function manualFundsRecord(state,asOf=billISO(new Date())){
+ const b=state.fundsBalance;
+ if(!b)return null;
+ const date=billDateValid(b.date)?b.date:'';
+ if(Number.isFinite(b.manualAmount))return {manualAmount:Math.round(b.manualAmount*100)/100,date};
+ if(Number.isFinite(b.offset))return {manualAmount:Math.round((b.offset+legacyFundsLedger(state,asOf).net)*100)/100,date};
+ return null;
+}
 function billReimbursementTotal(b,date){return (b.reimbursements?.[date]||[]).reduce((s,r)=>s+Number(r.amount||0),0)}
 function billSharedDetails(b,date){if(!billIsShared(b,date))return '';const full=date?billFullAmount(b,date):Math.max(b.amount,Number(b.fullAmount)||0),own=date?billAmount(b,date):b.amount,received=date?billReimbursementTotal(b,date):0;return '<small class="shared-bill-detail">Shared · Full '+money(full)+' · '+(date?'Received '+money(received)+' · Outstanding '+money(Math.max(0,full-own-received)):'Others’ share '+money(full-own))+'</small>'}
 function openBillReimbursements(x){const b=x.b,date=billKey(x),d=document.getElementById('billReimbursementDialog'),f=d.querySelector('form'),today=billISO(new Date());let editing=-1;
