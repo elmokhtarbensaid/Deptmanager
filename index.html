@@ -993,7 +993,7 @@ if(!toolbar)return;
 const b=document.createElement('button');b.type='button';b.textContent='Check for updates';b.className='secondary';toolbar.appendChild(b);
 const status=document.createElement('small');status.id='releaseStatus';status.setAttribute('role','status');
 const apply=document.createElement('button');apply.type='button';apply.textContent='Update Now';apply.hidden=true;
-const installedBuild=150;
+const installedBuild=151;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
 const watch=w=>{if(!w)return;const check=()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)ready()};w.addEventListener('statechange',check);check()};
@@ -1005,7 +1005,7 @@ checkRelease();
 apply.addEventListener('click',async()=>{if(document.querySelector('dialog[open],.modal:not(.hidden)')){status.textContent='Close or save your open form first.';return;}if(!confirm('Install update and reload?'))return;applying=true;try{if(typeof saveLocal==='function'&&!saveLocal())throw Error('Local backup failed');if(typeof user!=='undefined'&&user&&localRevision>savedRevision&&!(await saveCloud()))throw Error('Cloud save failed');if(reg)await reg.update();const w=reg?.waiting||reg?.installing;if(w&&w.state!=='activated'){await new Promise((resolve,reject)=>{const check=()=>{if(w.state==='activated')resolve();else if(w.state==='redundant')reject(Error('Update failed'))};w.addEventListener('statechange',check);const activate=()=>{if(w.state==='installed')w.postMessage({type:'SKIP_WAITING'});check()};w.addEventListener('statechange',activate);activate();setTimeout(()=>reject(Error('Update timed out; try again')),30000)})}location.replace(location.pathname+'?updated='+Date.now())}catch(e){status.textContent=e.message;applying=false}});
 toolbar.append(apply,status);
 const print=document.createElement('button');print.type='button';print.className='secondary';print.textContent='Print / PDF';toolbar.appendChild(print);print.addEventListener('click',()=>window.print());
-const version=document.createElement('small');version.textContent='Build 150';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
+const version=document.createElement('small');version.textContent='Build 151';version.style.cssText='color:#b8bec8;align-self:center';toolbar.appendChild(version);
 })();
 </script><style>
 @media print{html,body{background:white!important;color:black!important;overflow:visible!important}.toolbar,.tabs,.header-sync-strip,.modal,dialog,button{display:none!important}main{padding:0!important}.topbar,.panel,.stat,.account-card,.summary-box,.payoff-period,.payoff-period-head,.payoff-details,.planner-column,.planner-stat{background:white!important;color:black!important;box-shadow:none!important;border-color:#ccc!important}.stat strong,.stat small,.muted,th,td,.summary-box strong,.summary-box small,.payoff-period-summary-item strong,.payoff-period-summary-item small{color:black!important}.payoff-period,.account-card,.stat{break-inside:avoid}.table-wrap{overflow:visible!important}}
@@ -1024,7 +1024,7 @@ body>header.topbar{min-height:0!important;padding-bottom:18px!important}
 const root=document.querySelector('#settings .panel'),bar=document.querySelector('#settings .toolbar'),strip=root.querySelector('.header-sync-strip');
 const row=(title,description)=>{const el=document.createElement('div');el.className='settings-row';const copy=document.createElement('div');copy.className='settings-copy';const strong=document.createElement('strong');strong.textContent=title;const small=document.createElement('small');small.textContent=description;copy.append(strong,small);const actions=document.createElement('div');actions.className='settings-actions';el.append(copy,actions);root.insertBefore(el,bar);return actions;};
 const account=row('Account','Manage your sign-in and cloud synchronization');account.append(document.getElementById('accountBtn'),document.getElementById('syncNowBtn'));account.parentElement.after(strip);
-const update=row('App Updates','Installed version: Build 150');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
+const update=row('App Updates','Installed version: Build 151');const buttons=[...bar.querySelectorAll(':scope > button')];const check=buttons.find(b=>b.textContent==='Check for updates');if(check)update.append(check);update.append(...buttons.filter(b=>b.textContent==='Update Now'),document.getElementById('releaseStatus'));
 const backups=row('Backups','Import or export your records');for(const g of bar.querySelectorAll('.menu-group'))backups.append(g);
 const pdf=row('Reports','Print or save the current view as PDF');const print=buttons.find(b=>b.textContent==='Print / PDF');if(print){pdf.append(print);}
 bar.style.setProperty('display','none','important');
@@ -1321,4 +1321,8 @@ html body #planner #adjustFunds{margin-top:5px!important;font-size:11px!importan
  html body #planner #plannerSummary .planner-stat:nth-child(n){grid-column:span 3!important}
  html body #planner #plannerSummary .planner-stat:nth-child(n+5){grid-column:span 2!important}
 }
+</style><style id="bill-filter-alignment-v151">
+html body #bills .finance-filters{align-items:flex-start!important;gap:12px!important}
+html body #bills .finance-filters>label{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;flex:1 1 135px!important;min-width:min(135px,100%)!important;box-sizing:border-box!important;margin:0!important;padding:0!important;line-height:1.3!important}
+html body #bills .finance-filters>label :is(#billMonth,#billCategoryFilter){display:block!important;box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important;height:44px!important;min-height:44px!important;max-height:44px!important;margin:0!important;padding:8px 12px!important;font-size:14px!important;line-height:normal!important}
 </style></body></html>
