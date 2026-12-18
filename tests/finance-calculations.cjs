@@ -47,11 +47,55 @@ test('Records dated in the future are not income received today',()=>{
  assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);assert.equal(api.weekModel().income,0);
  d.incomes[0].date=now;assert.equal(api.availableFunds(),200);assert.equal(api.weekModel().income,200);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
 });
-test('Savings goal is based on remaining days; recorded contributions are not deducted twice',()=>{
+test('Savings contributions fulfill the original period target dollar-for-dollar',()=>{
  const d=reset({goals:[{target:1000,current:100,deadline:'2026-12-26',contributions:[{amount:100,date:now}]}]},0);
- const p=api.weekModel();assert.equal(p.contributed,100);assert.equal(p.savingsLeft,300);assert.equal(p.goal,400);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);
+ const p=api.weekModel();assert.equal(p.contributed,100);assert.equal(p.savingsLeft,233.34);assert.equal(p.goal,333.34);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,233.34);
  d.goals[0].contributions.push({amount:100,date:now});d.goals[0].current+=100;
- assert.equal(api.availableFunds(),-100);assert.equal(api.weekModel().savingsLeft,266.67);
+ assert.equal(api.availableFunds(),-100);assert.equal(api.weekModel().savingsLeft,133.34);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,233.34);
+});
+test('Verizon example: saving $222.23 leaves $0 this week and keeps total immediate/monthly income needed unchanged',()=>{
+ const d=reset({bills:[bill('Rental',425,'2026-12-19'),bill('Verizon',153.86,'2026-12-19',{shared:true,fullAmount:438.92,reimbursements:{'2026-12-19':[{amount:285.06,date:'2026-12-18'}]}})],goals:[{name:'Goal',target:2000,current:0,deadline:'2027-01-13',contributions:[]}]},745.73);
+ const before=api.monthTarget();assert.equal(before.weekCoverage.savingsLeft,222.23);assert.equal(before.weekCoverage.billsGap,118.19);assert.equal(before.weekCoverage.incomeNeeded,340.42);
+ const g=d.goals[0];g.current=222.23;g.contributions.push({date:now,amount:222.23});
+ const after=api.monthTarget();assert.equal(api.availableFunds(),523.5);assert.equal(after.weekCoverage.savingsLeft,0);assert.equal(after.weekCoverage.billsGap,340.42);assert.equal(after.weekCoverage.incomeNeeded,340.42);assert.equal(after.incomeNeeded,before.incomeNeeded);assert.equal(after.weekNeeded,before.weekNeeded);
+ assert.equal(api.periodModel('daily').savingsLeft,0);assert.equal(api.periodModel('monthly').savingsLeft,Math.round((before.savingsLeft-222.23)*100)/100);
+ context.window.renderPlanner();assert(nodes.get('#plannerSummary').innerHTML.includes('Savings left $0.00'));assert(nodes.get('#expensesList').innerHTML.includes('Savings goal remaining</small><strong>$0.00'));
+ now='2026-12-19';assert.equal(api.weekModel().savingsLeft,0);assert.equal(api.periodModel('daily').savingsLeft,0);
+ now='2026-12-21';assert.equal(api.weekModel().savingsLeft,518.52);
+ g.current=0;g.contributions.pop();now='2026-12-18';assert.equal(api.weekModel().savingsLeft,222.23);assert.equal(api.availableFunds(),745.73);
+});
+test('Partial savings contributions and undo change the remaining target by exactly the recorded amount',()=>{
+ const d=reset({goals:[{target:2000,current:0,deadline:'2027-01-13',contributions:[]}]},500),g=d.goals[0];
+ g.current=100;g.contributions.push({date:now,amount:100});assert.equal(api.weekModel().savingsLeft,122.23);
+ now='2026-12-19';assert.equal(api.weekModel().savingsLeft,122.23);
+ g.current=222.23;g.contributions.push({date:now,amount:122.23});assert.equal(api.weekModel().savingsLeft,0);
+ g.current=100;g.contributions.pop();assert.equal(api.weekModel().savingsLeft,122.23);
+});
+test('Excess savings fulfill the period without generating a negative target or a new target',()=>{
+ const d=reset({goals:[{target:2000,current:0,deadline:'2027-01-13',contributions:[]}]},1500),g=d.goals[0];
+ g.current=1100;g.contributions.push({date:now,amount:1100});assert.equal(api.weekModel().savingsLeft,0);assert.equal(api.periodModel('monthly').savingsLeft,0);
+ now='2026-12-21';assert.equal(api.weekModel().savingsLeft,0);assert.equal(api.periodModel('daily').savingsLeft,0);
+ now='2027-01-04';assert(api.weekModel().savingsLeft>0);
+});
+test('Contributions apply to their own goal, not another goal',()=>{
+ const d=reset({goals:[{target:2000,current:0,deadline:'2027-01-13',contributions:[]},{target:1000,current:0,deadline:'2027-01-13',contributions:[]}]},1000);
+ assert.equal(api.weekModel().savingsLeft,333.35);
+ d.goals[0].current=300;d.goals[0].contributions.push({date:now,amount:300});
+ assert.equal(api.weekModel().savingsLeft,111.12);
+});
+test('Savings requirement in a week across month-end covers the remaining monthly goal',()=>{
+ const d=reset({goals:[{target:2000,current:100,deadline:'2027-01-13',contributions:[{date:'2026-12-18',amount:100}]}]},1000);
+ now='2026-12-31';assert(api.weekModel().savingsLeft>=api.periodModel('monthly').savingsLeft);
+});
+test('A week crossing month-end stays funded after its exact displayed target is contributed',()=>{
+ const d=reset({goals:[{target:2000,current:1100,deadline:'2027-01-13',contributions:[{date:'2026-12-18',amount:1100}]}]},1500),g=d.goals[0];
+ now='2026-12-31';const target=api.weekModel().savingsLeft;assert.equal(target,192.86);
+ g.current+=target;g.contributions.push({date:now,amount:target});assert.equal(api.weekModel().savingsLeft,0);
+ now='2027-01-01';assert.equal(api.weekModel().savingsLeft,0);assert.equal(api.periodModel('daily').savingsLeft,0);
+});
+test('Future contribution records do not satisfy today’s savings target',()=>{
+ reset({goals:[{target:2000,current:222.23,deadline:'2027-01-13',contributions:[{date:'2026-12-19',amount:222.23}]}]},1000);
+ assert.equal(api.weekModel().savingsLeft,222.23);assert.equal(api.availableFunds(),1000);
 });
 test('Overdue savings goal is entirely due now',()=>{
  reset({goals:[{target:250,current:100,deadline:'2026-12-17'}]});
