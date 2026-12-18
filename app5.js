@@ -10,21 +10,33 @@ function weeklyPaymentRows(actual,from,to){
  for(const x of actual){if(!inRange(x.date,from,to))continue;const week=monday(x.date);let group=groups.get(week);if(!group){const start=week<from?from:week, end=add(week,6)>to?to:add(week,6);group={b:{name:'Credit Card Payment',category:'debt'},date:start,displayDate:start===end?start:start+' – '+end,amount:0,paid:true};groups.set(week,group)}group.amount+=Math.round(x.amount*100)}
  return [...groups.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>({...x,amount:x.amount/100}));
 }
+// When the detailed projection is unavailable, the aggregate budget is
+// provisional. Still cover any current-cycle minimum that falls before it.
+function addFallbackMinimums(out,cards,from,to,now){
+ const cycles=cards.map(c=>payoffCurrentCycle(c)).filter(c=>c&&!c.satisfied&&c.remaining>0).sort((a,b)=>a.due-b.due);
+ let required=0;
+ for(const cycle of cycles){
+  const d=billISO(cycle.due),due=d<now?now:d;required=round(required+cycle.remaining);
+  const covered=sum(out.filter(x=>!x.paid&&x.date<=due));
+  const gap=round(Math.max(0,required-covered));
+  if(gap>0&&inRange(due,from,to))out.push({b:{name:'Additional minimum payment needed',category:'debt'},date:due,amount:gap,paid:false,estimated:true});
+ }
+ return out;
+}
 function debtBills(from,to){
  const actual=paymentRows(), out=weeklyPaymentRows(actual,from,to), now=today(), frequency=q('#payoffFrequency').value, cards=(data.cards||[]).filter(c=>balance(c)>0.005);
  if(!cards.length||to<now)return out;
- if(window.dashboardPlan?.key===dashboardPlanKey()&&Array.isArray(window.payoffMinimumSchedule)){const byDate=new Map();for(const r of window.payoffMinimumSchedule){{const due=r.date<now?now:r.date;if(inRange(due,from,to))byDate.set(due,round((byDate.get(due)||0)+num(r.payment)))}}for(const [date,amount] of byDate)if(amount>.005)out.push({b:{name:'Credit card payment plan',category:'debt'},date,amount,paid:false,estimated:true});for(const c of cards){const cycle=payoffCurrentCycle(c);if(!cycle||cycle.satisfied)continue;const due=billISO(cycle.due),covered=sum(window.payoffMinimumSchedule.filter(r=>String(r.cardId)===String(c.id)&&r.date<=due),r=>r.payment),extra=round(Math.max(0,cycle.remaining-covered)),date=due<now?now:due;if(extra>0&&inRange(date,from,to))out.push({b:{name:c.name+' additional minimum',category:'debt'},date,amount:extra,paid:false,estimated:true})}return out}
+ if(window.dashboardPlan?.key===dashboardPlanKey()&&Array.isArray(window.payoffMinimumSchedule)){const byDate=new Map();for(const r of window.payoffMinimumSchedule){const due=r.date<now?now:r.date;if(inRange(due,from,to))byDate.set(due,round((byDate.get(due)||0)+num(r.payment)))}for(const [date,amount] of byDate)if(amount>.005)out.push({b:{name:'Credit card payment plan',category:'debt'},date,amount,paid:false,estimated:true});for(const c of cards){const cycle=payoffCurrentCycle(c);if(!cycle||cycle.satisfied)continue;const due=billISO(cycle.due),covered=sum(window.payoffMinimumSchedule.filter(r=>String(r.cardId)===String(c.id)&&r.date<=due),r=>r.payment),extra=round(Math.max(0,cycle.remaining-covered)),date=due<now?now:due;if(extra>0&&inRange(date,from,to))out.push({b:{name:c.name+' additional minimum',category:'debt'},date,amount:extra,paid:false,estimated:true})}return out}
  const min=sum(cards,c=>cardMinimum(c)), base=num(q('#customPayment').value)||(frequency==='weekly'?min*12/52:min);
- if(base<=0)return out;
+ if(base<=0)return addFallbackMinimums(out,cards,from,to,now);
  let start=q('#firstPaymentDate').value;
  if(!start){const days=cards.map(c=>+c.dueDay).filter(d=>d>=1&&d<=31);const day=days.length?Math.min(...days):date(now).getDate();const d=date(now);const due=(m)=>billISO(new Date(d.getFullYear(),d.getMonth()+m,Math.min(day,new Date(d.getFullYear(),d.getMonth()+m+1,0).getDate()),12));start=due(0)>=now?due(0):due(1)}
  let cursor=start, n=1, remaining=sum(cards,c=>balance(c));
  const next=(s,i)=>{if(frequency==='weekly')return add(s,7);const d=date(start),m=new Date(d.getFullYear(),d.getMonth()+i,1,12);m.setDate(Math.min(d.getDate(),new Date(m.getFullYear(),m.getMonth()+1,0).getDate()));return billISO(m)};
  while(cursor<=to&&n<5200&&remaining>0.005){const end=next(cursor,n);if(end>now){const paid=sum(actual.filter(x=>x.date>=cursor&&x.date<end));const planned=Math.max(0,num(payoffBudget(frequency,n,base))-paid), amount=Math.min(remaining,planned);const due=cursor<now?now:cursor;if(amount>0.005&&inRange(due,from,to))out.push({b:{name:'Credit card payment budget',category:'debt'},date:due,amount,paid:false,estimated:true});remaining-=amount}cursor=end;n++}
- return out;
+ return addFallbackMinimums(out,cards,from,to,now);
 }
 window.debtBills=debtBills;
-function allBillRows(a,z){return [...billRows(a,z),...debtBills(a,z)]}
 function legacy(){return [...(data.expenses||[]).map(e=>({e,kind:'recurring'})),...(data.oneTimeExpenses||[]).map(e=>({e,kind:'once'}))]}
 function match({e,kind}){return (data.bills||[]).find(b=>b.includePlanner!==false&&String(b.name).trim().toLowerCase()===String(e.name).trim().toLowerCase()&&Math.abs(num(b.amount)-num(e.amount))<.005&&b.frequency===(kind==='once'?'once':e.frequency)&&(kind!=='once'||b.start===e.date))}
 function periodDays(a,z){return Math.round((date(z)-date(a))/86400000)+1}
