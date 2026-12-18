@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
-const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills};');
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
@@ -134,5 +134,97 @@ test('Planner and dashboard display the same weekly target and overdue obligatio
 test('Fallback payoff budget cannot omit a minimum due before the first planned payment',()=>{
  reset({cards:[{id:'c',name:'Card',balance:1000,cycle:{due:new MockDate('2026-12-19T12:00:00'),remaining:100,satisfied:false}}]});
  vals['#firstPaymentDate']='2026-12-21';assert.equal(api.monthTarget().weekCoverage.billsGross,100);vals['#firstPaymentDate']='2026-12-18';
+});
+function editOccurrence(b,key,paymentDate,amount,options={}){
+ api.saveBillOccurrence(b,key,{paymentDate,amount,full:amount,futureAmount:false,futureDate:false,...options});
+}
+test('Reschedule only the missed Monday rental to Friday, preserving next Monday and cash balance',()=>{
+ const b=bill('Rental',425,'2026-12-14',{frequency:'weekly'});
+ reset({bills:[b]},523.50);
+ editOccurrence(b,'2026-12-14','2026-12-18',425);
+ assert.equal(api.billRows('2026-12-14','2026-12-14').length,0);
+ assert.equal(api.billRows('2026-12-18','2026-12-18')[0].occurrenceDate,'2026-12-14');
+ assert.equal(api.billRows('2026-12-21','2026-12-21').length,1);
+ assert.equal(api.availableFunds(),523.5);
+ api.billSetPaid(b,'2026-12-14',true,'2026-12-18');
+ assert.equal(api.availableFunds(),98.5);
+ assert.equal(api.billRows('2026-12-18','2026-12-18')[0].paid,true);
+ api.billSetPaid(b,'2026-12-14',false);
+ assert.equal(api.availableFunds(),523.5);assert.equal(api.billRows('2026-12-18','2026-12-18')[0].paid,false);
+});
+test('Move Monday Dec 21 and following rentals to Thursdays without changing earlier payments',()=>{
+ const b=bill('Rental',425,'2026-12-14',{frequency:'weekly',paid:{'2026-12-14':true},actual:{'2026-12-14':425}});
+ reset({bills:[b]},523.5);
+ editOccurrence(b,'2026-12-21','2026-12-24',425,{futureDate:true});
+ assert.equal(api.billRows('2026-12-14','2026-12-14')[0].paid,true);
+ assert.equal(api.billRows('2026-12-21','2026-12-21').length,0);
+ assert.equal(api.billRows('2026-12-24','2026-12-24')[0].occurrenceDate,'2026-12-21');
+ assert.equal(api.billRows('2026-12-31','2026-12-31')[0].occurrenceDate,'2026-12-28');
+ assert.equal(api.billRows('2027-01-07','2027-01-07')[0].occurrenceDate,'2027-01-04');
+ assert.equal(api.availableFunds(),523.5);
+});
+test('Update one amount or future amounts independently without modifying past amounts',()=>{
+ const b=bill('Rental',425,'2026-12-07',{frequency:'weekly',paid:{'2026-12-07':true}});
+ reset({bills:[b]},1000);
+ editOccurrence(b,'2026-12-14','2026-12-14',390);
+ assert.equal(api.billAmount(b,'2026-12-14'),390);assert.equal(api.billAmount(b,'2026-12-21'),425);
+ editOccurrence(b,'2026-12-21','2026-12-21',450,{futureAmount:true});
+ assert.equal(api.billAmount(b,'2026-12-07'),425);assert.equal(api.billAmount(b,'2026-12-14'),390);assert.equal(api.billAmount(b,'2026-12-21'),450);assert.equal(api.billAmount(b,'2026-12-28'),450);
+ assert.equal(b.amount,450);assert.equal(api.availableFunds(),1000);
+ editOccurrence(b,'2026-12-28','2026-12-28',400,{futureAmount:true});assert.equal(api.billAmount(b,'2026-12-21'),450);assert.equal(api.billAmount(b,'2027-01-04'),400);
+});
+test('Rescheduling across a month removes the original obligation and counts the new date once',()=>{
+ const b=bill('Rent',500,'2026-12-31',{frequency:'monthly'});
+ reset({bills:[b]},1000);
+ editOccurrence(b,'2026-12-31','2027-01-03',500);
+ assert.equal(api.billRows('2026-12-01','2026-12-31').length,0);
+ assert.equal(api.monthTarget().remaining,0);
+ assert.equal(api.billRows('2027-01-01','2027-01-31').length,2);
+ now='2027-01-01';assert.equal(api.weekModel().rows.filter(x=>x.b===b).length,1);assert.equal(api.monthTarget().remaining,1000);
+});
+test('Monthly future date change keeps the new day of month and clamps short months',()=>{
+ const b=bill('Rent',500,'2026-12-31',{frequency:'monthly'});
+ reset({bills:[b]});editOccurrence(b,'2026-12-31','2027-01-30',500,{futureDate:true});
+ assert.equal(api.billRows('2027-01-30','2027-01-30').length,1);
+ assert.equal(api.billRows('2027-02-28','2027-02-28').length,1);
+ assert.equal(api.billRows('2027-03-30','2027-03-30').length,1);
+ assert.equal(api.billRows('2027-03-31','2027-03-31').length,0);
+});
+test('Moving a future original date backward is included in the correct current period',()=>{
+ const b=bill('Rent',500,'2026-12-31',{frequency:'monthly'});
+ reset({bills:[b]});editOccurrence(b,'2026-12-31','2026-12-18',500,{futureDate:true});
+ assert.equal(api.weekModel().rows[0].date,'2026-12-18');assert.equal(api.weekModel().rows[0].occurrenceDate,'2026-12-31');
+ assert.equal(api.monthTarget().weekCoverage.billsGross,500);
+});
+test('Two occurrences on the same rescheduled date keep independent amounts and paid status',()=>{
+ const b=bill('Rental',425,'2026-12-14',{frequency:'weekly'});
+ reset({bills:[b]},1000);editOccurrence(b,'2026-12-14','2026-12-21',390);
+ const rows=api.billRows('2026-12-21','2026-12-21');assert.equal(rows.length,2);assert.deepEqual(Array.from(rows,x=>x.amount),[390,425]);
+ api.billSetPaid(b,'2026-12-14',true,'2026-12-18');assert.equal(api.availableFunds(),610);
+ assert.equal(api.billRows('2026-12-21','2026-12-21').filter(x=>x.paid).length,1);
+});
+test('Shared reimbursement stays attached to a moved occurrence and future amount changes preserve it',()=>{
+ const b=bill('Phone',100,'2026-12-18',{frequency:'weekly',shared:true,fullAmount:400,reimbursements:{'2026-12-25':[{date:'2026-12-18',amount:300}]}});
+ reset({bills:[b]},500);
+ editOccurrence(b,'2026-12-18','2026-12-18',110,{full:410,futureAmount:true});
+ assert.equal(api.billFullAmount(b,'2026-12-25'),400);assert.equal(api.billAmount(b,'2026-12-25'),100);
+ assert.equal(api.billFullAmount(b,'2027-01-01'),410);assert.equal(api.billAmount(b,'2027-01-01'),110);
+ editOccurrence(b,'2026-12-25','2026-12-20',100,{full:400});
+ assert.equal(api.reservedReimbursements(),300);assert.equal(api.monthTarget().weekCoverage.billsGross,810);
+ api.billSetPaid(b,'2026-12-25',true,'2026-12-18');assert.equal(api.availableFunds(),100);assert.equal(api.reservedReimbursements(),0);
+});
+test('Editing a paid occurrence date preserves its original cash payment date and ledger',()=>{
+ const b=bill('Rental',425,'2026-12-14',{frequency:'weekly',actual:{'2026-12-14':425},paid:{'2026-12-14':true},paidDates:{'2026-12-14':'2026-12-14'}});
+ reset({bills:[b]},1000);editOccurrence(b,'2026-12-14','2026-12-22',425);
+ assert.equal(api.availableFunds(),1000);assert.equal(b.cashPaidDates['2026-12-14'],'2026-12-14');
+ assert.equal(api.billRows('2026-12-14','2026-12-14').length,0);assert.equal(api.billRows('2026-12-22','2026-12-22')[0].paid,true);
+});
+test('Payment changes survive data reload and invalid changes leave the bill untouched',()=>{
+ const b=bill('Shared',100,'2026-12-18',{frequency:'weekly',shared:true,fullAmount:400,reimbursements:{'2026-12-18':[{date:'2026-12-18',amount:300}]}});
+ const d=reset({bills:[b]},500),original=JSON.stringify(b);
+ assert.throws(()=>editOccurrence(b,'2026-12-18','2026-12-20',100,{full:200,futureAmount:true,futureDate:true}));assert.equal(JSON.stringify(b),original);
+ editOccurrence(b,'2026-12-18','2026-12-20',110,{full:410,futureAmount:true,futureDate:true});
+ context.data=JSON.parse(JSON.stringify(d));assert.equal(api.billRows('2026-12-20','2026-12-20')[0].amount,110);
+ assert.equal(api.billRows('2026-12-27','2026-12-27')[0].amount,110);assert.equal(api.reservedReimbursements(),300);
 });
 console.log(tests+' finance calculation tests passed.');
