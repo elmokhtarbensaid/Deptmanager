@@ -224,7 +224,10 @@ function billRows(from,to){
   const shifts=Object.entries(b.recurringDates||{}).filter(([k,d])=>billDateValid(k)&&billDateValid(d)).map(([k,d])=>billDayDiff(k,d)),margin=shifts.length&&['monthly','yearly'].includes(b.frequency)?32:0;
   const lo=Math.min(0,...shifts),hi=Math.max(0,...shifts);
   const start=from==='0001-01-01'?from:billShiftDays(from,-hi-margin),end=billShiftDays(to,-lo+margin);
-  const keys=new Set([...billDates(b,start,end),...Object.keys(b.paymentDates||{}),...Object.keys(b.actual||{}),...Object.keys(b.paid||{}).filter(d=>b.paid[d]),...Object.keys(b.reimbursements||{}).filter(d=>b.reimbursements[d]?.length)]);
+  // A confirmed amount alone is not a scheduled occurrence. Older schedules
+  // can leave amount overrides on retired dates. Keep those records stored,
+  // but count only active dates, explicit reschedules, payments and receipts.
+  const keys=new Set([...billDates(b,start,end),...Object.keys(b.paymentDates||{}).filter(d=>billDateValid(b.paymentDates[d])),...Object.keys(b.paid||{}).filter(d=>b.paid[d]),...Object.keys(b.reimbursements||{}).filter(d=>b.reimbursements[d]?.length)]);
   return [...keys].map(key=>({b,occurrenceDate:key,date:billScheduledDate(b,key),amount:billAmount(b,key),estimated:b.amountType==='variable'&&b.actual?.[key]==null&&!b.paid?.[key],paid:!!b.paid?.[key]})).filter(x=>x.date>=from&&x.date<=to);
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.occurrenceDate.localeCompare(b.occurrenceDate))
 }
