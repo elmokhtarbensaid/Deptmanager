@@ -64,8 +64,9 @@ function remainingWorkdays(from,to,regular=regularWorkdays(),overrides=data.work
 }
 function openWorkSchedule(){
  const dialog=q('#workScheduleDialog'),regular=[...regularWorkdays()],overrides={...(data.workDateOverrides||{})};
- let month=today().slice(0,7);const weekdaysHost=dialog.querySelector('[data-schedule-weekdays]'),calendar=dialog.querySelector('[data-schedule-calendar]'),monthLabel=dialog.querySelector('[data-schedule-month]'),error=dialog.querySelector('[data-schedule-error]');
+ let month=today().slice(0,7);const weekdaysHost=dialog.querySelector('[data-schedule-weekdays]'),calendar=dialog.querySelector('[data-schedule-calendar]'),monthLabel=dialog.querySelector('[data-schedule-month]'),error=dialog.querySelector('[data-schedule-error]'),countSelect=dialog.querySelector('[data-schedule-regular-count]');
  function render(){
+  countSelect.value=String(regular.length);dialog.querySelector('[data-schedule-regular-label]').textContent=regular.length+(regular.length===1?' day / week':' days / week');
   weekdaysHost.innerHTML=weekdays.map((name,i)=>'<button type="button" class="schedule-day '+(regular.includes(i)?'is-working':'is-off')+'" data-regular-day="'+i+'" aria-pressed="'+regular.includes(i)+'" aria-label="'+name+'">'+name.slice(0,3)+'</button>').join('');
   const first=month+'-01',d=date(first),last=billISO(new Date(d.getFullYear(),d.getMonth()+1,0,12));
   monthLabel.textContent=d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
@@ -75,9 +76,10 @@ function openWorkSchedule(){
    cells.push('<button type="button" class="schedule-day '+(work?'is-working':'is-off')+(override?' is-override':'')+(day===today()?' is-today':'')+'" data-schedule-date="'+day+'" aria-pressed="'+work+'" aria-label="'+esc(label)+'" title="'+esc(label)+'"'+(day===today()?' aria-current="date"':'')+'>'+Number(day.slice(-2))+'</button>');
   }
   calendar.innerHTML=cells.join('');
-  dialog.querySelector('[data-schedule-count]').textContent=regular.length+' regular workdays per week · '+remainingWorkdays(first,last,regular,overrides)+' working days this month';
+  dialog.querySelector('[data-schedule-count]').textContent=remainingWorkdays(first,last,regular,overrides)+' / '+Number(last.slice(-2));
  }
  function move(step){const d=date(month+'-01');d.setMonth(d.getMonth()+step);month=billISO(d).slice(0,7);render()}
+ countSelect.onchange=()=>{const count=Math.max(1,Math.min(7,Number(countSelect.value)||regular.length));regular.sort((x,y)=>x-y);while(regular.length>count)regular.pop();for(let i=0;regular.length<count&&i<7;i++)if(!regular.includes(i))regular.push(i);error.textContent='';render()};
  dialog.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.hasAttribute('data-schedule-prev'))move(-1);
@@ -88,7 +90,7 @@ function openWorkSchedule(){
   else if(b.hasAttribute('data-schedule-clear')){for(const day of Object.keys(overrides))if(day.startsWith(month+'-'))delete overrides[day];render()}
  };
  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();data.workWeek=[...regular].sort((a,b)=>a-b);data.workDaysPerWeek=regular.length;data.workDateOverrides=overrides;dialog.close();changed();toast('Work schedule saved')};
- error.textContent='';render();dialog.showModal();
+ dialog.querySelector('details').open=false;error.textContent='';render();dialog.showModal();
 }
 // A balance adjustment establishes the actual cash on hand, without replaying past spending twice.
 function cashLedger(asOf=today()){
