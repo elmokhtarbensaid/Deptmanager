@@ -23,6 +23,7 @@ jobs:
           node --check app3.js
           node --check app5.js
           node --check service-worker.js
+          node tests/finance-calculations.cjs
       - name: Prepare hosting files
         run: node prepare-hosting.mjs
       - name: Deploy live site
