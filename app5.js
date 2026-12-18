@@ -44,7 +44,7 @@ function legacyAmount(a,z){const start=a>today()?a:today();const days=Math.max(0
 // All views share these date, cash and obligation rules. A bill's own share
 // is a budget expense; its full amount is the cash leaving the account.
 function paidOn(b,d){return b.cashPaidDates?.[d]||b.paidDates?.[d]||d}
-function isCashPaid(x,now=today()){return x.paid&&(x.b.category==='debt'||paidOn(x.b,x.date)<=now)}
+function isCashPaid(x,now=today()){return x.paid&&(x.b.category==='debt'||paidOn(x.b,billKey(x))<=now)}
 function paidRow(x,now=today()){return {...x,paid:isCashPaid(x,now)}}
 function receipts(b,d,asOf=today()){return sum((b.reimbursements?.[d]||[]).filter(r=>r.date<=asOf))}
 function goalSaved(g,now=today()){return Math.max(0,round(num(g.current)-sum((g.contributions||[]).filter(c=>c.date>now))))}
@@ -170,10 +170,10 @@ function reservedReimbursements(now=today()){
 function periodCoverage(p,available=availableFunds(),reserved=reservedReimbursements()){
  const unpaid=[...p.rows.filter(x=>!x.paid),...p.overdue], normal=unpaid.filter(x=>x.b.category!=='debt');
  const unpaidBills=sum(unpaid),paidBills=sum(p.rows.filter(x=>x.paid));
- const sharedAdvance=sum(normal,x=>Math.max(0,round(billFullAmount(x.b,x.date)-x.amount)));
+ const sharedAdvance=sum(normal,x=>Math.max(0,round(billFullAmount(x.b,billKey(x))-x.amount)));
  // Received reimbursements are already in cash. Reserve receipts for bills
  // outside this horizon, not again for the bills whose full cost is included.
- const allocated=sum(normal,x=>Math.max(0,Math.min(receipts(x.b,x.date),round(billFullAmount(x.b,x.date)-x.amount))));
+ const allocated=sum(normal,x=>Math.max(0,Math.min(receipts(x.b,billKey(x)),round(billFullAmount(x.b,billKey(x))-x.amount))));
  const outside=Math.max(0,round(reserved-allocated)),cash=available??0;
  const usable=round(cash-Math.min(Math.max(cash,0),outside));
  const remaining=round(unpaidBills+p.savingsLeft+p.legacyTotal);
@@ -214,7 +214,7 @@ function plannerRender(){
  q('#adjustFunds').onclick=adjustFunds;q('#manageWorkSchedule').onclick=openWorkSchedule;const note=q('.planner-target-note');if(note)note.textContent=m.available===null?'Set your current available funds to track earnings and payments automatically. Until then, targets assume no available funds.':'Weekly target covers the larger of the monthly pace or actual cash needed through Sunday, including full shared bills and remaining savings. Received reimbursements are counted once; money reserved for later bills is not spendable. Savings use remaining calendar days; contributions count toward the target for their period before additional savings are needed.';if(m.timingGap&&note)note.textContent+=' At the daily target, earn '+money(m.timingGap.amount)+' earlier to cover bills due by '+m.timingGap.due+'.';
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
  q('#plannerPeriodRange').textContent=range;
- const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[x.date]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,x.date),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
+ const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
  q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal remaining',p.savingsLeft)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<h4>Overdue before this period · '+money(sum(p.overdue))+'</h4>'+p.overdue.map(billItem).join(''):'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)&&e.date<=today()).sort((x,y)=>y.e.date.localeCompare(x.e.date));
