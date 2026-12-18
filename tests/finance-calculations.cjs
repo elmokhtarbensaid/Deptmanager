@@ -1,0 +1,82 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills};');
+let now='2026-12-18';
+class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
+const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18'};
+const context={Date:MockDate,console,document:{readyState:'loading',addEventListener(){},querySelector(s){return {value:vals[s]||''}}},window:{addEventListener(){}},setInterval(){},setTimeout(){},clearTimeout(){},balance:c=>c.balance,cardMinimum:()=>25,payoffCurrentCycle:c=>c.cycle||null,payoffBudget:(f,n,b)=>b,dashboardPlanKey:()=>'key',data:{}};
+vm.createContext(context);vm.runInContext(billCode+'\n'+planner,context);
+const api=context.window.test;
+const bill=(name,amount,start,extras={})=>({id:name,name,amount,start,frequency:'once',category:'personal',paid:{},...extras});
+function reset(overrides={},cash=0){now='2026-12-18';context.data={bills:[],cards:[],incomes:[],goals:[],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{},...overrides};context.window.dashboardPlan=null;context.window.payoffMinimumSchedule=[];context.data.fundsBalance={offset:cash-api.cashLedger(),date:now};return context.data}
+let tests=0;
+function test(name,fn){fn();tests++;console.log('PASS',name)}
+test('Shared bill must be paid in full; receipts already in balance count once',()=>{
+ reset({bills:[bill('Rental',425,'2026-12-19'),bill('Verizon',153.86,'2026-12-19',{shared:true,fullAmount:438.92,reimbursements:{'2026-12-19':[{amount:285.06,date:'2026-12-18'}]}})]},745.73);
+ let m=api.monthTarget();assert.equal(m.weekCoverage.billsGross,863.92);assert.equal(m.weekCoverage.billsGap,118.19);assert.equal(m.reserved,285.06);assert.equal(m.weekCoverage.usable,745.73);
+ const w=api.weekModel();w.savingsLeft=518.52;assert.equal(api.periodCoverage(w).incomeNeeded,636.71);
+});
+test('Weekly floor overrides monthly average when early bills are larger',()=>{
+ reset({bills:[bill('Rent',1000,'2026-12-19'),bill('Later',100,'2026-12-31')]});
+ const m=api.monthTarget();assert.equal(m.weekNeeded,1000);assert(m.paceWeek<1000);assert.equal(m.daily,333.34);assert(m.timingGap.amount>0);
+});
+test('Receipt for future bill remains reserved for that bill',()=>{
+ reset({bills:[bill('Rental',425,'2026-12-19'),bill('Next week phone',100,'2026-12-26',{shared:true,fullAmount:400,reimbursements:{'2026-12-26':[{amount:300,date:now}]}})]},500);
+ let m=api.monthTarget();assert.equal(m.weekCoverage.usable,200);assert.equal(m.weekCoverage.billsGap,225);assert.equal(m.usable,500);assert.equal(m.incomeNeeded,325);
+});
+test('Pending reimbursement not assumed and later receipt increases ledger once',()=>{
+ const d=reset({bills:[bill('Phone',100,'2026-12-19',{shared:true,fullAmount:400})]},100);
+ assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);
+ d.bills[0].reimbursements={'2026-12-19':[{amount:150,date:now}]};
+ assert.equal(api.availableFunds(),250);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,150);
+ d.bills[0].reimbursements['2026-12-19'][0].amount=200;assert.equal(api.availableFunds(),300);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
+});
+test('Paid shared bill debits full amount immediately and releases reimbursement reserve; undo reverses',()=>{
+ const d=reset({bills:[bill('Phone',100,'2026-12-19',{shared:true,fullAmount:400,reimbursements:{'2026-12-19':[{amount:300,date:now}]}})]},500);
+ const b=d.bills[0];b.paid['2026-12-19']=true;b.cashPaidDates={'2026-12-19':now};
+ assert.equal(api.availableFunds(),100);assert.equal(api.reservedReimbursements(),0);assert.equal(api.monthTarget().weekCoverage.billsGross,0);
+ delete b.paid['2026-12-19'];assert.equal(api.availableFunds(),500);assert.equal(api.reservedReimbursements(),300);
+});
+test('Overdue bills and actual estimate changes are reflected automatically',()=>{
+ const d=reset({bills:[bill('Gas',50,'2026-12-01',{amountType:'variable'}),bill('Rent',425,'2026-12-19')]},50);
+ assert.equal(api.monthTarget().weekCoverage.billsGap,425);
+ d.bills[0].actual={'2026-12-01':85};assert.equal(api.monthTarget().weekCoverage.billsGap,460);
+});
+test('Records dated in the future are not income received today',()=>{
+ const d=reset({incomes:[{date:'2026-12-20',amount:200}],bills:[bill('Rent',300,'2026-12-19')]},0);
+ assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);assert.equal(api.weekModel().income,0);
+ d.incomes[0].date=now;assert.equal(api.availableFunds(),200);assert.equal(api.weekModel().income,200);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
+});
+test('Savings goal is based on remaining days; recorded contributions are not deducted twice',()=>{
+ const d=reset({goals:[{target:1000,current:100,deadline:'2026-12-26',contributions:[{amount:100,date:now}]}]},0);
+ const p=api.weekModel();assert.equal(p.contributed,100);assert.equal(p.savingsLeft,300);assert.equal(p.goal,400);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,300);
+ d.goals[0].contributions.push({amount:100,date:now});d.goals[0].current+=100;
+ assert.equal(api.availableFunds(),-100);assert.equal(api.weekModel().savingsLeft,266.67);
+});
+test('Overdue savings goal is entirely due now',()=>{
+ reset({goals:[{target:250,current:100,deadline:'2026-12-17'}]});
+ assert.equal(api.monthTarget().weekCoverage.savingsLeft,150);
+});
+test('No workdays remaining still exposes an actual shortage',()=>{
+ reset({bills:[bill('Rental',425,'2026-12-19')],workWeek:[0,1,2,3],workDateOverrides:{'2026-12-18':false,'2026-12-19':false,'2026-12-20':false}});
+ const m=api.monthTarget();assert.equal(m.weekDays,0);assert.equal(m.weekNeeded,425);assert(m.timingGap);
+});
+test('Week spanning month boundary includes next-month bills',()=>{
+ reset({bills:[bill('January rent',500,'2027-01-02')]});now='2026-12-31';
+ const m=api.monthTarget();assert.equal(m.incomeNeeded,0);assert.equal(m.weekNeeded,500);assert.equal(m.weekDays,4);
+});
+test('Cents and available funds are calculated without binary rounding drift',()=>{
+ reset({bills:[bill('a',0.1,'2026-12-18'),bill('b',0.2,'2026-12-18')]},0.3);
+ assert.equal(api.monthTarget().weekCoverage.billsGross,0.3);assert.equal(api.monthTarget().weekNeeded,0);
+});
+test('Payoff projection and unmet card minimum included once',()=>{
+ reset({cards:[{id:'a',name:'Card',balance:1000,transactions:[{type:'payment',date:now,amount:20}],cycle:{due:new MockDate('2026-12-19T12:00:00'),remaining:100,satisfied:false}}]});
+ context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:'2026-12-19',payment:60}];
+ let w=api.weekModel();assert.equal(w.categories.debt,120);assert.equal(api.periodCoverage(w).billsGross,100);
+ context.window.payoffMinimumSchedule[0].payment=100;assert.equal(api.monthTarget().weekCoverage.billsGross,100);
+});
+test('Unpaid reimbursed bill survives schedule edit and does not leave cash permanently reserved',()=>{
+ reset({bills:[bill('Phone',100,'2027-01-19',{shared:true,fullAmount:400,frequency:'monthly',reimbursements:{'2026-12-19':[{date:now,amount:300}]}})]},300);
+ assert.equal(api.monthTarget().weekCoverage.billsGross,400);assert.equal(api.monthTarget().weekCoverage.incomeNeeded,100);
+});
+console.log(tests+' finance calculation tests passed.');
