@@ -42,13 +42,50 @@ function periodModel(type){
 }
 function weekModel(){
  const p=periodModel('weekly'),now=today();
- const work=Math.max(1,Math.min(7,num(data.workDaysPerWeek)||6)),dow=(date(now).getDay()+6)%7,remainingDays=Math.max(0,work-dow);
+ const work=regularWorkdays().length,remainingDays=remainingWorkdays(now,p.z);
  const categories={...p.categories,personal:p.categories.personal+sum(p.overdue.filter(x=>category(x.b)==='personal')),business:p.categories.business+sum(p.overdue.filter(x=>category(x.b)==='business'))};
  const total=categories.personal+categories.business+categories.debt+p.legacyTotal+p.goal,remaining=Math.max(0,total-p.income);
  return {...p,rows:[...p.rows,...p.overdue],categories,work,remainingDays,total,remaining};
 }
-function remainingWorkdays(from,to,work){
- let count=0;for(let d=from;d<=to;d=add(d,1))if((date(d).getDay()+6)%7<work)count++;return count;
+const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const weekdayIndex=d=>(date(d).getDay()+6)%7;
+function regularWorkdays(){
+ const saved=Array.isArray(data.workWeek)?[...new Set(data.workWeek.filter(d=>Number.isInteger(d)&&d>=0&&d<=6))]:[];
+ return saved.length?saved.sort((a,b)=>a-b):Array.from({length:Math.max(1,Math.min(7,Math.floor(num(data.workDaysPerWeek)||6)))},(_,i)=>i);
+}
+function isWorkday(d,regular=regularWorkdays(),overrides=data.workDateOverrides||{}){
+ return typeof overrides[d]==='boolean'?overrides[d]:regular.includes(weekdayIndex(d));
+}
+function remainingWorkdays(from,to,regular=regularWorkdays(),overrides=data.workDateOverrides||{}){
+ let count=0;for(let d=from;d<=to;d=add(d,1))if(isWorkday(d,regular,overrides))count++;return count;
+}
+function openWorkSchedule(){
+ const dialog=q('#workScheduleDialog'),regular=[...regularWorkdays()],overrides={...(data.workDateOverrides||{})};
+ let month=today().slice(0,7);const weekdaysHost=dialog.querySelector('[data-schedule-weekdays]'),calendar=dialog.querySelector('[data-schedule-calendar]'),monthLabel=dialog.querySelector('[data-schedule-month]'),error=dialog.querySelector('[data-schedule-error]');
+ function render(){
+  weekdaysHost.innerHTML=weekdays.map((name,i)=>'<button type="button" class="schedule-day '+(regular.includes(i)?'is-working':'is-off')+'" data-regular-day="'+i+'" aria-pressed="'+regular.includes(i)+'" aria-label="'+name+'">'+name.slice(0,3)+'</button>').join('');
+  const first=month+'-01',d=date(first),last=billISO(new Date(d.getFullYear(),d.getMonth()+1,0,12));
+  monthLabel.textContent=d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  let cells=Array.from({length:weekdayIndex(first)},()=>'<span aria-hidden="true"></span>');
+  for(let day=first;day<=last;day=add(day,1)){
+   const work=isWorkday(day,regular,overrides),override=typeof overrides[day]==='boolean',label=date(day).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' — '+(work?'Working':'Day off')+(override?' (date override)':'');
+   cells.push('<button type="button" class="schedule-day '+(work?'is-working':'is-off')+(override?' is-override':'')+(day===today()?' is-today':'')+'" data-schedule-date="'+day+'" aria-pressed="'+work+'" aria-label="'+esc(label)+'" title="'+esc(label)+'"'+(day===today()?' aria-current="date"':'')+'>'+Number(day.slice(-2))+'</button>');
+  }
+  calendar.innerHTML=cells.join('');
+  dialog.querySelector('[data-schedule-count]').textContent=regular.length+' regular workdays per week · '+remainingWorkdays(first,last,regular,overrides)+' working days this month';
+ }
+ function move(step){const d=date(month+'-01');d.setMonth(d.getMonth()+step);month=billISO(d).slice(0,7);render()}
+ dialog.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-schedule-prev'))move(-1);
+  else if(b.hasAttribute('data-schedule-next'))move(1);
+  else if(b.hasAttribute('data-schedule-today')){month=today().slice(0,7);render()}
+  else if(b.hasAttribute('data-regular-day')){const i=+b.dataset.regularDay,idx=regular.indexOf(i);if(idx>=0&&regular.length===1){error.textContent='Select at least one regular working day. You can mark individual dates off below.';return}if(idx>=0)regular.splice(idx,1);else regular.push(i);error.textContent='';render()}
+  else if(b.hasAttribute('data-schedule-date')){const day=b.dataset.scheduleDate,next=!isWorkday(day,regular,overrides);if(next===regular.includes(weekdayIndex(day)))delete overrides[day];else overrides[day]=next;render()}
+  else if(b.hasAttribute('data-schedule-clear')){for(const day of Object.keys(overrides))if(day.startsWith(month+'-'))delete overrides[day];render()}
+ };
+ dialog.querySelector('form').onsubmit=e=>{e.preventDefault();data.workWeek=[...regular].sort((a,b)=>a-b);data.workDaysPerWeek=regular.length;data.workDateOverrides=overrides;dialog.close();changed();toast('Work schedule saved')};
+ error.textContent='';render();dialog.showModal();
 }
 // A balance adjustment establishes the actual cash on hand, without replaying past spending twice.
 function cashLedger(asOf=today()){
@@ -65,8 +102,8 @@ function cashLedger(asOf=today()){
 }
 function availableFunds(){return data.fundsBalance&&Number.isFinite(data.fundsBalance.offset)?Math.round((data.fundsBalance.offset+cashLedger())*100)/100:null}
 function monthTarget(p=periodModel('monthly')){
- const now=today(),work=Math.max(1,Math.min(7,Math.floor(num(data.workDaysPerWeek)||6))), weekEnd=add(monday(now),6), until=weekEnd<p.z?weekEnd:p.z;
- const monthDays=remainingWorkdays(now,p.z,work),weekDays=remainingWorkdays(now,until,work);
+ const now=today(),work=regularWorkdays().length, weekEnd=add(monday(now),6), until=weekEnd<p.z?weekEnd:p.z;
+ const monthDays=remainingWorkdays(now,p.z),weekDays=remainingWorkdays(now,until);
  const contributions=sum((data.goals||[]).flatMap(g=>g.contributions||[]).filter(c=>inRange(c.date,p.a,p.z)));
  const paidBills=sum(p.rows.filter(x=>x.paid)),unpaidBills=sum(p.rows.filter(x=>!x.paid))+sum(p.overdue),savingsLeft=Math.max(0,p.goal-contributions);
  const round=n=>Math.round(n*100)/100,remaining=round(unpaidBills+savingsLeft+p.legacyTotal),required=round(paidBills+contributions+remaining);
@@ -86,9 +123,8 @@ function plannerRender(){
  if(!q('#plannerSummary'))return;
  refreshPlan();const w=weekModel(),selected=q('#plannerPeriod').value,p=periodModel(selected),m=monthTarget(selected==='monthly'?p:undefined);
  const stat=(label,value,detail='',extra='')=>'<div class="planner-stat planner-stat-compact"><small>'+label+'</small><strong>'+value+'</strong>'+(detail?'<span class="planner-target-detail">'+detail+'</span>':'')+extra+'</div>';
- q('#plannerSummary').innerHTML='<div class="planner-stat planner-stat-work"><small>Work days per week</small><div class="planner-day-control"><button type="button" data-workday-step="-1">−</button><strong>'+m.work+'</strong><button type="button" data-workday-step="1">+</button></div></div>'+stat('Monthly required',money(m.required))+stat('Remaining to cover',money(m.remaining))+stat('Available funds',m.available===null?'Not set':money(m.available),'','<button type="button" class="secondary" id="adjustFunds">'+(m.available===null?'Set balance':'Adjust balance')+'</button>')+stat('Income still needed',money(m.incomeNeeded),m.sharedAdvance?'Includes '+money(m.sharedAdvance)+' shared bill advances':'')+stat('Daily required income',m.daily===null?(m.incomeNeeded?'No workdays left':money(0)):money(m.daily),m.monthDays+' workdays left this month')+stat('Remaining this week',m.weekNeeded===null?(m.incomeNeeded?'—':money(0)):money(m.weekNeeded),m.weekDays+' workdays left this week');
- q('#adjustFunds').onclick=adjustFunds;const note=q('.planner-target-note');if(note)note.textContent=m.available===null?'Set your current available funds to track earnings and payments automatically. Until then, targets assume no available funds.':'Income targets use unpaid obligations plus shared bill advances, minus available funds. Only received reimbursements count as funds.';
- const work=q('#workDaysPerWeek');if(work)work.value=String(m.work);
+ q('#plannerSummary').innerHTML='<div class="planner-stat planner-stat-work"><small>Work schedule</small><strong class="schedule-card-count">'+m.work+' days / week</strong><div class="schedule-week-mini" aria-label="Regular workdays">'+weekdays.map((d,i)=>'<span class="'+(regularWorkdays().includes(i)?'is-working':'is-off')+'" title="'+d+'">'+d[0]+'</span>').join('')+'</div><button type="button" class="secondary" id="manageWorkSchedule">Manage schedule</button></div>'+stat('Monthly required',money(m.required))+stat('Remaining to cover',money(m.remaining))+stat('Available funds',m.available===null?'Not set':money(m.available),'','<button type="button" class="secondary" id="adjustFunds">'+(m.available===null?'Set balance':'Adjust balance')+'</button>')+stat('Income still needed',money(m.incomeNeeded),m.sharedAdvance?'Includes '+money(m.sharedAdvance)+' shared bill advances':'')+stat('Daily required income',m.daily===null?(m.incomeNeeded?'No workdays left':money(0)):money(m.daily),m.monthDays+' workdays left this month')+stat('Remaining this week',m.weekNeeded===null?(m.incomeNeeded?'—':money(0)):money(m.weekNeeded),m.weekDays+' workdays left this week');
+ q('#adjustFunds').onclick=adjustFunds;q('#manageWorkSchedule').onclick=openWorkSchedule;const note=q('.planner-target-note');if(note)note.textContent=m.available===null?'Set your current available funds to track earnings and payments automatically. Until then, targets assume no available funds.':'Income targets use unpaid obligations plus shared bill advances, minus available funds. Only received reimbursements count as funds.';
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
  q('#plannerPeriodRange').textContent=range;
  const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':'')+billSharedDetails(x.b,x.date),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
@@ -98,7 +134,7 @@ function plannerRender(){
  q('#oneTimeExpensesList').innerHTML=(incomeRows.map(({e,i})=>item(e.source,esc(e.date)+' · '+money(e.amount)+(e.note?' · '+esc(e.note):''),button('Edit','incomeEdit',i)+button('Delete','incomeDelete',i))).join('')||'<div class="planner-empty">No income recorded in this period.</div>')+'<div class="planner-income-total"><span>Total income received</span><strong>'+money(p.income)+'</strong></div>';
  q('#goalsList').innerHTML=(data.goals||[]).map((g,i)=>{const pct=num(g.target)?Math.min(100,num(g.current)/num(g.target)*100):0;return item(g.name,money(g.current)+' of '+money(g.target)+' · '+esc(g.deadline||'')+'<div class="goal-progress"><span style="width:'+pct+'%"></span></div>'+((g.contributions||[]).length?'<details class="finance-goal-history"><summary>Contribution history</summary>'+g.contributions.map((c,j)=>line(esc(c.date),c.amount)+button('Undo','contrib:'+i,j)).join('')+'</details>':''),button('Add savings','contribute',i)+button('Edit','goalEdit',i)+button('Delete','goalDelete',i))}).join('')||'<div class="planner-empty">No goals yet.</div>';
  renderLegacy();
- const dash=q('#dashboardFinance');if(dash)dash.innerHTML='<h3>Income &amp; bills · This week</h3><div class="finance-summary">'+tile('Income received',w.income)+tile('Personal bills',w.categories.personal)+tile('Business bills',w.categories.business)+tile('Debt payments',w.categories.debt)+tile('Remaining income target this week',m.weekNeeded??0)+'</div><button class="secondary" type="button" id="dashboardPlannerLink">Income Planner</button>';
+ const dash=q('#dashboardFinance');if(dash)dash.innerHTML='<h3>Income &amp; bills · This week</h3><div class="finance-summary">'+tile('Income received',w.income)+tile('Personal bills',w.categories.personal)+tile('Business bills',w.categories.business)+tile('Debt payments',w.categories.debt)+(m.weekNeeded===null&&m.incomeNeeded>0?'<div class="bill-tile"><small>Remaining income target this week</small><strong>—</strong></div>':tile('Remaining income target this week',m.weekNeeded??0))+'</div><button class="secondary" type="button" id="dashboardPlannerLink">Income Planner</button>';
  q('#dashboardPlannerLink')?.addEventListener('click',()=>document.querySelector('[data-tab="planner"]').click());
 }
 window.renderPlanner=plannerRender;
@@ -117,7 +153,7 @@ function action(e){const b=e.target.closest('[data-action]');if(!b)return;const 
  else if(a==='link'){const x=legacy()[i],m=match(x);if(m&&confirm('Use the existing matching bill? The old entry will be archived.')){archive(x,m);changed()}}
  else if(a==='convert'){const x=legacy()[i];if(!x)return;openBill(-1,{name:x.e.name,amount:x.e.amount,start:x.kind==='once'?x.e.date:today(),frequency:x.kind==='once'?'once':x.e.frequency,onSave(b){if(x.kind==='once'&&b.start===x.e.date&&b.frequency==='once'){b.paid[b.start]=true;b.actual[b.start]=b.amount;b.paidDates={[b.start]:b.start}}archive(x,b)}})}
 }
-function init(){q('#addExpenseBtn').onclick=()=>openBill();q('#addGoalBtn').onclick=()=>goal();q('#addOneTimeBtn').onclick=()=>income();q('#billCategoryFilter').onchange=renderBills;q('#plannerPeriod').onchange=plannerRender;q('#planner').addEventListener('click',action);q('#plannerSummary').addEventListener('click',e=>{const b=e.target.closest('[data-workday-step]');if(!b)return;data.workDaysPerWeek=Math.max(1,Math.min(7,(num(data.workDaysPerWeek)||6)+num(b.dataset.workdayStep)));changed()});q('#workDaysPerWeek')?.addEventListener('change',e=>{data.workDaysPerWeek=num(e.target.value);changed()});renderBills();plannerRender()}
+function init(){q('#addExpenseBtn').onclick=()=>openBill();q('#addGoalBtn').onclick=()=>goal();q('#addOneTimeBtn').onclick=()=>income();q('#billCategoryFilter').onchange=renderBills;q('#plannerPeriod').onchange=plannerRender;q('#planner').addEventListener('click',action);renderBills();plannerRender()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 window.addEventListener('plannerrefresh',plannerRender);
 })();
