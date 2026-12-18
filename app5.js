@@ -38,13 +38,13 @@ function debtBills(from,to){
 }
 window.debtBills=debtBills;
 function legacy(){return [...(data.expenses||[]).map(e=>({e,kind:'recurring'})),...(data.oneTimeExpenses||[]).map(e=>({e,kind:'once'}))]}
-function match({e,kind}){return (data.bills||[]).find(b=>b.includePlanner!==false&&String(b.name).trim().toLowerCase()===String(e.name).trim().toLowerCase()&&Math.abs(num(b.amount)-num(e.amount))<.005&&b.frequency===(kind==='once'?'once':e.frequency)&&(kind!=='once'||b.start===e.date))}
+function match({e,kind}){return (data.bills||[]).find(b=>b.includePlanner!==false&&String(b.name).trim().toLowerCase()===String(e.name).trim().toLowerCase()&&[b.amount,b.recurringRateBase?.amount,...Object.values(b.recurringRates||{}).map(r=>r.amount)].some(v=>v!=null&&Math.abs(num(v)-num(e.amount))<.005)&&b.frequency===(kind==='once'?'once':e.frequency)&&(kind!=='once'||b.start===e.date))}
 function periodDays(a,z){return Math.round((date(z)-date(a))/86400000)+1}
 function legacyAmount(a,z){const start=a>today()?a:today();const days=Math.max(0,periodDays(start,z));return sum(legacy().filter(x=>!match(x)),({e,kind})=>kind==='once'?(inRange(e.date,a,z)?e.amount:0):num(e.amount)*(e.frequency==='daily'?days:e.frequency==='weekly'?days/7:days/30.4375))}
 // All views share these date, cash and obligation rules. A bill's own share
 // is a budget expense; its full amount is the cash leaving the account.
-function paidOn(b,d){return b.cashPaidDates?.[d]||b.paidDates?.[d]||d}
-function isCashPaid(x,now=today()){return x.paid&&(x.b.category==='debt'||paidOn(x.b,x.date)<=now)}
+function paidOn(b,d){return billCashDate(b,d)}
+function isCashPaid(x,now=today()){return x.paid&&(x.b.category==='debt'||paidOn(x.b,billKey(x))<=now)}
 function paidRow(x,now=today()){return {...x,paid:isCashPaid(x,now)}}
 function receipts(b,d,asOf=today()){return sum((b.reimbursements?.[d]||[]).filter(r=>r.date<=asOf))}
 function goalSaved(g,now=today()){return Math.max(0,round(num(g.current)-sum((g.contributions||[]).filter(c=>c.date>now))))}
@@ -148,18 +148,20 @@ function openWorkSchedule(){
  dialog.querySelector('details').open=false;error.textContent='';render();dialog.showModal();
 }
 // A balance adjustment establishes the actual cash on hand, without replaying past spending twice.
-function cashLedger(asOf=today()){
+function cashLedgerBreakdown(asOf=today()){
  const dated=(d)=>typeof d==='string'&&d<=asOf&&/^\d{4}-\d{2}-\d{2}$/.test(d);
- let cents=0;const addCash=(v)=>{cents+=Math.round(num(v)*100)};
- for(const e of data.incomes||[])if(dated(e.date))addCash(e.amount);
+ const totals={income:0,reimbursements:0,billPayments:0,cardPayments:0,savings:0},add=(key,v)=>{totals[key]+=Math.round(num(v)*100)};
+ for(const e of data.incomes||[])if(dated(e.date))add('income',e.amount);
  for(const b of data.bills||[]){
-  for(const [d,paid] of Object.entries(b.paid||{}))if(paid&&dated(paidOn(b,d)))addCash(-billFullAmount(b,d));
-  for(const records of Object.values(b.reimbursements||{}))for(const r of records)if(dated(r.date))addCash(r.amount);
+  for(const [d,paid] of Object.entries(b.paid||{}))if(paid&&dated(paidOn(b,d)))add('billPayments',billCashAmount(b,d));
+  for(const records of Object.values(b.reimbursements||{}))for(const r of records)if(dated(r.date))add('reimbursements',r.amount);
  }
- for(const c of data.cards||[])for(const t of c.transactions||[])if(t.type==='payment'&&dated(t.date))addCash(-t.amount);
- for(const g of data.goals||[])for(const c of g.contributions||[])if(dated(c.date))addCash(-c.amount);
- return cents/100;
+ for(const c of data.cards||[])for(const t of c.transactions||[])if(t.type==='payment'&&dated(t.date))add('cardPayments',t.amount);
+ for(const g of data.goals||[])for(const c of g.contributions||[])if(dated(c.date))add('savings',c.amount);
+ const net=totals.income+totals.reimbursements-totals.billPayments-totals.cardPayments-totals.savings;
+ return {...Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v/100])),net:net/100};
 }
+function cashLedger(asOf=today()){return cashLedgerBreakdown(asOf).net}
 function availableFunds(){return data.fundsBalance&&Number.isFinite(data.fundsBalance.offset)?Math.round((data.fundsBalance.offset+cashLedger())*100)/100:null}
 function reservedReimbursements(now=today()){
  return sum(data.bills||[],b=>sum(Object.keys(b.reimbursements||{}),d=>{
@@ -170,10 +172,10 @@ function reservedReimbursements(now=today()){
 function periodCoverage(p,available=availableFunds(),reserved=reservedReimbursements()){
  const unpaid=[...p.rows.filter(x=>!x.paid),...p.overdue], normal=unpaid.filter(x=>x.b.category!=='debt');
  const unpaidBills=sum(unpaid),paidBills=sum(p.rows.filter(x=>x.paid));
- const sharedAdvance=sum(normal,x=>Math.max(0,round(billFullAmount(x.b,x.date)-x.amount)));
+ const sharedAdvance=sum(normal,x=>Math.max(0,round(billFullAmount(x.b,billKey(x))-x.amount)));
  // Received reimbursements are already in cash. Reserve receipts for bills
  // outside this horizon, not again for the bills whose full cost is included.
- const allocated=sum(normal,x=>Math.max(0,Math.min(receipts(x.b,x.date),round(billFullAmount(x.b,x.date)-x.amount))));
+ const allocated=sum(normal,x=>Math.max(0,Math.min(receipts(x.b,billKey(x)),round(billFullAmount(x.b,billKey(x))-x.amount))));
  const outside=Math.max(0,round(reserved-allocated)),cash=available??0;
  const usable=round(cash-Math.min(Math.max(cash,0),outside));
  const remaining=round(unpaidBills+p.savingsLeft+p.legacyTotal);
@@ -214,7 +216,7 @@ function plannerRender(){
  q('#adjustFunds').onclick=adjustFunds;q('#manageWorkSchedule').onclick=openWorkSchedule;const note=q('.planner-target-note');if(note)note.textContent=m.available===null?'Set your current available funds to track earnings and payments automatically. Until then, targets assume no available funds.':'Weekly target covers the larger of the monthly pace or actual cash needed through Sunday, including full shared bills and remaining savings. Received reimbursements are counted once; money reserved for later bills is not spendable. Savings use remaining calendar days; contributions count toward the target for their period before additional savings are needed.';if(m.timingGap&&note)note.textContent+=' At the daily target, earn '+money(m.timingGap.amount)+' earlier to cover bills due by '+m.timingGap.due+'.';
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
  q('#plannerPeriodRange').textContent=range;
- const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[x.date]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,x.date),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
+ const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
  q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal remaining',p.savingsLeft)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<h4>Overdue before this period · '+money(sum(p.overdue))+'</h4>'+p.overdue.map(billItem).join(''):'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)&&e.date<=today()).sort((x,y)=>y.e.date.localeCompare(x.e.date));
@@ -227,7 +229,11 @@ function plannerRender(){
 window.renderPlanner=plannerRender;
 function modal(title,html,save){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=html+'<div class="form-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();save(new FormData(e.target));closeModal();changed()}}
 const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(String(value))+'" '+extra+'></label>';
-function adjustFunds(){const available=availableFunds();modal(available===null?'Set available funds':'Adjust available funds','<p class="muted">Enter the money you have available right now to cover bills, including any reimbursements already received. Existing income and payments are already reflected in this starting point. Future edits and new records will adjust it automatically.</p>'+field('Available funds now','amount',available??'','number','step=".01" required'),f=>{const value=Number(f.get('amount'));if(Number.isFinite(value))data.fundsBalance={offset:Math.round((value-cashLedger())*100)/100,date:today()}})}
+function adjustFunds(){
+ const available=availableFunds(),l=cashLedgerBreakdown(),offset=data.fundsBalance?.offset??0;
+ const details=available===null?'':'<details class="finance-goal-history"><summary>Balance calculation details</summary>'+line('Balance adjustment offset',offset)+line('Recorded income',l.income)+line('Received reimbursements',l.reimbursements)+line('Recorded bill payments',-l.billPayments)+line('Credit card payments',-l.cardPayments)+line('Savings contributions',-l.savings)+line('Calculated available funds',available)+'</details>';
+ modal(available===null?'Set available funds':'Adjust available funds','<p class="muted">Enter the actual available cash balance, including reimbursements already received. This reconciles the displayed balance without deleting or changing any bill, income, payment or savings record. Only save if the amount matches your actual funds.</p>'+details+field('Available funds now','amount',available??'','number','step=".01" required'),f=>{const value=Number(f.get('amount'));if(Number.isFinite(value))data.fundsBalance={offset:Math.round((value-cashLedger())*100)/100,date:today()}})
+}
 function income(i=-1){const e=data.incomes?.[i]||{};modal(i<0?'Add income':'Edit income','<label>Source<select name="source">'+['Uber','Lyft','Limousine','Other'].map(x=>'<option '+(e.source===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+field('Amount','amount',e.amount??'','number','min="0.01" step=".01" required')+field('Date received','date',e.date||today(),'date','required max="'+today()+'"')+field('Note','note',e.note||''),f=>{const v={source:String(f.get('source')),amount:num(f.get('amount')),date:String(f.get('date')),note:String(f.get('note'))};data.incomes??=[];if(i<0)data.incomes.push(v);else data.incomes[i]=v})}
 function goal(i=-1){const g=data.goals?.[i]||{};modal(i<0?'Add savings goal':'Edit savings goal',field('Name','name',g.name||'','text','required')+field('Target amount','target',g.target??'','number','min="0.01" step=".01" required')+field('Already saved','current',g.current??0,'number','min="0" step=".01" required')+field('Target date','deadline',g.deadline||today(),'date','required'),f=>{const v={...g,id:g.id||uid('goal'),name:String(f.get('name')),target:num(f.get('target')),current:num(f.get('current')),deadline:String(f.get('deadline'))};data.goals??=[];if(i<0)data.goals.push(v);else data.goals[i]=v})}
 function contribute(i){const g=data.goals[i];modal('Add savings to '+g.name,field('Contribution','amount','','number','min=".01" step=".01" required')+field('Date','date',today(),'date','required max="'+today()+'"'),f=>{const amount=num(f.get('amount'));g.current=Math.round((num(g.current)+amount)*100)/100;g.contributions??=[];g.contributions.push({amount,date:String(f.get('date'))})})}
