@@ -262,10 +262,10 @@ test('A schedule-only edit cannot change thousands of dollars in historical paid
  assert.equal(api.billRows('2026-12-26','2026-12-26')[0].amount,390);
  assert.equal(Object.keys(b.cashPaidAmounts).length,keys.length);
 });
-test('Legacy paid-date metadata remains a cash date and does not move the original scheduled row',()=>{
+test('Previously saved paid date is displayed instead of the original recurrence key',()=>{
  const b=bill('Rental',425,'2026-12-14',{paid:{'2026-12-14':true},paidDates:{'2026-12-14':'2026-12-18'}});
  reset({bills:[b]},523.50);
- const row=api.billRows('2026-12-14','2026-12-14')[0];assert.equal(row.date,'2026-12-14');
+ assert.equal(api.billRows('2026-12-14','2026-12-14').length,0);const row=api.billRows('2026-12-18','2026-12-18')[0];assert.equal(row.date,'2026-12-18');
  assert.equal(api.cashLedger('2026-12-17'),0);assert.equal(api.cashLedger('2026-12-18'),-425);
  const previous=api.availableFunds();
  editOccurrence(b,'2026-12-14','2026-12-20',425);
@@ -297,5 +297,28 @@ test('Future amount change does not revive the matching legacy planner expense',
  assert.equal(api.weekModel().legacyTotal,0);
  editOccurrence(b,'2026-12-14','2026-12-18',390,{futureAmount:true});
  assert.equal(api.weekModel().legacyTotal,0);assert.equal(api.availableFunds(),500);
+});
+test('An older generated identity-date override never masks a manually saved paid date',()=>{
+ const b=bill('Limousine Car Rental',425,'2026-11-27',{frequency:'weekly',paid:{'2026-11-27':true},paidDates:{'2026-11-27':'2026-11-30'},paymentDates:{'2026-11-27':'2026-11-27'},cashPaidDates:{'2026-11-27':'2026-11-29'},actual:{'2026-11-27':425}});
+ reset({bills:[b]},523.50);
+ const before=JSON.stringify(b);assert.equal(api.billRows('2026-11-27','2026-11-27').length,0);
+ const row=api.billRows('2026-11-30','2026-11-30')[0];assert.equal(row.date,'2026-11-30');assert.equal(row.paid,true);assert.equal(row.amount,425);
+ assert.equal(api.cashLedger('2026-11-28'),0);assert.equal(api.cashLedger('2026-11-29'),-425);
+ assert.equal(JSON.stringify(b),before);assert.equal(api.availableFunds(),523.50);
+ editOccurrence(b,'2026-12-18','2026-12-19',450,{futureDate:true,futureAmount:true});
+ assert.equal(api.billRows('2026-11-30','2026-11-30')[0].date,'2026-11-30');assert.equal(api.availableFunds(),523.50);
+ api.billSetPaid(b,'2026-11-27',false);
+ assert.equal(api.billRows('2026-11-30','2026-11-30')[0].paid,false);
+ assert.equal(api.availableFunds(),948.50);
+});
+test('A manually changed paid date persists through save, reload and future schedule changes',()=>{
+ const b=bill('Rental',425,'2026-11-27',{frequency:'weekly',paid:{'2026-11-27':true},paidDates:{'2026-11-27':'2026-11-27'}});
+ const d=reset({bills:[b]},523.50);
+ editOccurrence(b,'2026-11-27','2026-11-29',425);
+ assert.equal(b.paidDates['2026-11-27'],'2026-11-29');assert.equal(b.paymentDates['2026-11-27'],'2026-11-29');
+ context.data=JSON.parse(JSON.stringify(d));const r=context.data.bills[0];
+ editOccurrence(r,'2026-12-18','2026-12-20',425,{futureDate:true});
+ assert.equal(api.billRows('2026-11-29','2026-11-29')[0].date,'2026-11-29');
+ assert.equal(api.cashLedger('2026-11-27'),-425);assert.equal(api.availableFunds(),523.50);
 });
 console.log(tests+' finance calculation tests passed.');
