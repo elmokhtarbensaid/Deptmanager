@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -27,6 +28,7 @@ jobs:
           node tests/finance-calculations.cjs
           node tests/app-lock.cjs
           node tests/statements.cjs
+          node tests/integrity.cjs
       - name: Prepare hosting files
         run: node prepare-hosting.mjs
       - name: Deploy live site
