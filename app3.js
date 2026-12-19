@@ -100,8 +100,8 @@ function subscribe(){
     }catch(e){setStatus("Could not read cloud records: "+e.message,false)}
   },error=>setStatus("Cloud listener failed: "+error.message,false));
 }
-async function signIn(){try{await fb.signInWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Signed in."}catch(e){$("#authMessage").textContent=e.message}}
-async function signUp(){try{await fb.createUserWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Account created."}catch(e){$("#authMessage").textContent=e.message}}
+async function signIn(){appPrivacy.beginSignIn();try{await fb.signInWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Signed in."}catch(e){appPrivacy.failedSignIn();$("#authMessage").textContent=e.message}}
+async function signUp(){appPrivacy.beginSignIn();try{await fb.createUserWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Account created."}catch(e){appPrivacy.failedSignIn();$("#authMessage").textContent=e.message}}
 async function syncNow(){
   if(cloudConflict){
     if(!confirm("Local and cloud data differ. Download a backup of local data, then reload the cloud version?"))return;
@@ -160,13 +160,151 @@ $("#downloadBtn").onclick=download;
 $("#importJsonBtn").onclick=()=>$("#jsonFileInput").click();
 $("#jsonFileInput").onchange=async e=>{const file=e.target.files?.[0];if(file)await importJson(file);e.target.value=""};
 $("#accountBtn").onclick=()=>{$("#authMessage").textContent=user?user.email:"";$("#signOutBtn").style.display=user?"block":"none";$("#authDialog").showModal()};
-$("#closeAuthBtn").onclick=()=>$("#authDialog").close();
+$("#closeAuthBtn").onclick=()=>{if(!appPrivacy.loginRequired())$("#authDialog").close()};
 $("#authForm").onsubmit=async e=>{e.preventDefault();if(fb)await signIn();else $("#authMessage").textContent="Cloud connection is not ready."};
 $("#signUpBtn").onclick=async()=>{if(fb)await signUp();else $("#authMessage").textContent="Cloud connection is not ready."};
-$("#signOutBtn").onclick=async()=>{if(!auth||!fb)return;await fb.signOut(auth);$("#authDialog").close()};
+$("#signOutBtn").onclick=async()=>{if(!auth||!fb)return;await fb.signOut(auth)};
 $("#syncNowBtn").onclick=async()=>{await syncNow()};
 $("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").onchange=queuePayoffRender;$("#customPayment").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();queuePayoffRender();}});$("#calculateBtn").onclick=calculatePayoff;
 $("#jsonFileInput").accept=".json,application/json";
+
+// A device-local privacy screen, independent of financial records and Firebase credentials.
+const appPrivacy=(()=>{
+  const keyPrefix='financeAppUnlockV1:',sessionKey='financeAppLastSignedInV1';
+  const lockDialog=$('#appUnlockDialog'),setupDialog=$('#appUnlockSettingsDialog'),loginDialog=$('#authDialog');
+  const lockInput=$('#appUnlockCode'),lockError=$('#appUnlockError'),lockSubmit=$('#appUnlockSubmit');
+  const setupError=$('#appUnlockSettingsError'),settingsBtn=$('#appLockSettingsBtn'),lockNowBtn=$('#appLockNowBtn');
+  const protectedRoots=['header.topbar','#mainNav','main','#modal','#safeTopCover'];
+  let state='pending',activeUid=null,authSeen=false,offline=false,epoch=0,busy=false,signInAttempt=false;
+  const read=(key)=>{try{return localStorage.getItem(key)}catch{return null}};
+  const write=(key,value)=>{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)};
+  const record=(uid=activeUid)=>{if(!uid)return null;const raw=read(keyPrefix+uid);if(raw===null)return null;try{const r=JSON.parse(raw);return r&&/^[0-9a-f]{32}$/.test(r.salt)&&/^[0-9a-f]{64}$/.test(r.hash)&&r.version===1?r:{invalid:true}}catch{return {invalid:true}}};
+  const validCode=code=>/^\d{4,8}$/.test(code);
+  const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  const unhex=s=>new Uint8Array(s.match(/../g).map(b=>parseInt(b,16)));
+  async function digest(code,salt){
+    const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveBits']);
+    return hex(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhex(salt),iterations:600000},k,256)));
+  }
+  function equal(a,b){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0}
+  function show(dialog){if(!dialog.open)dialog.showModal()}
+  function close(dialog){if(dialog.open)dialog.close()}
+  function setState(next){
+    state=next;epoch++;busy=false;lockSubmit.disabled=false;document.documentElement.dataset.appAccess=next;
+    for(const selector of protectedRoots)document.querySelectorAll(selector).forEach(el=>{el.inert=next!=='open'});
+    $('#closeAuthBtn').hidden=next==='login';
+    $('#closeAuthBtn').style.display=next==='login'?'none':'';
+    if(next!=='lock'){close(lockDialog);lockInput.value='';lockError.textContent=''}
+    if(next!=='login')close(loginDialog);
+    if(next!=='open')close(setupDialog);
+    refreshSettings();
+  }
+  function refreshSettings(){
+    const enabled=!!record();
+    settingsBtn.disabled=!activeUid||offline;
+    settingsBtn.textContent=enabled?'Manage code':'Set code';
+    lockNowBtn.hidden=!enabled;
+    $('#appLockStatus').textContent=enabled?'Enabled on this device':'Not enabled on this device';
+  }
+  function requireLogin(message=''){
+    activeUid=null;setState('login');$('#signOutBtn').style.display='none';
+    $('#authPassword').value='';$('#authMessage').textContent=message;
+    show(loginDialog);
+  }
+  function lock(){
+    if(!activeUid||!record())return;
+    setState('lock');lockInput.value='';lockError.textContent='';
+    $('#appUnlockSignIn').disabled=offline;
+    $('#appUnlockOffline').hidden=!offline;
+    show(lockDialog);lockInput.focus();
+  }
+  function open(){setState('open')}
+  function authChanged(next){
+    const previous=activeUid,first=!authSeen,explicit=signInAttempt;
+    authSeen=true;offline=false;signInAttempt=false;
+    if(!next){
+      try{write(sessionKey,null)}catch{}
+      requireLogin();return;
+    }
+    activeUid=next.uid;
+    try{write(sessionKey,activeUid)}catch{}
+    // A restored Firebase session requires the device's code. A new login does not.
+    if(first&&!explicit&&record())lock();
+    else if(first||explicit||previous!==activeUid||state==='login'||state==='pending')open();
+    else refreshSettings();
+  }
+  function unavailable(){
+    // Keep offline access for the last known signed-in device without exposing signed-out records.
+    activeUid=read(sessionKey);offline=true;
+    if(activeUid&&record())lock();
+    else if(activeUid)open();
+    else requireLogin('Connection unavailable. Reconnect and reload to sign in.');
+  }
+  function delayMessage(r){
+    const left=Math.ceil((Number(r?.retryAt||0)-Date.now())/1000);
+    return left>0?'Too many attempts. Try again in '+left+' seconds.':'';
+  }
+  $('#appUnlockForm').onsubmit=async e=>{
+    e.preventDefault();if(state!=='lock'||busy)return;
+    const uid=activeUid,r=record(uid),code=lockInput.value,attemptEpoch=epoch;
+    if(!r||r.invalid){lockError.textContent='Unlock code unavailable. Sign in again to reset it.';return}
+    const wait=delayMessage(r);if(wait){lockError.textContent=wait;return}
+    if(!validCode(code)){lockError.textContent='Enter your 4–8 digit code.';return}
+    busy=true;lockSubmit.disabled=true;lockError.textContent='';
+    try{
+      const actual=await digest(code,r.salt);
+      if(state!=='lock'||activeUid!==uid||epoch!==attemptEpoch)return;
+      if(equal(actual,r.hash)){
+        write(keyPrefix+uid,JSON.stringify({...r,failures:0,retryAt:0}));open();
+      }else{
+        const failures=(Number(r.failures)||0)+1,retryAt=failures>=5?Date.now()+Math.min(300000,30000*2**Math.min(failures-5,4)):0;
+        write(keyPrefix+uid,JSON.stringify({...r,failures,retryAt}));lockInput.value='';
+        lockError.textContent=retryAt?delayMessage({retryAt}):'Incorrect code. Try again.';lockInput.focus();
+      }
+    }catch{lockError.textContent='Unable to verify code. Try again or sign in.'}
+    finally{if(epoch===attemptEpoch){busy=false;lockSubmit.disabled=false}}
+  };
+  $('#appUnlockSignIn').onclick=async()=>{
+    if(state!=='lock'||offline||!fb||!auth)return;
+    $('#appUnlockSignIn').disabled=true;
+    try{await fb.signOut(auth)}catch{lockError.textContent='Unable to sign out. Try again.';$('#appUnlockSignIn').disabled=false}
+  };
+  settingsBtn.onclick=()=>{
+    if(state!=='open'||!activeUid||offline)return;
+    $('#appUnlockSettingsTitle').textContent=record()?'Manage unlock code':'Set unlock code';
+    $('#appUnlockRemove').hidden=!record();
+    $('#appUnlockNew').value='';$('#appUnlockConfirm').value='';setupError.textContent='';
+    show(setupDialog);$('#appUnlockNew').focus();
+  };
+  $('#appUnlockSettingsForm').onsubmit=async e=>{
+    e.preventDefault();if(state!=='open'||!activeUid||offline)return;
+    const uid=activeUid,startEpoch=epoch,code=$('#appUnlockNew').value,confirmation=$('#appUnlockConfirm').value;
+    if(!validCode(code)){setupError.textContent='Choose a 4–8 digit code.';return}
+    if(code!==confirmation){setupError.textContent='The codes do not match.';return}
+    const submit=$('#appUnlockSave');submit.disabled=true;setupError.textContent='';
+    try{
+      const salt=hex(crypto.getRandomValues(new Uint8Array(16))),hash=await digest(code,salt);
+      if(state!=='open'||activeUid!==uid||epoch!==startEpoch||!setupDialog.open)return;
+      write(keyPrefix+uid,JSON.stringify({version:1,salt,hash,failures:0,retryAt:0}));
+      $('#appUnlockNew').value='';$('#appUnlockConfirm').value='';close(setupDialog);refreshSettings();
+    }catch{setupError.textContent='Could not save your code on this device.'}finally{submit.disabled=false}
+  };
+  $('#appUnlockRemove').onclick=()=>{
+    if(state!=='open'||!activeUid||offline)return;
+    if(!confirm('Turn off the unlock code on this device?'))return;
+    try{write(keyPrefix+activeUid,null);close(setupDialog);refreshSettings()}catch{setupError.textContent='Unable to remove code.'}
+  };
+  $('#appUnlockCancel').onclick=()=>close(setupDialog);
+  setupDialog.addEventListener('close',()=>{$('#appUnlockNew').value='';$('#appUnlockConfirm').value=''});
+  lockNowBtn.onclick=lock;
+  lockDialog.addEventListener('cancel',e=>e.preventDefault());
+  loginDialog.addEventListener('cancel',e=>{if(state==='login')e.preventDefault()});
+  // Conceal financial information immediately when the app goes into the background.
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&state==='open'&&activeUid&&record())lock()});
+  window.addEventListener('pageshow',e=>{if(e.persisted&&state==='open'&&activeUid&&record())lock()});
+  setState('pending');
+  return {authChanged,unavailable,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
+})();
 
 loadLocalOrStarter();
 ['payoffFrequency','customPayment','firstPaymentDate'].forEach(id=>document.getElementById(id).addEventListener('change',saveFinanceSettings));
@@ -177,9 +315,9 @@ loadLocalOrStarter();
     fb={...authApi,...firestore};const instance=app.initializeApp(FIREBASE_CONFIG);auth=fb.getAuth(instance);db=fb.getFirestore(instance);
     fb.onAuthStateChanged(auth,async next=>{
       clearTimeout(saveTimer);if(channel){channel();channel=null}
-      user=next;cloudReady=false;cloudConflict=false;$("#syncNowBtn").style.display=user?"inline-flex":"none";
+      user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged(next);$("#syncNowBtn").style.display=user?"inline-flex":"none";
       if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}
       else{$("#accountBtn").textContent="Sign In / Sync";$("#accountStatus").textContent="Cloud sync: not signed in";setStatus("Cloud sync: not signed in",false)}
     });
-  }catch(error){console.error(error);setStatus("Firebase unavailable — local records remain available.",false)}
+  }catch(error){console.error(error);appPrivacy.unavailable();setStatus("Firebase unavailable — local records remain available.",false)}
 })();
