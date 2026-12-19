@@ -57,4 +57,14 @@ test('Multi-page layout repeats headings and keeps all row text inside the page'
  const long=api.paginate({title:'Long row',subtitle:'Example',generated:'2026-12-19',sections:[{kind:'table',title:'Long notes',headers:['Note'],widths:[540],right:[],note:'',rows:[['A very long note '.repeat(900)]]}]});
  assert(long.length>1);assert(long.slice(1).some(p=>p.some(o=>o.s==='Long notes (continued)')));
 });
+test('Statement responsive styles are actual DOM styles, never embedded in a script',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ const style=html.match(/<style id="finance-statements-v\d+">([\s\S]*?)<\/style>/);
+ assert(style);for(const script of html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi))assert(!script[0].includes(style[0]));
+ assert(style.index>html.lastIndexOf('</script>'));
+ assert(style[1].includes('width:min(100%,612px)!important'));
+ assert(style[1].includes('.statement-actual-size .finance-statement-page{width:612px!important;max-width:none!important}'));
+ assert.match(style[1],/overflow-x:auto/);
+ assert.match(html,/id="financeStatementPreview"/);
+});
 console.log(n+' statement tests passed.');
