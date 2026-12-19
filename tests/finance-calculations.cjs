@@ -11,6 +11,18 @@ const bill=(name,amount,start,extras={})=>({id:name,name,amount,start,frequency:
 function reset(overrides={},cash=0){now='2026-12-18';context.data={bills:[],cards:[],incomes:[],goals:[],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{},...overrides};context.window.dashboardPlan=null;context.window.payoffMinimumSchedule=[];context.data.fundsBalance={manualAmount:cash,date:now};return context.data}
 let tests=0;
 function test(name,fn){fn();tests++;console.log('PASS',name)}
+test('Manual paid confirmation uses historical due date and explicit payment dates remain intact',()=>{
+ const b=bill('Rental',425,'2026-05-01',{frequency:'weekly'});
+ api.billSetPaid(b,'2026-05-01',true);
+ assert.equal(b.cashPaidDates['2026-05-01'],'2026-05-01');
+ api.billSetPaid(b,'2026-05-08',true,'2026-05-10');
+ assert.equal(b.cashPaidDates['2026-05-08'],'2026-05-10');
+ api.billSetPaid(b,'2026-12-25',true);
+ assert.equal(b.cashPaidDates['2026-12-25'],now);
+ const c=bill('Gas',50,'2026-06-01',{amountType:'variable'});
+ api.saveBillOccurrence(c,'2026-06-01',{amount:60,full:60,paymentDate:'2026-06-03',markPaid:true});
+ assert.equal(c.cashPaidDates['2026-06-01'],'2026-06-03');
+});
 test('Shared bill must be paid in full; receipts already in balance count once',()=>{
  reset({bills:[bill('Rental',425,'2026-12-19'),bill('Verizon',153.86,'2026-12-19',{shared:true,fullAmount:438.92,reimbursements:{'2026-12-19':[{amount:285.06,date:'2026-12-18'}]}})]},745.73);
  let m=api.monthTarget();assert.equal(m.weekCoverage.billsGross,863.92);assert.equal(m.weekCoverage.billsGap,118.19);assert.equal(m.reserved,285.06);assert.equal(m.weekCoverage.usable,745.73);
