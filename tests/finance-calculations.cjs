@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
-const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo};');
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
@@ -18,10 +18,18 @@ test('Manual paid confirmation uses historical due date and explicit payment dat
  api.billSetPaid(b,'2026-05-08',true,'2026-05-10');
  assert.equal(b.cashPaidDates['2026-05-08'],'2026-05-10');
  api.billSetPaid(b,'2026-12-25',true);
- assert.equal(b.cashPaidDates['2026-12-25'],now);
+ assert.equal(b.cashPaidDates['2026-12-25'],'2026-12-25');
  const c=bill('Gas',50,'2026-06-01',{amountType:'variable'});
  api.saveBillOccurrence(c,'2026-06-01',{amount:60,full:60,paymentDate:'2026-06-03',markPaid:true});
  assert.equal(c.cashPaidDates['2026-06-01'],'2026-06-03');
+});
+test('Correct existing marked-paid dates for a selected bill without modifying amounts or schedule',()=>{
+ const b=bill('Rental',425,'2026-05-01',{frequency:'weekly',paid:{'2026-05-01':true,'2026-05-08':true,'2026-05-15':true},paidDates:{'2026-05-01':'2026-05-01','2026-05-08':'2026-05-10','2026-05-15':'2026-05-15'},cashPaidDates:{'2026-05-01':'2026-12-19','2026-05-08':'2026-12-19','2026-05-15':'2026-05-15'},cashPaidAmounts:{'2026-05-01':425,'2026-05-08':410,'2026-05-15':425}});
+ const before=JSON.stringify({...b,cashPaidDates:undefined});
+ assert.equal(api.billPaymentDateCorrections(b).length,2);
+ assert.equal(api.billUseSavedPaymentDates(b),2);
+ assert.equal(b.cashPaidDates['2026-05-01'],'2026-05-01');assert.equal(b.cashPaidDates['2026-05-08'],'2026-05-10');
+ assert.equal(JSON.stringify({...b,cashPaidDates:undefined}),before);assert.equal(api.billPaymentDateCorrections(b).length,0);
 });
 test('Shared bill must be paid in full; receipts already in balance count once',()=>{
  reset({bills:[bill('Rental',425,'2026-12-19'),bill('Verizon',153.86,'2026-12-19',{shared:true,fullAmount:438.92,reimbursements:{'2026-12-19':[{amount:285.06,date:'2026-12-18'}]}})]},745.73);
