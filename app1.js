@@ -202,11 +202,13 @@ function billSetRecurringDate(b,key,paymentDate){
  for(const k of Object.keys(b.recurringDates))if(k>=key)delete b.recurringDates[k];
  b.recurringDates[key]=paymentDate;
 }
-function billSetPaid(b,key,paid,cashDate=billISO(new Date())){
+function billSetPaid(b,key,paid,cashDate){
  b.paid??={};
  if(!paid){const scheduled=billScheduledDate(b,key);if(b.paid[key]&&scheduled!==key){b.paymentDates??={};b.paymentDates[key]=scheduled}delete b.paid[key];if(b.paidDates)delete b.paidDates[key];if(b.cashPaidDates)delete b.cashPaidDates[key];if(b.cashPaidAmounts)delete b.cashPaidAmounts[key];return}
  if(b.paid[key])return;
  const paymentDate=billScheduledDate(b,key),own=billAmount(b,key),full=billFullAmount(b,key);
+ // Manual confirmation uses the due date for past bills, not the day the status was entered. Preserve explicit transaction dates.
+ const today=billISO(new Date());if(cashDate==null)cashDate=paymentDate<=today?paymentDate:today;
  b.actual??={};b.actual[key]=own;if(billIsShared(b,key)){b.fullActual??={};b.fullActual[key]=full}
  b.paymentDates??={};if(paymentDate!==key)b.paymentDates[key]=paymentDate;
  b.paid[key]=true;b.paidDates??={};b.paidDates[key]=paymentDate;b.cashPaidDates??={};b.cashPaidDates[key]=cashDate;b.cashPaidAmounts??={};b.cashPaidAmounts[key]=full;
@@ -330,7 +332,7 @@ function editBillAmount(x,markPaid=false){
  f.onsubmit=e=>{e.preventDefault();try{
   const amount=Number(f.elements.actual.value),full=shared?Number(f.elements.fullActual.value):amount;
   if(b.paid?.[key]&&(Math.round(amount*100)!==Math.round(x.amount*100)||Math.round(full*100)!==Math.round(billFullAmount(b,key)*100))&&!confirm('Change the recorded amount of this already-paid bill? This will adjust your available funds.'))return;
-  saveBillOccurrence(b,key,{amount,full,paymentDate:f.elements.paymentDate.value,futureAmount:f.elements.futureAmount.checked,futureDate:f.elements.futureDate.checked,markPaid,cashDate:billISO(new Date())});
+  saveBillOccurrence(b,key,{amount,full,paymentDate:f.elements.paymentDate.value,futureAmount:f.elements.futureAmount.checked,futureDate:f.elements.futureDate.checked,markPaid});
  }catch(error){alert(error.message);return}
  d.close();changed();toast('Bill payment saved')};
  d.showModal();
