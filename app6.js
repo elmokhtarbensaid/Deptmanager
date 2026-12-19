@@ -1,0 +1,257 @@
+// Statements are snapshots of recorded data. No report function saves or changes the database.
+(()=>{
+'use strict';
+const types={business:'Business bills',personal:'Personal bills',bills:'All bills',debt:'Credit card payments',income:'Income received',savings:'Savings contributions',all:'Complete financial statement'};
+const defaults=['monthly','billSummary','schedule','payments','unpaid','shared','incomeDetail','charts'];
+const labels={monthly:'Monthly summary',billSummary:'Bill-by-bill summary',schedule:'Detailed bill schedule',payments:'Detailed payment history',unpaid:'Unpaid bills',shared:'Shared bills and reimbursements',incomeDetail:'Income breakdown',charts:'Monthly charts'};
+const cents=n=>Number.isFinite(Number(n))?Math.round(Number(n)*100):0;
+const total=(rows,field='amount')=>rows.reduce((s,r)=>s+(r[field]||0),0);
+const format=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
+const inRange=(d,a,z)=>billDateValid(d)&&d>=a&&d<=z;
+const monthName=m=>new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'});
+const category=b=>b.category==='business'?'Business':'Personal';
+const billLabel=b=>String(b.name||'Unnamed bill');
+const sortDate=(a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name));
+const monthsBetween=(a,z)=>{const arr=[];let y=+a.slice(0,4),m=+a.slice(5,7);while(arr.length<1200){let key=y+'-'+String(m).padStart(2,'0');if(key>z.slice(0,7))break;arr.push(key);if(++m===13){m=1;y++}}if(arr.at(-1)!==z.slice(0,7))throw Error('Choose a date range of 100 years or less.');return arr};
+function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
+ const {from,to,type,billId=''}=options;
+ if(!Object.hasOwn(types,type)||!billDateValid(from)||!billDateValid(to)||from>to)throw Error('Choose a valid statement date range.');
+ const months=monthsBetween(from,to),cutoff=to<now?to:now,actualDate=d=>inRange(d,from,cutoff);
+ const billsEnabled=['business','personal','bills','all'].includes(type),debtEnabled=['debt','all'].includes(type),incomeEnabled=['income','all'].includes(type),savingsEnabled=['savings','all'].includes(type);
+ const bills=billsEnabled?(state.bills||[]).filter(b=>(type==='bills'||type==='all'||category(b).toLowerCase()===type)&&(!billId||String(b.id)===billId)):[];
+ const chosen=new Set(bills),schedule=[],payments=[],receipts=[],shared=[],sharedKeys=new Map();
+ const mark=(b,key)=>{if(!sharedKeys.has(b))sharedKeys.set(b,new Set());sharedKeys.get(b).add(key)};
+ const occurrence=(b,key,d,estimated)=>{const own=cents(billAmount(b,key)),full=cents(billFullAmount(b,key)),pd=b.paid?.[key]?billCashDate(b,key):null;
+   const paid=!!pd&&billDateValid(pd)&&pd<=cutoff;
+   return {b,key,date:d,name:billLabel(b),category:category(b),own,full,paid,paidDate:paid?pd:'',estimated:!!estimated&&!paid,status:paid?'Paid':d<=cutoff?'Unpaid':'Upcoming'};
+ };
+ if(billsEnabled)for(const x of rowsForRange(from,to)){
+   if(!chosen.has(x.b))continue;const key=billKey(x),row=occurrence(x.b,key,x.date,x.estimated||x.b.amountType==='variable'&&x.b.actual?.[key]==null);
+   schedule.push(row);mark(x.b,key);
+ }
+ for(const b of bills){
+   for(const [key,paid] of Object.entries(b.paid||{})){
+     if(!paid)continue;
+     const date=billCashDate(b,key);if(!actualDate(date))continue;
+     payments.push({b,key,date,name:billLabel(b),category:category(b),due:billScheduledDate(b,key),amount:cents(billCashAmount(b,key)),legacy:!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null});mark(b,key);
+   }
+   for(const [key,list] of Object.entries(b.reimbursements||{}))for(const r of (Array.isArray(list)?list:[])){
+     if(!actualDate(r.date))continue;
+     receipts.push({b,key,date:r.date,name:billLabel(b),category:category(b),due:billScheduledDate(b,key),amount:cents(r.amount)});mark(b,key);
+   }
+ }
+ for(const [b,keys] of sharedKeys)for(const key of keys){
+   if(!billIsShared(b,key))continue;
+   const row=occurrence(b,key,billScheduledDate(b,key),b.amountType==='variable'&&b.actual?.[key]==null);
+   const received=(b.reimbursements?.[key]||[]).filter(r=>billDateValid(r.date)&&r.date<=cutoff).reduce((s,r)=>s+cents(r.amount),0);
+   shared.push({...row,received,outstanding:Math.max(0,row.full-row.own-received)});
+ }
+ const debt=debtEnabled?(state.cards||[]).flatMap(c=>(c.transactions||[]).filter(t=>t.type==='payment'&&actualDate(t.date)).map(t=>({date:t.date,name:String(c.name||'Card'),amount:cents(t.amount),note:String(t.description||'')}))):[];
+ const income=incomeEnabled?(state.incomes||[]).filter(r=>actualDate(r.date)).map(r=>({date:r.date,name:String(r.source||'Other'),amount:cents(r.amount),note:String(r.note||'')})):[];
+ const savings=savingsEnabled?(state.goals||[]).flatMap(g=>(g.contributions||[]).filter(r=>actualDate(r.date)).map(r=>({date:r.date,name:String(g.name||'Goal'),amount:cents(r.amount)}))):[];
+ for(const rows of [schedule,payments,receipts,shared,debt,income,savings])rows.sort(sortDate);
+ const due=total(schedule,'own'),full=total(schedule,'full'),paidDue=total(schedule.filter(r=>r.paid),'own'),unpaid=due-paidDue,overdue=total(schedule.filter(r=>!r.paid&&r.date<=cutoff),'own'),grossPaid=total(payments),reimbursed=total(receipts);
+ const totals={due,full,paidDue,unpaid,overdue,grossPaid,reimbursed,net:grossPaid-reimbursed,debt:total(debt),income:total(income),savings:total(savings)};
+ const monthly=months.map(m=>{const match=r=>r.date.slice(0,7)===m,s=schedule.filter(match),p=payments.filter(match),r=receipts.filter(match);return {month:m,due:total(s,'own'),unpaid:total(s.filter(r=>!r.paid),'own'),grossPaid:total(p),received:total(r),net:total(p)-total(r),debt:total(debt.filter(match)),income:total(income.filter(match)),savings:total(savings.filter(match))}});
+ const groups=bills.map(b=>{const s=schedule.filter(r=>r.b===b),p=payments.filter(r=>r.b===b),r=receipts.filter(r=>r.b===b);return {name:billLabel(b),category:category(b),due:total(s,'own'),unpaid:total(s.filter(x=>!x.paid),'own'),grossPaid:total(p),received:total(r),paymentCount:p.length,hasRecords:!!(s.length||p.length||r.length)}}).filter(r=>r.hasRecords).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
+ return {type,from,to,cutoff,now,months,billsEnabled,debtEnabled,incomeEnabled,savingsEnabled,chosenBill:billId?bills.map(b=>billLabel(b)).join(', '):'',schedule,payments,receipts,shared,debt,income,savings,totals,monthly,groups};
+}
+function buildReport(m,selected=defaults){
+ const include=s=>selected.includes(s),f=format, sections=[], summary=[];
+ const table=(title,headers,widths,rows,note='',right=[])=>sections.push({kind:'table',title,headers,widths,rows,note,right});
+ const bars=(title,data)=>sections.push({kind:'chart',title,data});
+ const add=(label,amount)=>summary.push([label,f(amount)]);
+ const t=m.totals;
+ if(m.billsEnabled){
+   add('Scheduled bills - your share',t.due);add('Scheduled bills - full amount',t.full);add('Your share of bills paid by cutoff',t.paidDue);add('Unpaid bills - your share',t.unpaid);add('Unpaid due by cutoff - your share',t.overdue);
+   add('Recorded full bill payments in period',t.grossPaid);add('Reimbursements received in period',t.reimbursed);add('Net recorded bill outflow',t.net);
+   if(m.months.length>1)add('Average scheduled own share per included month',Math.round(t.due/m.months.length));
+ }
+ if(m.debtEnabled)add('Recorded credit card payments (separate)',t.debt);
+ if(m.incomeEnabled)add('Recorded income received',t.income);
+ if(m.savingsEnabled)add('Recorded savings contributions',t.savings);
+ const detailNote='Scheduled totals use the bill date and your share. Actual payments and reimbursements use their recorded event dates. Unpaid status is as of '+m.cutoff+'. These are app records, not a verified bank or tax statement.';
+ table('Statement summary',['Measure','Amount'],[365,175],summary,detailNote,[1]);
+ if(m.billsEnabled&&['bills','all'].includes(m.type)){
+   const rows=['Business','Personal'].map(c=>{const s=m.schedule.filter(r=>r.category===c),p=m.payments.filter(r=>r.category===c),r=m.receipts.filter(r=>r.category===c);return [c,f(total(s,'own')),f(total(s.filter(x=>!x.paid),'own')),f(total(p)),f(total(r)),f(total(p)-total(r))]});
+   table('Business and personal breakdown',['Category','Own bills due','Unpaid own','Full paid','Reimbursed','Net outflow'],[100,88,88,88,88,88],rows,'Separate recorded business and personal amounts; card repayments are excluded.',[1,2,3,4,5]);
+ }
+ if(m.billsEnabled&&include('monthly'))table('Monthly bill summary',['Month','Own bills due','Unpaid own','Full paid','Reimbursed','Net outflow'],[100,88,88,88,88,88],m.monthly.map(r=>[monthName(r.month),f(r.due),f(r.unpaid),f(r.grossPaid),f(r.received),f(r.net)]),'Payments and reimbursements are grouped by their actual recorded dates; due amounts by scheduled dates.',[1,2,3,4,5]);
+ if((m.debtEnabled||m.incomeEnabled||m.savingsEnabled)&&include('monthly')){
+   const fields=[['Month','month'],...(m.incomeEnabled?[['Income received','income']]:[]),...(m.debtEnabled?[['Card payments','debt']]:[]),...(m.savingsEnabled?[['Savings contributions','savings']]:[])];
+   const widths=[120,...Array(fields.length-1).fill(420/(fields.length-1))];
+   table('Monthly recorded activity',fields.map(x=>x[0]),widths,m.monthly.map(r=>fields.map((x,i)=>i?f(r[x[1]]):monthName(r.month))),'Card repayments and savings are reported separately, not added to bill expenses.',fields.slice(1).map((_,i)=>i+1));
+ }
+ if(include('charts')){
+   const values=m.billsEnabled?['Recorded full bill payments','grossPaid']:m.incomeEnabled?['Recorded income received','income']:m.debtEnabled?['Recorded credit card payments','debt']:['Recorded savings contributions','savings'];
+   for(let i=0;i<m.monthly.length;i+=12)bars(values[0]+' by month',m.monthly.slice(i,i+12).map(r=>[monthName(r.month),r[values[1]]]));
+ }
+ if(m.billsEnabled&&include('billSummary'))table('Bill-by-bill breakdown',['Bill / category','Own due','Unpaid own','Full paid','Received','Payments'],[174,76,76,76,76,62],m.groups.map(r=>[r.name+'\n'+r.category,f(r.due),f(r.unpaid),f(r.grossPaid),f(r.received),String(r.paymentCount)]),'Payments and receipts can relate to bills scheduled outside this period.',[1,2,3,4,5]);
+ const dueRows=rows=>rows.map(r=>[r.name+'\n'+r.category+(r.key!==r.date?' / Original '+r.key:''),r.date,f(r.own),f(r.full),r.paidDate||'-',r.status+(r.estimated?' / Estimated':'')]);
+ const dueWidths=[160,77,76,76,77,74],dueHeads=['Bill / category','Bill date','Your share','Full amount','Paid date','Status'];
+ if(m.billsEnabled&&include('schedule'))table('Detailed bill schedule',dueHeads,dueWidths,dueRows(m.schedule),'Paid date is the recorded cash date, or the legacy saved date when no cash snapshot exists. Estimated amounts are not confirmed payments.',[2,3]);
+ if(m.billsEnabled&&include('payments'))table('Recorded bill payment history',['Payment date','Bill / category','Bill date','Full paid','Record'],[80,205,80,90,85],m.payments.map(r=>[r.date,r.name+'\n'+r.category,r.due,f(r.amount),r.legacy?'Legacy':'Recorded']),'Legacy records may rely on the available historical payment date or amount rather than a separate cash snapshot.',[3]);
+ if(m.billsEnabled&&include('unpaid'))table('Unpaid and upcoming bills',dueHeads,dueWidths,dueRows(m.schedule.filter(r=>!r.paid)),'Includes unpaid bills scheduled in the selected range, not outstanding bills from earlier periods.',[2,3]);
+ if(m.billsEnabled&&include('shared')){
+   table('Shared bill breakdown',['Bill / date','Full bill','Your share','Others share','Received by cutoff','Outstanding'],[145,75,75,80,90,75],m.shared.map(r=>[r.name+'\n'+r.date,f(r.full),f(r.own),f(r.full-r.own),f(r.received),f(r.outstanding)]),'For shared occurrences relevant to the period. Received by cutoff can include receipts from before the period; outstanding is not an additional bill expense.',[1,2,3,4,5]);
+   table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date,r.name+'\n'+r.category,r.due,f(r.amount)]),'Only reimbursements with receipt dates in the selected period.',[3]);
+ }
+ if(m.debtEnabled&&include('payments'))table('Credit card payment history',['Date','Card','Description','Amount'],[95,150,190,105],m.debt.map(r=>[r.date,r.name,r.note||'-',f(r.amount)]),'Credit card payments are transfers to debt, not additional business or personal bill expenses.',[3]);
+ if(m.incomeEnabled&&include('incomeDetail')){
+   const sources=[...new Set(m.income.map(r=>r.name))].sort();
+   table('Income by source',['Source','Records','Amount'],[300,100,140],sources.map(s=>{const rows=m.income.filter(r=>r.name===s);return [s,String(rows.length),f(total(rows))]}),'Only recorded income received in the selected period.',[1,2]);
+   table('Income history',['Date','Source','Note','Amount'],[95,110,230,105],m.income.map(r=>[r.date,r.name,r.note||'-',f(r.amount)]),'',[3]);
+ }
+ if(m.savingsEnabled&&include('payments')){
+   const goals=[...new Set(m.savings.map(r=>r.name))].sort();
+   table('Savings by goal',['Goal','Contributions','Amount'],[300,100,140],goals.map(s=>{const rows=m.savings.filter(r=>r.name===s);return [s,String(rows.length),f(total(rows))]}),'Includes dated contributions only, not beginning balances.',[1,2]);
+   table('Savings contribution history',['Date','Goal','Amount'],[95,315,130],m.savings.map(r=>[r.date,r.name,f(r.amount)]),'',[2]);
+ }
+ return {title:types[m.type],subtitle:(m.chosenBill?m.chosenBill+' | ':'')+m.from+' to '+m.to,generated:m.now,sections};
+}
+// A small dependency-free paginated document renderer. PDF and on-screen preview use the same layout.
+const W=612,H=792,M=36,END=746,ink='#202b35',muted='#52616b',teal='#285d66',edge='#d7e0e3',pale='#eef4f5';
+const winAnsi={8364:128,8218:130,402:131,8222:132,8230:133,8224:134,8225:135,710:136,8240:137,352:138,8249:139,338:140,381:142,8216:145,8217:146,8220:147,8221:148,8226:149,8211:150,8212:151,732:152,8482:153,353:154,8250:155,339:156,382:158,376:159};
+function printable(s){return Array.from(String(s??'').replace(/\r/g,'').replace(/\t/g,' '),c=>{const n=c.codePointAt(0);if(n===10||(n>=32&&n<=126)||(n>=160&&n<=255)||winAnsi[n])return c;return c.normalize('NFKD').replace(/[^\x20-\x7e]/g,'')||'?'}).join('')}
+const fontWidths=[[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,278,278,556,278,278,278,278,278,278,278,278,278,278,278,556,278,556,556,278,278,278,278,278,278,278,278,278,278,278,278,556,278,278,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,278,278,611,278,278,278,278,278,278,278,278,278,278,278,611,278,611,611,278,278,278,278,278,278,278,278,278,278,278,278,611,278,278,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]];
+function textWidth(s,size,bold=false){let w=0;for(const c of printable(s)){const cp=c.codePointAt(0),code=winAnsi[cp]||cp;w+=fontWidths[bold?1:0][code-32]||556}return w*size/1000}
+function wrap(value,width,size,bold=false){
+ const lines=[];
+ for(const para of printable(value).split('\n')){
+  let line='';for(const word of para.split(/\s+/).filter(Boolean)){
+   if(line&&textWidth(line+' '+word,size,bold)>width){lines.push(line);line=''}
+   if(textWidth(word,size,bold)>width){let chunk='';for(const ch of word){if(chunk&&textWidth(chunk+ch,size,bold)>width){lines.push(chunk);chunk=''}chunk+=ch}line=chunk}
+   else line+=(line?' ':'')+word;
+  }lines.push(line);
+ }return lines.length?lines:[''];
+}
+function paginate(report,hasLogo=false){
+ const pages=[];let page,y;
+ const put=op=>page.push(op);
+ const text=(s,x,top,size=10,bold=false,color=ink,align='left')=>put({type:'text',s:printable(s),x,top,size,bold,color,align});
+ const rect=(x,top,w,h,fill)=>put({type:'rect',x,top,w,h,fill});
+ const line=(x,top,x2,color=edge)=>put({type:'line',x,top,x2,color});
+ function newPage(){
+  page=[];pages.push(page);if(hasLogo)put({type:'logo',x:M,top:27,w:38,h:38});
+  text('PERSONAL FINANCE MANAGER',M+(hasLogo?47:0),34,11,true,teal);
+  text(report.title,M+(hasLogo?47:0),50,17,true);
+  const subtitleLines=wrap(report.subtitle,W-2*M,9);subtitleLines.forEach((l,i)=>text(l,M,78+i*12,9,false,muted));
+  text('Generated '+report.generated,W-M,34,8,false,muted,'right');const ruleY=94+(subtitleLines.length-1)*12;line(M,ruleY,W-M,teal);y=ruleY+13;
+ }
+ function ensure(h){if(y+h>END)newPage()}
+ function title(s){text(s,M,y,13,true,teal);y+=22}
+ function note(s){if(!s)return;const lines=wrap(s,W-2*M,8.5);ensure(lines.length*12+8);for(const l of lines){text(l,M,y,8.5,false,muted);y+=12}y+=7}
+ function header(sec){let x=M;const lines=sec.headers.map((h,i)=>wrap(h,sec.widths[i]-12,8.5,true)),h=Math.max(22,...lines.map(l=>l.length*10+10));rect(M,y,W-2*M,h,pale);for(let i=0;i<lines.length;i++){const right=sec.right.includes(i);lines[i].forEach((l,j)=>text(l,x+(right?sec.widths[i]-6:6),y+6+j*10,8.5,true,teal,right?'right':'left'));x+=sec.widths[i]}y+=h;line(M,y,W-M)}
+ newPage();
+ for(const sec of report.sections){
+  if(sec.kind==='chart'){
+   const needed=22+sec.data.length*17+12;ensure(needed);title(sec.title);
+   const max=Math.max(1,...sec.data.map(x=>Math.max(0,x[1]))),barX=M+102,barWidth=342;
+   for(const [name,amount] of sec.data){text(name,M,y+3,9);rect(barX,y+1,barWidth,11,pale);if(amount>0)rect(barX,y+1,barWidth*amount/max,11,teal);text(format(amount),W-M,y+3,9,false,ink,'right');y+=17}y+=12;continue;
+  }
+  ensure(70);title(sec.title);header(sec);
+  if(!sec.rows.length){text('No matching records.',M+6,y+9,9,false,muted);y+=27}
+  for(const [index,row] of sec.rows.entries()){
+   const wrapped=row.map((v,i)=>wrap(v,sec.widths[i]-13,9));
+   // Split exceptionally long notes across rows/pages instead of clipping.
+   let offset=0,maxLines=Math.max(...wrapped.map(v=>v.length));const fullHeight=Math.max(22,maxLines*11+9);
+   // Normal rows move intact to a new page; only rows too tall for a page can split.
+   if(y+fullHeight>END&&fullHeight<=END-180){newPage();title(sec.title+' (continued)');header(sec)}
+   do{
+    if(y+22>END){newPage();title(sec.title+' (continued)');header(sec)}
+    const count=Math.min(maxLines-offset,Math.max(1,Math.floor((END-y-10)/11))),h=Math.max(22,count*11+9);
+    if(y+h>END){newPage();title(sec.title+' (continued)');header(sec);continue}
+    if(index%2===1)rect(M,y,W-2*M,h,'#f8fafb');
+    let x=M;wrapped.forEach((ls,i)=>{const right=sec.right.includes(i);ls.slice(offset,offset+count).forEach((s,j)=>text(s,x+(right?sec.widths[i]-6:6),y+5+j*11,9,false,ink,right?'right':'left'));x+=sec.widths[i]});y+=h;line(M,y,W-M);offset+=count;
+   }while(offset<maxLines);
+  }
+  y+=8;note(sec.note);y+=10;
+ }
+ for(let i=0;i<pages.length;i++){page=pages[i];line(M,759,W-M);text('Recorded financial activity - Personal Finance Manager',M,767,8,false,muted);text('Page '+(i+1)+' of '+pages.length,W-M,767,8,false,muted,'right')}
+ return pages;
+}
+const color=c=>[1,3,5].map(i=>(parseInt(c.slice(i,i+2),16)/255).toFixed(3)).join(' ');
+const n=v=>Number(v.toFixed(2));
+function pdfString(s){return '('+Array.from(printable(s),c=>{const x=c.codePointAt(0),v=winAnsi[x]||x;if(v===40||v===41||v===92)return '\\'+String.fromCharCode(v);if(v<32||v>126)return '\\'+v.toString(8).padStart(3,'0');return c}).join('')+')'}
+function buildPdf(pages,logo=null){
+ const objects=[null,'','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+ let logoId=0;if(logo?.hex){logoId=objects.length;const stream=logo.hex+'>';objects.push('<< /Type /XObject /Subtype /Image /Width '+logo.width+' /Height '+logo.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream')}
+ const kids=[];
+ for(const page of pages){
+  let stream='';
+  for(const op of page){
+   if(op.type==='rect')stream+=color(op.fill)+' rg '+n(op.x)+' '+n(H-op.top-op.h)+' '+n(op.w)+' '+n(op.h)+' re f\n';
+   else if(op.type==='line')stream+=color(op.color)+' RG 0.5 w '+n(op.x)+' '+n(H-op.top)+' m '+n(op.x2)+' '+n(H-op.top)+' l S\n';
+   else if(op.type==='logo'&&logoId)stream+='q '+op.w+' 0 0 '+op.h+' '+op.x+' '+(H-op.top-op.h)+' cm /Logo Do Q\n';
+   else if(op.type==='text'){const x=op.align==='right'?op.x-textWidth(op.s,op.size,op.bold):op.x;stream+='BT /'+(op.bold?'F2':'F1')+' '+op.size+' Tf '+color(op.color)+' rg 1 0 0 1 '+n(x)+' '+n(H-op.top-op.size*0.84)+' Tm '+pdfString(op.s)+' Tj ET\n'}
+  }
+  const content=objects.length;objects.push('<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');
+  const id=objects.length;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'+(logoId?' /XObject << /Logo '+logoId+' 0 R >>':'')+' >> /Contents '+content+' 0 R >>');
+ }
+ objects[1]='<< /Type /Catalog /Pages 2 0 R >>';objects[2]='<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.join(' ')+'] >>';
+ let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n'}
+ const xref=pdf.length;pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(p=>String(p).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ return new TextEncoder().encode(pdf);
+}
+window.financeStatements={collect,buildReport,paginate,buildPdf,types,defaults,labels};
+function init(){
+ const $=id=>document.getElementById(id),form=$('financeStatementForm');if(!form)return;
+ const type=$('financeStatementType'),period=$('financeStatementPeriod'),year=$('financeStatementYear'),from=$('financeStatementFrom'),to=$('financeStatementTo'),bill=$('financeStatementBill'),preview=$('financeStatementPreview'),status=$('financeStatementStatus'),actions=$('financeStatementActions'),generate=$('financeStatementGenerate');
+ const now=billISO(new Date());year.value=now.slice(0,4);from.value=now.slice(0,4)+'-01-01';to.value=now.slice(0,4)+'-12-31';
+ let snapshot=null,request=0,logoPromise;
+ const open=()=>document.documentElement.dataset.appAccess==='open';
+ function invalidate(){request++;snapshot=null;preview.replaceChildren();preview.hidden=true;actions.hidden=true;status.textContent='';generate.disabled=false}
+ function updateBills(){
+  const enabled=['business','personal','bills','all'].includes(type.value);$('financeStatementBillWrap').hidden=!enabled;
+  const previous=bill.value;bill.replaceChildren(new Option('All bills',''));
+  if(enabled)for(const b of (data.bills||[]).filter(b=>type.value==='bills'||type.value==='all'||category(b).toLowerCase()===type.value).sort((a,b)=>billLabel(a).localeCompare(billLabel(b))))bill.append(new Option(billLabel(b)+' ('+category(b)+')',String(b.id)));
+  if([...bill.options].some(o=>o.value===previous))bill.value=previous;
+ }
+ function updateControls(){
+   $('financeStatementYearWrap').hidden=period.value!=='year';$('financeStatementDateWrap').hidden=period.value!=='custom';year.required=period.value==='year';from.required=to.required=period.value==='custom';updateBills();
+   const bills=['business','personal','bills','all'].includes(type.value);
+   const allowed={monthly:true,billSummary:bills,schedule:bills,payments:bills||['all','debt','savings'].includes(type.value),unpaid:bills,shared:bills,incomeDetail:['income','all'].includes(type.value),charts:true};
+   form.querySelectorAll('[data-statement-option]').forEach(el=>{el.hidden=!allowed[el.dataset.statementOption];el.querySelector('input').disabled=el.hidden});
+ }
+ function loadLogo(){
+  if(!logoPromise)logoPromise=new Promise(resolve=>{const image=new Image;image.onload=()=>{try{const cv=document.createElement('canvas');cv.width=cv.height=100;const cx=cv.getContext('2d');cx.fillStyle='#ffffff';cx.fillRect(0,0,100,100);cx.drawImage(image,0,0,100,100);const binary=atob(cv.toDataURL('image/jpeg',.9).split(',')[1]),hex=Array.from(binary,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');resolve({image,hex,width:100,height:100})}catch{resolve(null)}};image.onerror=()=>resolve(null);image.src='finance-icon-180-v120.png?v=129';setTimeout(()=>resolve(null),1800)});
+  return logoPromise;
+ }
+ function draw(page,logo,index,count,scale=2){
+  const canvas=document.createElement('canvas');canvas.className='finance-statement-page';canvas.width=W*scale;canvas.height=H*scale;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Statement page '+(index+1)+' of '+count);const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  for(const op of page){
+   if(op.type==='rect'){ctx.fillStyle=op.fill;ctx.fillRect(op.x,op.top,op.w,op.h)}
+   else if(op.type==='line'){ctx.strokeStyle=op.color;ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(op.x,op.top);ctx.lineTo(op.x2,op.top);ctx.stroke()}
+   else if(op.type==='logo'&&logo)ctx.drawImage(logo.image,op.x,op.top,op.w,op.h);
+   else if(op.type==='text'){ctx.font=(op.bold?'bold ':'')+op.size+'px Arial, sans-serif';ctx.fillStyle=op.color;ctx.textBaseline='alphabetic';const x=op.align==='right'?op.x-textWidth(op.s,op.size,op.bold):op.x;ctx.fillText(op.s,x,op.top+op.size*.84)}
+  }return canvas;
+ }
+ let currentPage=0,printing=false,printTimer;
+ function renderPage(){if(!snapshot)return;preview.replaceChildren(draw(snapshot.pages[currentPage],snapshot.logo,currentPage,snapshot.pages.length));$('financeStatementPageLabel').textContent='Page '+(currentPage+1)+' of '+snapshot.pages.length;$('financeStatementPrev').disabled=currentPage===0;$('financeStatementNext').disabled=currentPage===snapshot.pages.length-1}
+ $('financeStatementPrev').onclick=()=>{if(open()&&snapshot&&currentPage>0){currentPage--;renderPage()}};
+ $('financeStatementNext').onclick=()=>{if(open()&&snapshot&&currentPage<snapshot.pages.length-1){currentPage++;renderPage()}};
+ const options=()=>{const y=String(year.value);return {type:type.value,billId:bill.value,from:period.value==='year'?y+'-01-01':from.value,to:period.value==='year'?y+'-12-31':to.value}};
+ form.addEventListener('change',()=>{invalidate();updateControls()});bill.addEventListener('focus',updateBills);document.querySelector('[data-tab=statements]')?.addEventListener('click',updateControls);
+ form.addEventListener('submit',async e=>{
+   e.preventDefault();if(!open())return;invalidate();const id=request;generate.disabled=true;status.textContent='Preparing statement...';
+   try{
+     const o=options(),chosen=[...form.querySelectorAll('[data-statement-option] input:checked:not(:disabled)')].map(x=>x.value);
+     const model=collect(data,o),report=buildReport(model,chosen),logo=await loadLogo();if(request!==id||!open())return;
+     const pages=paginate(report,!!logo),bytes=buildPdf(pages,logo),blob=new Blob([bytes],{type:'application/pdf'});
+     snapshot={blob,pages,logo,name:'PFM-'+o.type+'-'+o.from+'-to-'+o.to+'.pdf'};currentPage=0;renderPage();
+     preview.hidden=false;actions.hidden=false;status.textContent=pages.length+' '+(pages.length===1?'page':'pages')+' | '+o.from+' to '+o.to+' | Snapshot of current records';
+   }catch(error){if(request===id)status.textContent=error.message||'Unable to generate statement.'}
+   finally{if(request===id)generate.disabled=false}
+ });
+ function download(){if(!open()||!snapshot)return;const url=URL.createObjectURL(snapshot.blob),a=document.createElement('a');a.href=url;a.download=snapshot.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+ $('financeStatementDownload').onclick=download;
+ $('financeStatementClose').onclick=invalidate;
+ $('financeStatementShare').onclick=async()=>{if(!open()||!snapshot)return;const file=new File([snapshot.blob],snapshot.name,{type:'application/pdf'});if(navigator.canShare?.({files:[file]})&&navigator.share){try{await navigator.share({files:[file],title:'Financial statement'})}catch(e){if(e.name!=='AbortError')status.textContent='Sharing unavailable. Use Download PDF.'}}else download()};
+ function finishPrint(){if(!printing)return;printing=false;clearTimeout(printTimer);document.body.classList.remove('printing-finance-statement');if(snapshot)renderPage()}
+ $('financeStatementPrint').onclick=()=>{if(!open()||!snapshot||printing)return;printing=true;preview.replaceChildren(...snapshot.pages.map((p,i)=>draw(p,snapshot.logo,i,snapshot.pages.length,1.25)));document.body.classList.add('printing-finance-statement');printTimer=setTimeout(finishPrint,60000);try{window.print()}catch{finishPrint()}};
+ window.addEventListener('afterprint',finishPrint);
+ $('financeStatementZoom').onclick=()=>{const full=preview.classList.toggle('statement-actual-size');$('financeStatementZoom').textContent=full?'Fit page':'Actual size'};
+ updateControls();
+}
+if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init()}
+})();
