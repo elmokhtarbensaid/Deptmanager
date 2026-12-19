@@ -308,21 +308,70 @@ function billRows(from,to){
   return [...keys].map(key=>({b,occurrenceDate:key,date:billScheduledDate(b,key),amount:billAmount(b,key),estimated:b.amountType==='variable'&&b.actual?.[key]==null&&!b.paid?.[key],paid:!!b.paid?.[key]})).filter(x=>x.date>=from&&x.date<=to);
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.occurrenceDate.localeCompare(b.occurrenceDate))
 }
-function renderBills(){
+// Schedule filters are view-only; the selected months are never written to data.
+let billSelectedMonths=[];
+function billMonthLabel(month,short=false){return new Date(month+'-01T12:00:00').toLocaleDateString('en-US',{month:short?'short':'long',year:'numeric'})}
+function billMonths(months){return [...new Set(months.filter(m=>/^\d{4}-\d{2}$/.test(m)&&billDateValid(m+'-01')))].sort()}
+function billFilterOptions(category){
+ const options=[['','All bills']];
+ if(category!=='debt'){
+  const bills=[...(data.bills||[])].filter(b=>!category||(b.category||'personal')===category).sort((a,b)=>a.name.localeCompare(b.name));
+  for(const b of bills){const duplicates=bills.filter(other=>other.name===b.name),sameCategory=duplicates.filter(other=>(other.category||'personal')===(b.category||'personal'));options.push(['bill:'+b.id,b.name+(duplicates.length>1?' ('+(b.category==='business'?'Business':'Personal')+(sameCategory.length>1?' · '+b.start:'')+')':'')])}
+ }
+ if(!category||category==='debt')options.push(['debt','Credit card payments']);
+ return options;
+}
+function billScheduleRows(months,category='',selection=''){
+ return billMonths(months).flatMap(month=>{
+  const start=month+'-01',end=billISO(new Date(+month.slice(0,4),+month.slice(5),0,12));
+  const rows=category==='debt'||selection==='debt'?[]:billRows(start,end).filter(x=>(!category||(x.b.category||'personal')===category)&&(!selection||'bill:'+x.b.id===selection));
+  const debt=(!category||category==='debt')&&(!selection||selection==='debt')?(window.debtBills?.(start,end)||[]):[];
+  return [...rows,...debt];
+ }).sort((a,b)=>a.date.localeCompare(b.date));
+}
+function openBillMonths(){
+ const current=billISO(new Date()).slice(0,7),d=$('#billMonthsDialog'),grid=$('#billMonthsGrid'),yearInput=$('#billMonthsYear'),status=$('#billMonthsStatus'),apply=$('#billMonthsApply');
+ const draft=new Set(billSelectedMonths.length?billSelectedMonths:[current]);let year=Number([...draft].sort().at(-1).slice(0,4));
+ const yearMonths=()=>Array.from({length:12},(_,i)=>year+'-'+String(i+1).padStart(2,'0'));
+ const refreshStatus=()=>{const selected=billMonths([...draft]);status.textContent=selected.length?selected.map(m=>billMonthLabel(m,true)).join(', '):'Select at least one month.';apply.disabled=!selected.length;$('#billMonthsAll').textContent=yearMonths().every(m=>draft.has(m))?'Deselect year':'Select year'};
+ const refresh=()=>{
+  yearInput.value=year;$('#billMonthsPrev').disabled=year<=1000;$('#billMonthsNext').disabled=year>=9999;
+  grid.innerHTML=yearMonths().map(m=>'<label><input type="checkbox" value="'+m+'"'+(draft.has(m)?' checked':'')+'> '+new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'short'})+'</label>').join('');refreshStatus();
+ };
+ grid.onchange=e=>{const input=e.target;if(!yearMonths().includes(input.value))return;if(input.checked)draft.add(input.value);else draft.delete(input.value);refreshStatus()};
+ $('#billMonthsPrev').onclick=()=>{if(year>1000){year--;refresh()}};
+ $('#billMonthsNext').onclick=()=>{if(year<9999){year++;refresh()}};
+ yearInput.onchange=()=>{const n=Number(yearInput.value);if(Number.isInteger(n)&&n>=1000&&n<=9999)year=n;refresh()};
+ $('#billMonthsAll').onclick=()=>{const all=yearMonths(),remove=all.every(m=>draft.has(m));for(const m of all)if(remove)draft.delete(m);else draft.add(m);refresh()};
+ $('#billMonthsCurrent').onclick=()=>{draft.clear();draft.add(current);year=Number(current.slice(0,4));refresh()};
+ $('#billMonthsClear').onclick=()=>{draft.clear();refresh()};
+ $('#billMonthsCancel').onclick=()=>d.close();
+ apply.onclick=()=>{const selected=billMonths([...draft]);if(!selected.length)return;billSelectedMonths=selected;d.close();renderBills(true)};
+ refresh();d.showModal();
+}
+function renderBills(scheduleOnly=false){
  const host=document.getElementById('billList');if(!host)return;
- const today=billISO(new Date()),m=document.getElementById('billMonth');m.value=m.value||today.slice(0,7);
- const month=m.value,end=billISO(new Date(+month.slice(0,4),+month.slice(5),0,12));
- const rows=[...billRows(month+'-01',end),...(window.debtBills?.(month+'-01',end)||[])].filter(x=>!$('#billCategoryFilter').value||(x.b.category||'personal')===$('#billCategoryFilter').value).sort((a,b)=>a.date.localeCompare(b.date));
+ const today=billISO(new Date()),m=document.getElementById('billMonth'),category=$('#billCategoryFilter').value,filter=$('#billNameFilter');
+ if(!billSelectedMonths.length)billSelectedMonths=[today.slice(0,7)];
+ const months=billSelectedMonths,summary=months.map(month=>billMonthLabel(month,true)).join(', ');
+ m.textContent=months.length===1?billMonthLabel(months[0]):months.length+' months selected';
+ m.title=summary;
+ const selectedMonths=$('#billSelectedMonths');selectedMonths.hidden=months.length===1;selectedMonths.textContent=summary;
+ const selected=filter.value,options=billFilterOptions(category);
+ filter.innerHTML=options.map(([value,label])=>'<option value="'+esc(value)+'">'+esc(label)+'</option>').join('');
+ filter.value=options.some(([value])=>value===selected)?selected:'';
+ const rows=billScheduleRows(months,category,filter.value);
  const total=rows.reduce((s,x)=>s+x.amount,0),paid=rows.filter(x=>x.paid).reduce((s,x)=>s+x.amount,0);
  const totals=[['Scheduled (your share)',total],['Paid (your share)',paid],['Unpaid (your share)',total-paid]];
  if(rows.some(x=>!x.paid&&x.b.category!=='debt'&&billIsShared(x.b,billKey(x))))totals.push(['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x))),0)]);
  document.getElementById('billTotals').innerHTML=totals.map(([k,v])=>'<div class="bill-tile"><small>'+k+'</small><strong>'+money(v)+'</strong></div>').join('');
  const row=(x,action='')=>'<div class="bill-row"><div><strong>'+esc(x.b.name)+'</strong><small>'+esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt payment':x.b.category==='business'?'Business':'Personal')+(x.estimated?' · Estimated':x.b.amountType==='variable'&&x.amount!=null?' · Confirmed':'')+(x.paid?'':x.date<today?' · Overdue':'')+'</small>'+billSharedDetails(x.b,x.amount==null?null:billKey(x))+'</div><strong>'+money(x.amount??x.b.amount)+'</strong>'+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+action+'</div>';
- host.innerHTML=rows.map((x,i)=>row(x,x.b.category==='debt'?'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button>':'<button class="secondary" data-actual="'+i+'">Edit</button>'+(billIsShared(x.b,billKey(x))?'<button class="secondary" data-reimburse="'+i+'">Reimbursements</button>':'')+'<button class="secondary" data-pay="'+i+'">'+(x.paid?'Undo':'Mark paid')+'</button>')).join('')||'<p>No bills this month.</p>';
+ host.innerHTML=rows.map((x,i)=>row(x,x.b.category==='debt'?'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button>':'<button class="secondary" data-actual="'+i+'">Edit</button>'+(billIsShared(x.b,billKey(x))?'<button class="secondary" data-reimburse="'+i+'">Reimbursements</button>':'')+'<button class="secondary" data-pay="'+i+'">'+(x.paid?'Undo':'Mark paid')+'</button>')).join('')||'<p>No bills match the selected filters.</p>';
  host.querySelectorAll('[data-debt-view]').forEach(e=>e.onclick=()=>document.querySelector('[data-tab="'+e.dataset.debtView+'"]').click());
  host.querySelectorAll('[data-actual]').forEach(e=>e.onclick=()=>editBillAmount(rows[+e.dataset.actual]));
  host.querySelectorAll('[data-reimburse]').forEach(e=>e.onclick=()=>openBillReimbursements(rows[+e.dataset.reimburse]));
  host.querySelectorAll('[data-pay]').forEach(e=>e.onclick=()=>{const x=rows[+e.dataset.pay];if(!x.paid){editBillAmount(x,true);return}if(x.paid&&!confirm('Undo this payment? Its recorded payment date and payment amount will be removed. Marking it paid again requires a new payment date.'))return;try{billSetPaid(x.b,billKey(x),!x.paid);changed();toast('Bill status saved')}catch(e){alert(e.message)}});
+ if(scheduleOnly===true)return;
  const manage=document.getElementById('billManage');manage.innerHTML=(data.bills||[]).map((b,i)=>row({b:{...b,...billCurrentRate(b)},date:b.frequency+' · '+b.start},'<button class="secondary" data-edit="'+i+'">Edit</button><button class="secondary" data-delete="'+i+'">Delete</button>')).join('');
  manage.querySelectorAll('[data-edit]').forEach(e=>e.onclick=()=>openBill(+e.dataset.edit));
  manage.querySelectorAll('[data-delete]').forEach(e=>e.onclick=()=>{if(confirm('Delete bill and payment history?')){data.bills.splice(+e.dataset.delete,1);changed();toast('Bill deleted')}});
