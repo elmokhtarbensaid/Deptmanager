@@ -49,6 +49,34 @@ test('Date-range validation and empty ranges',()=>{
 test('All categories are reportable and report section filters work',()=>{
  for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['all','bills'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
 });
+test('Shared details are conditional in all statement sections and PDF text',()=>{
+ const noShared=report=>{const text=JSON.stringify(report);assert(!/your share|own bills|own due|unpaid own|full amount|full paid|reimburse|net outflow|net bill outflow|shared bill/i.test(text));};
+ const options=api.defaults.filter(x=>x!=='shared');
+ noShared(api.buildReport(model('all'),options));
+ noShared(api.buildReport(model('business')));
+ noShared(api.buildReport(model('personal','2026-12-01','2026-12-31','home')));
+ const shared=api.buildReport(model('personal'));
+ assert(shared.sections.some(s=>s.title==='Shared bill breakdown'));
+ assert(shared.sections.some(s=>s.title==='Reimbursement payment history'));
+ const simple=api.buildReport(model('business'),options);
+ assert.deepEqual(Array.from(simple.sections[0].rows.slice(0,5),r=>r[0]),['Total bills','Total paid','Total unpaid','Unpaid bills already due','Upcoming bills']);
+ const pdf=Buffer.from(api.buildPdf(api.paginate(api.buildReport(model('all'),options)))).toString();
+ assert(!/Your share|Reimbursement|Original |Full paid/.test(pdf));
+});
+test('Rescheduled paid bill retains actual payment date and hides original date',()=>{
+ const state=JSON.parse(baseline),b=state.bills[0];b.cashPaidDates['2026-12-15']='2026-12-16';
+ const old=ctx.data;ctx.data=state;
+ try{
+ const m=api.collect(state,{type:'business',from:'2026-12-01',to:'2026-12-31',billId:'rental'},now);
+ const r=api.buildReport(m),schedule=r.sections.find(s=>s.title==='Detailed bill schedule'),payments=r.sections.find(s=>s.title==='Bill payment history');
+ const row=schedule.rows.find(r=>r[1]==='2026-12-19');
+ assert.equal(row[0],'Limousine Car Rental\nBusiness');assert.equal(row[3],'2026-12-16');
+ assert.equal(payments.rows.find(r=>r[0]==='2026-12-16')[2],'2026-12-19');
+ assert(!JSON.stringify(r).includes('Original '));
+ assert.equal(schedule.rows.filter(r=>r[1]==='2026-12-19').length,1);
+ assert(!payments.headers.includes('Record'));
+ }finally{ctx.data=old}
+});
 test('Report generation never mutates financial records',()=>assert.equal(JSON.stringify(ctx.data),baseline));
 test('Multi-page layout repeats headings and keeps all row text inside the page',()=>{
  const m=model('all','2026-01-01','2026-12-31'),r=api.buildReport(m),pages=api.paginate(r);
