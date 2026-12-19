@@ -77,6 +77,20 @@ test('Rescheduled paid bill retains actual payment date and hides original date'
  assert(!payments.headers.includes('Record'));
  }finally{ctx.data=old}
 });
+test('Paid chart distributes May to December bills by due month even when recorded together',()=>{
+ const state={bills:[]};const old=ctx.data;
+ for(let month=5;month<=12;month++){const date='2026-'+String(month).padStart(2,'0')+'-01';state.bills.push(bill('r'+month,'Limousine Car Rental','business',425,date,{paid:{[date]:true},cashPaidDates:{[date]:'2026-12-19'},cashPaidAmounts:{[date]:425}}))}
+ ctx.data=state;
+ try{
+ const m=api.collect(state,{type:'business',from:'2026-01-01',to:'2026-12-31'},'2026-12-19');
+ const r=api.buildReport(m),chart=r.sections.find(s=>s.kind==='chart');
+ assert.equal(chart.title,'Paid bills by due month');
+ assert.deepEqual(Array.from(chart.data,p=>p[1]),[0,0,0,0,42500,42500,42500,42500,42500,42500,42500,42500]);
+ assert.equal(m.monthly[11].grossPaid,340000);
+ assert(m.payments.every(p=>p.date==='2026-12-19'));
+ assert.equal(chart.data.reduce((sum,p)=>sum+p[1],0),m.totals.paidDue);
+ }finally{ctx.data=old}
+});
 test('Report generation never mutates financial records',()=>assert.equal(JSON.stringify(ctx.data),baseline));
 test('Multi-page layout repeats headings and keeps all row text inside the page',()=>{
  const m=model('all','2026-01-01','2026-12-31'),r=api.buildReport(m),pages=api.paginate(r);
