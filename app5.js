@@ -261,7 +261,7 @@ function action(e){const b=e.target.closest('[data-action]');if(!b)return;const 
  else if(a==='link'){const x=legacy()[i],m=match(x);if(m&&confirm('Use the existing matching bill? The old entry will be archived.')){archive(x,m);changed()}}
  else if(a==='convert'){const x=legacy()[i];if(!x)return;openBill(-1,{name:x.e.name,amount:x.e.amount,start:x.kind==='once'?x.e.date:today(),frequency:x.kind==='once'?'once':x.e.frequency,onSave(b){if(x.kind==='once'&&b.start===x.e.date&&b.frequency==='once'){b.paid[b.start]=true;b.actual[b.start]=b.amount;b.paidDates={[b.start]:b.start}}archive(x,b)}})}
 }
-function init(){q('#addExpenseBtn').onclick=()=>openBill();q('#addGoalBtn').onclick=()=>goal();q('#addOneTimeBtn').onclick=()=>income();q('#billCategoryFilter').onchange=()=>renderBills(true);q('#billNameFilter').onchange=()=>renderBills(true);q('#plannerPeriod').onchange=plannerRender;q('#planner').addEventListener('click',action);renderBills();plannerRender()}
+function init(){q('#addExpenseBtn').onclick=()=>openBill();q('#addGoalBtn').onclick=()=>goal();q('#addOneTimeBtn').onclick=()=>income();q('#plannerPeriod').onchange=plannerRender;q('#planner').addEventListener('click',action);renderBills();plannerRender()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 window.addEventListener('plannerrefresh',plannerRender);
 let lastRenderDate=today();function refreshDate(){if(today()!==lastRenderDate){lastRenderDate=today();renderBills();plannerRender()}}

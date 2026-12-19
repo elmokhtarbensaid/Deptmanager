@@ -312,22 +312,56 @@ function billRows(from,to){
 let billSelectedMonths=[];
 function billMonthLabel(month,short=false){return new Date(month+'-01T12:00:00').toLocaleDateString('en-US',{month:short?'short':'long',year:'numeric'})}
 function billMonths(months){return [...new Set(months.filter(m=>/^\d{4}-\d{2}$/.test(m)&&billDateValid(m+'-01')))].sort()}
-function billFilterOptions(category){
- const options=[['','All bills']];
- if(category!=='debt'){
-  const bills=[...(data.bills||[])].filter(b=>!category||(b.category||'personal')===category).sort((a,b)=>a.name.localeCompare(b.name));
-  for(const b of bills){const duplicates=bills.filter(other=>other.name===b.name),sameCategory=duplicates.filter(other=>(other.category||'personal')===(b.category||'personal'));options.push(['bill:'+b.id,b.name+(duplicates.length>1?' ('+(b.category==='business'?'Business':'Personal')+(sameCategory.length>1?' · '+b.start:'')+')':'')])}
- }
- if(!category||category==='debt')options.push(['debt','Credit card payments']);
- return options;
+// null means all bills, including newly added bills. A Set is an explicit subset.
+let billSelectedIds=null;
+function billFilterGroups(){
+ const bills=[...(data.bills||[])].sort((a,b)=>a.name.localeCompare(b.name));
+ const groups=[['personal','Personal bills'],['business','Business bills']].map(([id,label])=>{
+  const members=bills.filter(b=>(b.category||'personal')===id);
+  return {id,label,options:members.map(b=>{
+   const duplicates=members.filter(other=>other.name===b.name),sameDate=duplicates.filter(other=>other.start===b.start);
+   return {id:'bill:'+b.id,label:b.name+(duplicates.length>1?' · '+b.start+(sameDate.length>1?' ('+(sameDate.indexOf(b)+1)+')':''):'')};
+  })};
+ }).filter(g=>g.options.length);
+ groups.push({id:'debt',label:'Credit card payments',options:[{id:'debt',label:'Credit card payments'}]});
+ return groups;
 }
-function billScheduleRows(months,category='',selection=''){
+function billScheduleRows(months,selection=null){
+ const includes=id=>selection===null||selection.has(id);
  return billMonths(months).flatMap(month=>{
   const start=month+'-01',end=billISO(new Date(+month.slice(0,4),+month.slice(5),0,12));
-  const rows=category==='debt'||selection==='debt'?[]:billRows(start,end).filter(x=>(!category||(x.b.category||'personal')===category)&&(!selection||'bill:'+x.b.id===selection));
-  const debt=(!category||category==='debt')&&(!selection||selection==='debt')?(window.debtBills?.(start,end)||[]):[];
+  const rows=selection===null||[...selection].some(id=>id.startsWith('bill:'))?billRows(start,end).filter(x=>includes('bill:'+x.b.id)):[];
+  const debt=includes('debt')?(window.debtBills?.(start,end)||[]):[];
   return [...rows,...debt];
  }).sort((a,b)=>a.date.localeCompare(b.date));
+}
+function openBillFilter(){
+ const d=$('#billFilterDialog'),host=$('#billFilterGroups'),allControl=$('#billFilterAll'),status=$('#billFilterStatus'),apply=$('#billFilterApply');
+ const groups=billFilterGroups(),options=groups.flatMap(g=>g.options),ids=options.map(o=>o.id);
+ const draft=new Set(ids.filter(id=>billSelectedIds===null||billSelectedIds.has(id)));
+ const toggle=(items,checked)=>{for(const id of items)if(checked)draft.add(id);else draft.delete(id)};
+ const setCheck=(input,items)=>{const count=items.filter(id=>draft.has(id)).length;input.checked=count===items.length&&count>0;input.indeterminate=count>0&&count<items.length};
+ host.innerHTML=groups.map(g=>'<div class="bill-filter-group"><label class="bill-filter-heading"><input type="checkbox" data-bill-group="'+g.id+'"><strong>'+esc(g.label)+'</strong></label>'+(g.id==='debt'?'':'<div class="bill-filter-members">'+g.options.map(o=>'<label><input type="checkbox" data-bill-option="'+esc(o.id)+'"><span>'+esc(o.label)+'</span></label>').join('')+'</div>')+'</div>').join('');
+ const groupInputs=[...host.querySelectorAll('[data-bill-group]')],memberInputs=[...host.querySelectorAll('[data-bill-option]')];
+ const refresh=()=>{
+  setCheck(allControl,ids);
+  for(const input of groupInputs)setCheck(input,groups.find(g=>g.id===input.dataset.billGroup).options.map(o=>o.id));
+  for(const input of memberInputs)input.checked=draft.has(input.dataset.billOption);
+  status.textContent=draft.size?draft.size+' of '+ids.length+' selected':'Select at least one bill.';
+  apply.disabled=!draft.size;
+ };
+ allControl.onchange=()=>{toggle(ids,allControl.checked);refresh()};
+ for(const input of groupInputs)input.onchange=()=>{toggle(groups.find(g=>g.id===input.dataset.billGroup).options.map(o=>o.id),input.checked);refresh()};
+ for(const input of memberInputs)input.onchange=()=>{toggle([input.dataset.billOption],input.checked);refresh()};
+ $('#billFilterClear').onclick=()=>{draft.clear();refresh()};
+ $('#billFilterCancel').onclick=()=>d.close();
+ apply.onclick=()=>{
+  const current=billFilterGroups().flatMap(g=>g.options).map(o=>o.id),selected=current.filter(id=>draft.has(id));
+  if(!selected.length){status.textContent='No selected bills are available. Close and reopen this filter.';return}
+  billSelectedIds=selected.length===current.length?null:new Set(selected);
+  d.close();renderBills(true);
+ };
+ refresh();d.showModal();
 }
 function openBillMonths(){
  const current=billISO(new Date()).slice(0,7),d=$('#billMonthsDialog'),grid=$('#billMonthsGrid'),yearInput=$('#billMonthsYear'),status=$('#billMonthsStatus'),apply=$('#billMonthsApply');
@@ -351,16 +385,16 @@ function openBillMonths(){
 }
 function renderBills(scheduleOnly=false){
  const host=document.getElementById('billList');if(!host)return;
- const today=billISO(new Date()),m=document.getElementById('billMonth'),category=$('#billCategoryFilter').value,filter=$('#billNameFilter');
+ const today=billISO(new Date()),m=document.getElementById('billMonth'),filter=$('#billFilter');
  if(!billSelectedMonths.length)billSelectedMonths=[today.slice(0,7)];
  const months=billSelectedMonths,summary=months.map(month=>billMonthLabel(month,true)).join(', ');
  m.textContent=months.length===1?billMonthLabel(months[0]):months.length+' months selected';
  m.title=summary;
  const selectedMonths=$('#billSelectedMonths');selectedMonths.hidden=months.length===1;selectedMonths.textContent=summary;
- const selected=filter.value,options=billFilterOptions(category);
- filter.innerHTML=options.map(([value,label])=>'<option value="'+esc(value)+'">'+esc(label)+'</option>').join('');
- filter.value=options.some(([value])=>value===selected)?selected:'';
- const rows=billScheduleRows(months,category,filter.value);
+ const options=billFilterGroups().flatMap(g=>g.options),selected=options.filter(o=>billSelectedIds===null||billSelectedIds.has(o.id));
+ filter.textContent=billSelectedIds===null?'All bills':selected.length===1?selected[0].label:selected.length+' bills selected';
+ filter.title=selected.map(o=>o.label).join(', ');
+ const rows=billScheduleRows(months,billSelectedIds);
  const total=rows.reduce((s,x)=>s+x.amount,0),paid=rows.filter(x=>x.paid).reduce((s,x)=>s+x.amount,0);
  const totals=[['Scheduled (your share)',total],['Paid (your share)',paid],['Unpaid (your share)',total-paid]];
  if(rows.some(x=>!x.paid&&x.b.category!=='debt'&&billIsShared(x.b,billKey(x))))totals.push(['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x))),0)]);
