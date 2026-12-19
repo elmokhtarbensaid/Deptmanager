@@ -200,7 +200,7 @@ function init(){
  const now=billISO(new Date());year.value=now.slice(0,4);from.value=now.slice(0,4)+'-01-01';to.value=now.slice(0,4)+'-12-31';
  let snapshot=null,request=0,logoPromise;
  const open=()=>document.documentElement.dataset.appAccess==='open';
- function invalidate(){request++;snapshot=null;preview.replaceChildren();preview.hidden=true;actions.hidden=true;status.textContent='';generate.disabled=false}
+ function invalidate(){request++;snapshot=null;preview.replaceChildren();preview.classList.remove('statement-actual-size');$('financeStatementZoom').textContent='Actual size';preview.hidden=true;actions.hidden=true;status.textContent='';generate.disabled=false}
  function updateBills(){
   const enabled=['business','personal','bills','all'].includes(type.value);$('financeStatementBillWrap').hidden=!enabled;
   const previous=bill.value;bill.replaceChildren(new Option('All bills',''));
