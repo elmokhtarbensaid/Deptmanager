@@ -201,6 +201,9 @@ function billSetRecurringDate(b,key,paymentDate){
  if(billOccurrenceIndex(b,key)<0)throw Error('This payment no longer belongs to the recurring schedule. Change only this payment.');
  b.recurringDates??={};
  for(const k of Object.keys(b.recurringDates))if(k>=key)delete b.recurringDates[k];
+ // An explicit schedule shift supersedes old one-off due dates for subsequent
+ // unpaid occurrences on this recurrence. Never remove paid or retired keys.
+ for(const k of Object.keys(b.paymentDates||{}))if(k>=key&&!b.paid?.[k]&&billOccurrenceIndex(b,k)>=0)delete b.paymentDates[k];
  b.recurringDates[key]=paymentDate;
 }
 // Offer explicit correction of historical manual entries without changing amounts, schedules, or paid status.
@@ -245,8 +248,16 @@ function saveBillOccurrence(b,key,values){
  if(wasPaid&&Math.round(oldFull*100)!==Math.round(full*100))b.cashPaidAmounts[key]=full;
  if(values.markPaid)billSetPaid(b,key,true,values.cashDate);
  // A plan edit may not debit a single cent from unrelated paid history.
- if(wasPaid&&values.actualPaymentDate!=null&&values.actualPaymentDate!==billCashDate(original,key)){if(!billDateValid(values.actualPaymentDate)||values.actualPaymentDate>billISO(new Date()))throw Error('Enter a valid actual payment date on or before today.');b.cashPaidDates[key]=values.actualPaymentDate;b.cashPaidSources??={};b.cashPaidSources[key]='explicit'}
- const except=wasPaid&&((Math.round(oldFull*100)!==Math.round(full*100)||values.actualPaymentDate!=null&&values.actualPaymentDate!==billCashDate(original,key)))||values.markPaid&&!wasPaid?key:undefined;
+ // Saving a paid occurrence with the visible actual date explicitly confirms
+ // both values, even when they are unchanged. Never confirm other occurrences.
+ const confirmsPayment=wasPaid&&values.actualPaymentDate!=null;
+ if(confirmsPayment){
+  if(!billDateValid(values.actualPaymentDate)||values.actualPaymentDate>billISO(new Date()))throw Error('Enter a valid actual payment date on or before today.');
+  b.cashPaidDates[key]=values.actualPaymentDate;b.cashPaidAmounts[key]=full;b.cashPaidSources??={};b.cashPaidSources[key]='explicit';
+ }
+ const cashChanged=wasPaid&&(billCashDate(original,key)!==billCashDate(b,key)||Math.round(billCashAmount(original,key)*100)!==Math.round(billCashAmount(b,key)*100));
+ const allowsCashChange=confirmsPayment||wasPaid&&Math.round(oldFull*100)!==Math.round(full*100);
+ const except=cashChanged&&allowsCashChange||values.markPaid&&!wasPaid?key:undefined;
  if(billCashSignature(original,except)!==billCashSignature(b,except))throw Error('Payment history would change unexpectedly. Nothing was saved.');
  Object.assign(original,b);
 }
@@ -351,7 +362,7 @@ function editBillAmount(x,markPaid=false){
   save.disabled=true;
   try{
    const amount=Number(f.elements.actual.value),full=shared?Number(f.elements.fullActual.value):amount;
-   if(b.paid?.[key]&&(Math.round(amount*100)!==Math.round(x.amount*100)||Math.round(full*100)!==Math.round(billFullAmount(b,key)*100))&&!confirm('Change the recorded amount of this already-paid bill? This will adjust your available funds.'))return;
+   if(b.paid?.[key]&&(Math.round(amount*100)!==Math.round(x.amount*100)||Math.round(full*100)!==Math.round(billFullAmount(b,key)*100)||Math.round(full*100)!==Math.round(billCashAmount(b,key)*100))&&!confirm('Confirm the paid amount of '+money(full)+'? The stored cash payment is '+money(billCashAmount(b,key))+'.'))return;
    if(x.paid&&cash.value!==billCashDate(b,key)&&!confirm('Change this one recorded payment date from '+billCashDate(b,key)+' to '+cash.value+'?'))return;
    const previous=structuredClone(b);
    saveBillOccurrence(b,key,{amount,full,actualPaymentDate:x.paid?cash.value:undefined,cashDate:markPaid?cash.value:undefined,paymentDate:f.elements.paymentDate.value,futureAmount:f.elements.futureAmount.checked,futureDate:f.elements.futureDate.checked,markPaid});

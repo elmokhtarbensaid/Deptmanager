@@ -109,4 +109,19 @@ test('Statement responsive styles are actual DOM styles, never embedded in a scr
  assert.match(style[1],/overflow-x:auto/);
  assert.match(html,/id="financeStatementPreview"/);
 });
+test('Save unchanged historical actual date and amount removes asterisk only for that record',()=>{
+ const old=ctx.data;ctx.data={cards:[],bills:[bill('rent','Home Rent','personal',1200,'2026-12-01',{paid:{'2026-12-01':true},paidDates:{'2026-12-01':'2026-12-01'}}),bill('old','Other','personal',390,'2026-12-02',{paid:{'2026-12-02':true},paidDates:{'2026-12-02':'2026-12-02'},cashPaidSources:{'2026-12-02':'inferred'},cashPaidDates:{'2026-12-02':'2026-12-02'},cashPaidAmounts:{'2026-12-02':390}})]};
+ try{
+  const report=id=>api.buildReport(api.collect(ctx.data,{type:'personal',from:'2026-12-01',to:'2026-12-31',billId:id},'2026-12-19'));
+  const rows=r=>r.sections.filter(s=>['Detailed bill schedule','Bill payment history'].includes(s.title));
+  assert(rows(report('rent')).every(s=>JSON.stringify(s.rows).includes('*')));
+  vm.runInContext("saveBillOccurrence(data.bills[0],'2026-12-01',{amount:1200,full:1200,paymentDate:'2026-12-01',actualPaymentDate:'2026-12-01'})",ctx);
+  assert.equal(ctx.data.bills[0].cashPaidSources['2026-12-01'],'explicit');assert.equal(ctx.data.bills[0].cashPaidAmounts['2026-12-01'],1200);
+  assert(rows(report('rent')).every(s=>!JSON.stringify(s.rows).includes('*')&&!s.note.includes('*')));
+  assert(rows(report('old')).every(s=>JSON.stringify(s.rows).includes('*')));
+  vm.runInContext("saveBillOccurrence(data.bills[1],'2026-12-02',{amount:390,full:390,paymentDate:'2026-12-02',actualPaymentDate:'2026-12-02'})",ctx);
+  assert(rows(report('old')).every(s=>!JSON.stringify(s.rows).includes('*')));
+  const snapshot=JSON.stringify(ctx.data);assert.throws(()=>vm.runInContext("saveBillOccurrence(data.bills[0],'2026-12-01',{amount:1200,full:1200,paymentDate:'2026-12-01',actualPaymentDate:'9999-12-01'})",ctx));assert.equal(JSON.stringify(ctx.data),snapshot);
+ }finally{ctx.data=old}
+});
 console.log(n+' statement tests passed.');

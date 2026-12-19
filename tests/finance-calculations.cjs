@@ -405,4 +405,22 @@ test('Planner cards show title and value only; all operational details remain in
  assert.equal(nodes.get('.planner-target-note').hidden,true);
  assert.equal(api.availableFunds(),523.50);
 });
+test('Shift re-saved December rental replaces already saved future unpaid overrides, preserves records',()=>{
+ const b=bill('Rental',425,'2026-12-01',{frequency:'weekly',paid:{'2026-12-08':true,'2027-01-12':true},actual:{'2026-12-08':400,'2026-12-22':390,'2027-01-12':375},paymentDates:{'2026-12-08':'2026-12-09','2026-12-15':'2026-12-21','2026-12-22':'2026-12-22','2026-12-29':'2026-12-30','2027-01-12':'2027-01-13','2026-12-20':'2026-12-20'},paidDates:{'2026-12-08':'2026-12-09','2027-01-12':'2027-01-13'},cashPaidDates:{'2026-12-08':'2026-12-08','2027-01-12':'2026-12-18'},cashPaidAmounts:{'2026-12-08':400,'2027-01-12':375},recurringDates:{'2026-12-15':'2026-12-21'}});
+ reset({bills:[b]},523.5);
+ const paid=JSON.stringify(b.paid),dates=JSON.stringify(b.cashPaidDates),amounts=JSON.stringify(b.cashPaidAmounts);
+ editOccurrence(b,'2026-12-15','2026-12-21',425,{futureDate:true});
+ assert.deepEqual(Array.from(api.billRows('2026-12-21','2027-01-11'),r=>[r.occurrenceDate,r.date,r.amount]),[['2026-12-15','2026-12-21',425],['2026-12-22','2026-12-28',390],['2026-12-29','2027-01-04',425],['2027-01-05','2027-01-11',425]]);
+ assert.equal(api.billScheduledDate(b,'2026-12-08'),'2026-12-09');assert.equal(api.billScheduledDate(b,'2027-01-12'),'2027-01-13');
+ assert.equal(JSON.stringify(b.paid),paid);assert.equal(JSON.stringify(b.cashPaidDates),dates);assert.equal(JSON.stringify(b.cashPaidAmounts),amounts);
+ assert.equal(b.paymentDates['2026-12-20'],'2026-12-20');assert.equal(b.start,'2026-12-01');assert.equal(api.availableFunds(),523.5);
+ const saved=JSON.parse(JSON.stringify(b));reset({bills:[saved]},523.5);
+ assert.equal(api.billRows('2026-12-28','2026-12-28')[0].amount,390);
+ assert.equal(api.billRows('2026-12-22','2026-12-22').length,0);
+});
+test('Single occurrence edit does not clear other unpaid overrides',()=>{
+ const b=bill('Rental',425,'2026-12-01',{frequency:'weekly',paymentDates:{'2026-12-22':'2026-12-23'}});
+ reset({bills:[b]});editOccurrence(b,'2026-12-15','2026-12-21',425);
+ assert.equal(api.billScheduledDate(b,'2026-12-22'),'2026-12-23');
+});
 console.log(tests+' finance calculation tests passed.');

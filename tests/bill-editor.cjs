@@ -25,4 +25,11 @@ assert.equal(changes,2);assert.equal(b.cashPaidDates['2026-06-12'],'2026-06-15')
 vm.runInContext("billSetPaid(data.bills[0],'2026-06-05',false);editBillAmount(billRows('2026-06-05','2026-06-05')[0],true)",ctx);
 assert.equal(elements.actualPaymentDate.value,'');click();assert.equal(changes,2);assert(opened);elements.actualPaymentDate.value='2026-06-09';click();assert.equal(b.cashPaidDates['2026-06-05'],'2026-06-09');assert.equal(changes,3);assert(!opened);
 vm.runInContext("editBillAmount(billRows('2026-06-22','2026-06-22')[0],true)",ctx);elements.actualPaymentDate.value='2026-06-22';const prior=JSON.stringify(b);saveFails=true;click();assert(opened);assert.equal(JSON.stringify(b),prior);assert.match(get('[data-bill-save-status]').textContent,/No bill payment changes were saved/);assert.equal(changes,3);
+saveFails=false;
+const home={id:'home',name:'Home Rent',category:'personal',amount:1200,start:'2026-12-01',frequency:'once',paid:{'2026-12-01':true},paidDates:{'2026-12-01':'2026-12-01'}};
+state.bills.push(home);
+vm.runInContext("editBillAmount(billRows('2026-12-01','2026-12-01').find(r=>r.b.id==='home'))",ctx);
+assert.equal(elements.actual.value,1200);assert.equal(elements.actualPaymentDate.value,'2026-12-01');click();
+assert.equal(home.cashPaidSources['2026-12-01'],'explicit');assert.equal(home.cashPaidDates['2026-12-01'],'2026-12-01');assert.equal(home.cashPaidAmounts['2026-12-01'],1200);assert.equal(changes,4);assert(!opened);
+console.log('PASS unchanged historical payment form confirms values');
 console.log('PASS explicit click handler: missing date visible error, exact screenshot save, due and actual dates separate, future shift, earlier payments unchanged, undo and enter a new date');
