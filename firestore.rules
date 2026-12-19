@@ -1,21 +1,28 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function statePath(uid) { return /databases/$(database)/documents/users/$(uid)/finance/state; }
+    function valid() {
+      return request.resource.data.keys().hasOnly(['payload','revision','updatedAt'])
+        && request.resource.data.keys().hasAll(['payload','revision','updatedAt'])
+        && request.resource.data.payload is string
+        && request.resource.data.payload.size() <= 900000
+        && request.resource.data.revision is int
+        && request.resource.data.updatedAt == request.time;
+    }
     match /users/{uid}/finance/state {
-      function owner() {
-        return request.auth != null && request.auth.uid == uid;
-      }
-      function valid() {
-        return request.resource.data.keys().hasOnly(['payload','revision','updatedAt'])
-          && request.resource.data.keys().hasAll(['payload','revision','updatedAt'])
-          && request.resource.data.payload is string
-          && request.resource.data.payload.size() <= 900000
-          && request.resource.data.revision is int
-          && request.resource.data.updatedAt == request.time;
-      }
-      allow get: if owner();
-      allow create: if owner() && valid() && request.resource.data.revision == 1;
-      allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;
+      allow get: if owner(uid);
+      allow create: if owner(uid) && valid() && request.resource.data.revision == 1;
+      allow update: if owner(uid) && valid() && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
+    match /users/{uid}/finance/{slot} {
+      function isBackup() { return slot.matches('backup-[0-4]'); }
+      allow get: if owner(uid) && isBackup();
+      allow create, update: if owner(uid) && isBackup() && exists(statePath(uid))
+        && request.resource.data == get(statePath(uid)).data
+        && getAfter(statePath(uid)).data.revision == request.resource.data.revision + 1;
       allow list, delete: if false;
     }
   }
