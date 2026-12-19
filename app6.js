@@ -61,38 +61,43 @@ function buildReport(m,selected=defaults){
  const table=(title,headers,widths,rows,note='',right=[])=>sections.push({kind:'table',title,headers,widths,rows,note,right});
  const bars=(title,data)=>sections.push({kind:'chart',title,data});
  const add=(label,amount)=>summary.push([label,f(amount)]);
- const t=m.totals;
+ const t=m.totals,showShared=m.billsEnabled&&include('shared')&&(m.shared.length>0||m.receipts.length>0);
  if(m.billsEnabled){
-   add('Scheduled bills - your share',t.due);add('Scheduled bills - full amount',t.full);add('Your share of bills paid by cutoff',t.paidDue);add('Unpaid bills - your share',t.unpaid);add('Unpaid due by cutoff - your share',t.overdue);
-   add('Recorded full bill payments in period',t.grossPaid);add('Reimbursements received in period',t.reimbursed);add('Net recorded bill outflow',t.net);
-   if(m.months.length>1)add('Average scheduled own share per included month',Math.round(t.due/m.months.length));
+   if(showShared){
+     add('Scheduled bills - your share',t.due);add('Scheduled bills - full amount',t.full);add('Your share of paid bills',t.paidDue);add('Unpaid bills - your share',t.unpaid);add('Past due - your share',t.overdue);add('Upcoming bills - your share',t.unpaid-t.overdue);
+     add('Full bill payments in period',t.grossPaid);add('Reimbursements received in period',t.reimbursed);add('Net bill outflow',t.net);
+     if(m.months.length>1)add('Average monthly bills - your share',Math.round(t.due/m.months.length));
+   }else{
+     add('Total bills',t.due);add('Total paid',t.paidDue);add('Total unpaid',t.unpaid);add('Unpaid bills already due',t.overdue);add('Upcoming bills',t.unpaid-t.overdue);
+     if(m.months.length>1)add('Average monthly bills',Math.round(t.due/m.months.length));
+   }
  }
- if(m.debtEnabled)add('Recorded credit card payments (separate)',t.debt);
- if(m.incomeEnabled)add('Recorded income received',t.income);
- if(m.savingsEnabled)add('Recorded savings contributions',t.savings);
- const detailNote='Scheduled totals use the bill date and your share. Actual payments and reimbursements use their recorded event dates. Unpaid status is as of '+m.cutoff+'. These are app records, not a verified bank or tax statement.';
+ if(m.debtEnabled)add('Credit card payments (separate)',t.debt);
+ if(m.incomeEnabled)add('Income received',t.income);
+ if(m.savingsEnabled)add('Savings contributions',t.savings);
+ const detailNote=(m.billsEnabled?(showShared?'Scheduled totals use the due date and your share. Payments and reimbursements use their actual dates. ':'Totals reflect bills scheduled in the selected period. Payment history uses actual payment dates and amounts, which may differ from scheduled bills. ')+'Bill status as of '+m.cutoff+'. ':'')+'These are app records, not a verified bank or tax statement.';
  table('Statement summary',['Measure','Amount'],[365,175],summary,detailNote,[1]);
  if(m.billsEnabled&&['bills','all'].includes(m.type)){
-   const rows=['Business','Personal'].map(c=>{const s=m.schedule.filter(r=>r.category===c),p=m.payments.filter(r=>r.category===c),r=m.receipts.filter(r=>r.category===c);return [c,f(total(s,'own')),f(total(s.filter(x=>!x.paid),'own')),f(total(p)),f(total(r)),f(total(p)-total(r))]});
-   table('Business and personal breakdown',['Category','Own bills due','Unpaid own','Full paid','Reimbursed','Net outflow'],[100,88,88,88,88,88],rows,'Separate recorded business and personal amounts; card repayments are excluded.',[1,2,3,4,5]);
+   const rows=['Business','Personal'].map(c=>{const s=m.schedule.filter(r=>r.category===c),p=m.payments.filter(r=>r.category===c),r=m.receipts.filter(r=>r.category===c);return showShared?[c,f(total(s,'own')),f(total(s.filter(x=>!x.paid),'own')),f(total(p)),f(total(r)),f(total(p)-total(r))]:[c,f(total(s,'own')),f(total(s.filter(x=>x.paid),'own')),f(total(s.filter(x=>!x.paid),'own'))]});
+   table('Business and personal breakdown',showShared?['Category','Own bills due','Unpaid own','Full paid','Reimbursed','Net outflow']:['Category','Total bills','Paid','Unpaid'],showShared?[100,88,88,88,88,88]:[180,120,120,120],rows,'Card repayments are excluded.',showShared?[1,2,3,4,5]:[1,2,3]);
  }
- if(m.billsEnabled&&include('monthly'))table('Monthly bill summary',['Month','Own bills due','Unpaid own','Full paid','Reimbursed','Net outflow'],[100,88,88,88,88,88],m.monthly.map(r=>[monthName(r.month),f(r.due),f(r.unpaid),f(r.grossPaid),f(r.received),f(r.net)]),'Payments and reimbursements are grouped by their actual recorded dates; due amounts by scheduled dates.',[1,2,3,4,5]);
+ if(m.billsEnabled&&include('monthly'))table('Monthly bill summary',showShared?['Month','Own bills due','Unpaid own','Full paid','Reimbursed','Net outflow']:['Month','Total bills','Paid','Unpaid'],showShared?[100,88,88,88,88,88]:[180,120,120,120],m.monthly.map(r=>showShared?[monthName(r.month),f(r.due),f(r.unpaid),f(r.grossPaid),f(r.received),f(r.net)]:[monthName(r.month),f(r.due),f(r.due-r.unpaid),f(r.unpaid)]),showShared?'Payments and reimbursements are grouped by actual dates; bills by due dates.':'Bills are grouped by their current due dates.',showShared?[1,2,3,4,5]:[1,2,3]);
  if((m.debtEnabled||m.incomeEnabled||m.savingsEnabled)&&include('monthly')){
    const fields=[['Month','month'],...(m.incomeEnabled?[['Income received','income']]:[]),...(m.debtEnabled?[['Card payments','debt']]:[]),...(m.savingsEnabled?[['Savings contributions','savings']]:[])];
    const widths=[120,...Array(fields.length-1).fill(420/(fields.length-1))];
    table('Monthly recorded activity',fields.map(x=>x[0]),widths,m.monthly.map(r=>fields.map((x,i)=>i?f(r[x[1]]):monthName(r.month))),'Card repayments and savings are reported separately, not added to bill expenses.',fields.slice(1).map((_,i)=>i+1));
  }
  if(include('charts')){
-   const values=m.billsEnabled?['Recorded full bill payments','grossPaid']:m.incomeEnabled?['Recorded income received','income']:m.debtEnabled?['Recorded credit card payments','debt']:['Recorded savings contributions','savings'];
+   const values=m.billsEnabled?[showShared?'Full bill payments':'Bill payments','grossPaid']:m.incomeEnabled?['Recorded income received','income']:m.debtEnabled?['Recorded credit card payments','debt']:['Recorded savings contributions','savings'];
    for(let i=0;i<m.monthly.length;i+=12)bars(values[0]+' by month',m.monthly.slice(i,i+12).map(r=>[monthName(r.month),r[values[1]]]));
  }
- if(m.billsEnabled&&include('billSummary'))table('Bill-by-bill breakdown',['Bill / category','Own due','Unpaid own','Full paid','Received','Payments'],[174,76,76,76,76,62],m.groups.map(r=>[r.name+'\n'+r.category,f(r.due),f(r.unpaid),f(r.grossPaid),f(r.received),String(r.paymentCount)]),'Payments and receipts can relate to bills scheduled outside this period.',[1,2,3,4,5]);
- const dueRows=rows=>rows.map(r=>[r.name+'\n'+r.category+(r.key!==r.date?' / Original '+r.key:''),r.date,f(r.own),f(r.full),r.paidDate||'-',r.status+(r.estimated?' / Estimated':'')]);
- const dueWidths=[160,77,76,76,77,74],dueHeads=['Bill / category','Bill date','Your share','Full amount','Paid date','Status'];
- if(m.billsEnabled&&include('schedule'))table('Detailed bill schedule',dueHeads,dueWidths,dueRows(m.schedule),'Paid date is the recorded cash date, or the legacy saved date when no cash snapshot exists. Estimated amounts are not confirmed payments.',[2,3]);
- if(m.billsEnabled&&include('payments'))table('Recorded bill payment history',['Payment date','Bill / category','Bill date','Full paid','Record'],[80,205,80,90,85],m.payments.map(r=>[r.date,r.name+'\n'+r.category,r.due,f(r.amount),r.legacy?'Legacy':'Recorded']),'Legacy records may rely on the available historical payment date or amount rather than a separate cash snapshot.',[3]);
- if(m.billsEnabled&&include('unpaid'))table('Unpaid and upcoming bills',dueHeads,dueWidths,dueRows(m.schedule.filter(r=>!r.paid)),'Includes unpaid bills scheduled in the selected range, not outstanding bills from earlier periods.',[2,3]);
- if(m.billsEnabled&&include('shared')){
+ if(m.billsEnabled&&include('billSummary'))table('Bill-by-bill breakdown',showShared?['Bill / category','Own due','Unpaid own','Full paid','Received','Payments']:['Bill / category','Total bills','Paid','Unpaid','Payments'],showShared?[174,76,76,76,76,62]:[200,90,90,90,70],m.groups.map(r=>showShared?[r.name+'\n'+r.category,f(r.due),f(r.unpaid),f(r.grossPaid),f(r.received),String(r.paymentCount)]:[r.name+'\n'+r.category,f(r.due),f(r.due-r.unpaid),f(r.unpaid),String(r.paymentCount)]),showShared?'Payments and receipts can relate to bills scheduled outside this period.':'Payment counts use actual payment dates, including payments for bills due outside the period.',showShared?[1,2,3,4,5]:[1,2,3,4]);
+ const dueRows=rows=>rows.map(r=>[r.name+'\n'+r.category,r.date,f(r.own),...(showShared?[f(r.full)]:[]),r.paidDate||'-',r.status+(r.estimated?' / Estimated':'')]);
+ const dueWidths=showShared?[160,77,76,76,77,74]:[220,80,80,80,80],dueHeads=['Bill / category','Due date',...(showShared?['Your share','Full amount']:['Amount']),'Payment date','Status'],dueRight=showShared?[2,3]:[2];
+ if(m.billsEnabled&&include('schedule'))table('Detailed bill schedule',dueHeads,dueWidths,dueRows(m.schedule),'Payment date uses the saved payment date. Older entries without a separate payment date use the available historical date. Estimated amounts are not confirmed payments.',dueRight);
+ if(m.billsEnabled&&include('payments'))table('Bill payment history',['Payment date','Bill / category','Due date',showShared?'Full paid':'Amount paid'],[90,250,90,110],m.payments.map(r=>[r.date,r.name+'\n'+r.category,r.due,f(r.amount)]),'Payments may relate to bills due outside the selected period. Older entries may use the available historical date or amount.',[3]);
+ if(m.billsEnabled&&include('unpaid'))table('Unpaid and upcoming bills',dueHeads,dueWidths,dueRows(m.schedule.filter(r=>!r.paid)),'Includes unpaid bills scheduled in the selected range, not outstanding bills from earlier periods.',dueRight);
+ if(showShared){
    table('Shared bill breakdown',['Bill / date','Full bill','Your share','Others share','Received by cutoff','Outstanding'],[145,75,75,80,90,75],m.shared.map(r=>[r.name+'\n'+r.date,f(r.full),f(r.own),f(r.full-r.own),f(r.received),f(r.outstanding)]),'For shared occurrences relevant to the period. Received by cutoff can include receipts from before the period; outstanding is not an additional bill expense.',[1,2,3,4,5]);
    table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date,r.name+'\n'+r.category,r.due,f(r.amount)]),'Only reimbursements with receipt dates in the selected period.',[3]);
  }
