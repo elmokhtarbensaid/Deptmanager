@@ -7,26 +7,59 @@ const FIREBASE_CONFIG={
   "messagingSenderId": "990437896599",
   "appId": "1:990437896599:web:fb13725b6fb9a95ce054d2"
 };
-const LOCAL_KEY="creditCardManagerDatabaseV2",META_KEY="creditCardManagerFirebaseSyncV1";
+const LOCAL_KEY=window.PFM_TEST_MODE?"pfm-integrity-test-169":"creditCardManagerDatabaseV2",META_KEY=window.PFM_TEST_MODE?LOCAL_KEY+"-meta":"creditCardManagerFirebaseSyncV1",BACKUP_KEY=LOCAL_KEY+"-backups";
+let databaseBlocked=false,blockedRaw=null;
 let user=null,auth=null,db=null,fb=null,channel=null,saveTimer=null,databaseReady=false;
 let localRevision=0,savedRevision=0,cloudWrite=Promise.resolve(),loadingCloud=false,cloudReady=false,remoteRevision=0,localUid=null,writeInFlight=false,cloudConflict=false;
 let fundsMigrationPending=false;
 let isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-function saveLocal(){try{localStorage.setItem(LOCAL_KEY,JSON.stringify(data));localStorage.setItem(META_KEY,JSON.stringify({uid:localUid,revision:remoteRevision,dirty:localRevision>savedRevision}));return true}catch(e){console.warn("Could not save local database:",e);return false}}
+function backupLocal(raw,reason){
+ if(!raw)return;
+ const rows=JSON.parse(localStorage.getItem(BACKUP_KEY)||'[]');
+ if(rows[0]?.payload===raw)return;
+ const next=[{date:new Date().toISOString(),reason,payload:raw},...rows].slice(0,3);
+ // If storage is full the original database must remain unchanged.
+ localStorage.setItem(BACKUP_KEY,JSON.stringify(next));
+}
+function saveLocal(){if(databaseBlocked)return false;try{
+ const payload=JSON.stringify(data),old=localStorage.getItem(LOCAL_KEY);
+ if(old&&old!==payload)backupLocal(old,'Before local save');
+ localStorage.setItem(LOCAL_KEY,payload);localStorage.setItem(META_KEY,JSON.stringify({uid:localUid,revision:remoteRevision,dirty:localRevision>savedRevision}));return true
+ }catch(e){console.warn("Could not save local database:",e);return false}}
+function exportLocalBackups(){try{const rows=JSON.parse(localStorage.getItem(BACKUP_KEY)||'[]');const raw=blockedRaw;if(raw)rows.unshift({date:new Date().toISOString(),reason:'Blocked data',payload:raw});if(!rows.length){alert('No previous local versions yet.');return}const blob=new Blob([JSON.stringify(rows.map(r=>{try{return {...r,data:JSON.parse(r.payload)}}catch{return {...r,data:null}}}),null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='PFM-local-backups.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){alert('Could not export backup: '+e.message)}}
+async function exportCloudBackups(){
+ if(window.PFM_TEST_MODE||!user||!fb){alert('Cloud backup export unavailable in this offline test or signed-out session.');return}
+ const uid=user.uid;try{const snapshots=await Promise.all(Array.from({length:5},(_,i)=>fb.getDocFromServer(fb.doc(db,'users',uid,'finance','backup-'+i))));if(user?.uid!==uid)return;const rows=snapshots.filter(s=>s.exists()).map(s=>({revision:s.data().revision,data:validSnapshot(s.data())})).sort((a,b)=>b.revision-a.revision);if(!rows.length){alert('No cloud backup revisions yet.');return}const blob=new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='PFM-cloud-backups.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){alert('Cloud backup export failed: '+e.message)}
+}
+function validateFinancialData(state){
+ if(!state||typeof state!=='object'||!Array.isArray(state.cards))throw Error('Database must contain a cards array.');
+ for(const k of ['bills','cards','expenses','goals','incomes','oneTimeExpenses'])if(state[k]!=null&&!Array.isArray(state[k]))throw Error('Invalid '+k+' collection. Original records are protected.');
+ for(const b of state.bills||[])if(!b||typeof b.name!=='string'||!Number.isFinite(Number(b.amount))||Number(b.amount)<0||!billDateValid(b.start)||!['daily','weekly','monthly','yearly','once'].includes(b.frequency))throw Error('Invalid bill record: '+(b?.name||'unnamed')+'. Original records are protected.');
+ for(const c of state.cards){if(!c||typeof c!=='object'||c.transactions!=null&&!Array.isArray(c.transactions))throw Error('Invalid card transactions.');for(const t of c.transactions||[])if(!t||!billDateValid(t.date)||t.amount==null||!Number.isFinite(Number(t.amount))||Number(t.amount)<0)throw Error('Invalid credit card transaction; original record protected.')}
+ for(const b of state.bills||[])for(const [key,paid] of Object.entries(b.paid||{}))if(paid&&!billDateValid(key))throw Error('Invalid paid occurrence date on '+b.name+'; original record protected.');
+ return state;
+}
 function toast(message){const el=document.createElement("div");el.textContent=message;el.style.cssText="position:fixed;right:20px;bottom:20px;background:#111;color:#fff;padding:12px 16px;border-radius:10px;z-index:9999;box-shadow:0 4px 18px rgba(0,0,0,.25);font:14px system-ui,sans-serif";document.body.appendChild(el);setTimeout(()=>el.remove(),2200)}
-function normalize(){const migrated=Number.isFinite(data.fundsBalance?.offset)&&!Number.isFinite(data.fundsBalance?.manualAmount);data={version:1,fundsBalance:data.fundsBalance??null,incomes:Array.isArray(data.incomes)?data.incomes:[],legacyExpenseArchive:Array.isArray(data.legacyExpenseArchive)?data.legacyExpenseArchive:[],payoffSettings:data.payoffSettings&&typeof data.payoffSettings==='object'?data.payoffSettings:null,bills:Array.isArray(data.bills)?data.bills.filter(b=>b&&typeof b.name==='string'&&Number.isFinite(Number(b.amount))&&Number(b.amount)>=0&&/^\d{4}-\d{2}-\d{2}$/.test(b.start)&&['daily','weekly','monthly','yearly','once'].includes(b.frequency)).map(b=>({...b,id:b.id||uid('bill'),category:b.category==='business'?'business':'personal',includePlanner:b.includePlanner!==false,amount:Number(b.amount),paid:b.paid&&typeof b.paid==='object'?b.paid:{}})):[],cards:Array.isArray(data.cards)?data.cards.map(c=>({...c,startingBalance:Number(c.startingBalance||0),creditLimit:Number(c.creditLimit||0),apr:Number(c.apr||0),minimumPayment:Number(c.minimumPayment||0),dueDay:c.dueDay?Number(c.dueDay):null,closingDay:c.closingDay?Number(c.closingDay):null,transactions:Array.isArray(c.transactions)?c.transactions.map(t=>({...t,amount:Number(t.amount||0)})):[]})):[],expenses:Array.isArray(data.expenses)?data.expenses.map(x=>({...x,amount:Number(x.amount||0),frequency:['daily','weekly','monthly'].includes(x.frequency)?x.frequency:'monthly'})):[],goals:Array.isArray(data.goals)?data.goals.map(x=>({...x,target:Number(x.target||0),current:Number(x.current||0),deadline:x.deadline||''})):[],workDaysPerWeek:Math.max(1,Math.min(7,Math.floor(Number(data.workDaysPerWeek)||6))),workWeek:Array.isArray(data.workWeek)?[...new Set(data.workWeek.filter(d=>Number.isInteger(d)&&d>=0&&d<=6))]:null,workDateOverrides:Object.fromEntries(Object.entries(data.workDateOverrides&&typeof data.workDateOverrides==='object'?data.workDateOverrides:{}).filter(([day,value])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&typeof value==='boolean')),oneTimeExpenses:Array.isArray(data.oneTimeExpenses)?data.oneTimeExpenses.map(x=>({...x,amount:Number(x.amount)||0,date:x.date||''})):[],minimumAmountOverrides:Object.fromEntries(Object.entries(data.minimumAmountOverrides||{}).filter(([key,value])=>/\|\d{4}-\d{2}-\d{2}$/.test(key)&&Number.isFinite(Number(value))&&Number(value)>=0).map(([key,value])=>[key,Math.round(Number(value)*100)/100])),minimumCycleOverrides:Object.fromEntries(Object.entries(data.minimumCycleOverrides||{}).filter(([key,value])=>/\|\d{4}-\d{2}-\d{2}$/.test(key)&&value===true)),payoffCardAdjustments:Object.fromEntries(Object.entries(data.payoffCardAdjustments||{}).filter(([key,values])=>/^(weekly|monthly):[1-9]\d*$/.test(key)&&values&&typeof values==='object'&&!Array.isArray(values)).map(([key,values])=>[key,Object.fromEntries(Object.entries(values).filter(([id,amount])=>id&&Number.isFinite(Number(amount))&&Number(amount)>=0).map(([id,amount])=>[id,Math.round(Number(amount)*100)/100]))])),payoffAdjustments:Object.fromEntries(['weekly','monthly'].map(f=>[f,(Array.isArray(data.payoffAdjustments?.[f])?data.payoffAdjustments[f]:[]).filter(a=>Number.isInteger(Number(a.period))&&Number(a.period)>0&&Number.isFinite(Number(a.amount))&&Number(a.amount)>0).map(a=>({period:Number(a.period),amount:Number(a.amount),scope:a.scope==='once'?'once':'future'}))]))};data.fundsBalance=manualFundsRecord(data);return migrated}
+function normalize(){validateFinancialData(data);const original=data;const migrated=Number.isFinite(data.fundsBalance?.offset)&&!Number.isFinite(data.fundsBalance?.manualAmount);data={...data,version:data.version??1,fundsBalance:data.fundsBalance??null,incomes:Array.isArray(data.incomes)?data.incomes:[],legacyExpenseArchive:Array.isArray(data.legacyExpenseArchive)?data.legacyExpenseArchive:[],payoffSettings:data.payoffSettings&&typeof data.payoffSettings==='object'?data.payoffSettings:null,bills:Array.isArray(data.bills)?data.bills.filter(b=>b&&typeof b.name==='string'&&Number.isFinite(Number(b.amount))&&Number(b.amount)>=0&&/^\d{4}-\d{2}-\d{2}$/.test(b.start)&&['daily','weekly','monthly','yearly','once'].includes(b.frequency)).map(b=>({...b,id:b.id||uid('bill'),category:b.category==='business'?'business':'personal',includePlanner:b.includePlanner!==false,amount:Number(b.amount),paid:b.paid&&typeof b.paid==='object'?b.paid:{}})):[],cards:Array.isArray(data.cards)?data.cards.map(c=>({...c,startingBalance:Number(c.startingBalance||0),creditLimit:Number(c.creditLimit||0),apr:Number(c.apr||0),minimumPayment:Number(c.minimumPayment||0),dueDay:c.dueDay?Number(c.dueDay):null,closingDay:c.closingDay?Number(c.closingDay):null,transactions:Array.isArray(c.transactions)?c.transactions.map(t=>({...t,amount:Number(t.amount||0)})):[]})):[],expenses:Array.isArray(data.expenses)?data.expenses.map(x=>({...x,amount:Number(x.amount||0),frequency:['daily','weekly','monthly'].includes(x.frequency)?x.frequency:'monthly'})):[],goals:Array.isArray(data.goals)?data.goals.map(x=>({...x,target:Number(x.target||0),current:Number(x.current||0),deadline:x.deadline||''})):[],workDaysPerWeek:Math.max(1,Math.min(7,Math.floor(Number(data.workDaysPerWeek)||6))),workWeek:Array.isArray(data.workWeek)?[...new Set(data.workWeek.filter(d=>Number.isInteger(d)&&d>=0&&d<=6))]:null,workDateOverrides:Object.fromEntries(Object.entries(data.workDateOverrides&&typeof data.workDateOverrides==='object'?data.workDateOverrides:{}).filter(([day,value])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&typeof value==='boolean')),oneTimeExpenses:Array.isArray(data.oneTimeExpenses)?data.oneTimeExpenses.map(x=>({...x,amount:Number(x.amount)||0,date:x.date||''})):[],minimumAmountOverrides:Object.fromEntries(Object.entries(data.minimumAmountOverrides||{}).filter(([key,value])=>/\|\d{4}-\d{2}-\d{2}$/.test(key)&&Number.isFinite(Number(value))&&Number(value)>=0).map(([key,value])=>[key,Math.round(Number(value)*100)/100])),minimumCycleOverrides:Object.fromEntries(Object.entries(data.minimumCycleOverrides||{}).filter(([key,value])=>/\|\d{4}-\d{2}-\d{2}$/.test(key)&&value===true)),payoffCardAdjustments:Object.fromEntries(Object.entries(data.payoffCardAdjustments||{}).filter(([key,values])=>/^(weekly|monthly):[1-9]\d*$/.test(key)&&values&&typeof values==='object'&&!Array.isArray(values)).map(([key,values])=>[key,Object.fromEntries(Object.entries(values).filter(([id,amount])=>id&&Number.isFinite(Number(amount))&&Number(amount)>=0).map(([id,amount])=>[id,Math.round(Number(amount)*100)/100]))])),payoffAdjustments:Object.fromEntries(['weekly','monthly'].map(f=>[f,(Array.isArray(data.payoffAdjustments?.[f])?data.payoffAdjustments[f]:[]).filter(a=>Number.isInteger(Number(a.period))&&Number(a.period)>0&&Number.isFinite(Number(a.amount))&&Number(a.amount)>=0).map(a=>({period:Number(a.period),amount:Number(a.amount),scope:a.scope==='once'?'once':'future'}))]))};data.fundsBalance=manualFundsRecord(data);
+ for(const k of ['bills','cards','expenses','goals','incomes','oneTimeExpenses'])if((original[k]||[]).length!==data[k].length){data=original;throw Error('Normalization would remove '+k+'; no changes saved.')}
+ for(const k of ['minimumAmountOverrides','minimumCycleOverrides','payoffCardAdjustments','workDateOverrides'])if(Object.keys(original[k]||{}).length!==Object.keys(data[k]||{}).length){data=original;throw Error('Normalization would remove '+k+'; no changes saved.')}
+ for(const k of ['weekly','monthly'])if((original.payoffAdjustments?.[k]||[]).length!==data.payoffAdjustments[k].length){data=original;throw Error('Normalization would remove payment adjustments; no changes saved.')}
+ return migrated}
 function changed(){render();autoSaveDatabase()}
 function autoSaveDatabase(){
+  if(databaseBlocked){setStatus('Data protection: saving is blocked. Export a backup and resolve the invalid records.',false);return;}
   if(!data.payoffSettings)data.payoffSettings={frequency:$('#payoffFrequency').value,payment:$('#customPayment').value,startDate:$('#firstPaymentDate').value};
   localRevision++;const ok=saveLocal();notifyDebt(ok?'Changes saved on this device.':'Local save failed.',ok?'success':'error');
-  clearTimeout(saveTimer);if(user&&cloudReady&&!cloudConflict)saveTimer=setTimeout(()=>saveCloud(),400);
+  clearTimeout(saveTimer);if(ok&&user&&cloudReady&&!cloudConflict)saveTimer=setTimeout(()=>saveCloud(),400);
   else setStatus("Saved on this device. Cloud sync is not ready.",false);
 }
 function cloudRef(uid){return fb.doc(db,"users",uid,"finance","state")}
+function cloudBackupRef(uid,revision){return fb.doc(db,'users',uid,'finance','backup-'+(revision%5))}
 function validSnapshot(value){if(!value||!Number.isInteger(value.revision)||value.revision<1||typeof value.payload!=="string")throw new Error("Invalid cloud database");const next=JSON.parse(value.payload);if(!next||!Array.isArray(next.cards))throw new Error("Invalid cloud records");return next;}
 function applyRemote(snap){
-  const value=snap.data(),next=validSnapshot(value);
-  data=next;fundsMigrationPending=normalize();applyFinanceSettings();localUid=user.uid;remoteRevision=value.revision;localRevision=fundsMigrationPending?1:0;savedRevision=0;cloudConflict=false;saveLocal();queueFundsMigration();
+  const value=snap.data(),next=validSnapshot(value),previous=data;
+  try{backupLocal(localStorage.getItem(LOCAL_KEY),'Before applying cloud data');data=next;fundsMigrationPending=normalize();}catch(e){data=previous;cloudConflict=true;throw e;}
+  databaseBlocked=false;blockedRaw=null;applyFinanceSettings();localUid=user.uid;remoteRevision=value.revision;localRevision=fundsMigrationPending?1:0;savedRevision=0;cloudConflict=false;saveLocal();queueFundsMigration();
   render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Cloud sync: loaded.",true);
 }
 function queueFundsMigration(){
@@ -35,17 +68,19 @@ function queueFundsMigration(){
 }
 async function saveCloud(){
   clearTimeout(saveTimer);
-  if(!user||!fb||!cloudReady||cloudConflict|| (localUid&&localUid!==user.uid)){setStatus("Cloud not ready or a conflict exists. Export a backup before resolving.",false);return false}
-  const uid=user.uid,revision=localRevision,payload=JSON.stringify(data);
-  if(new TextEncoder().encode(payload).length>900000){setStatus("Cloud data exceeds the safe size limit. Export a backup.",false);return false}
+  if(databaseBlocked||!user||!fb||!cloudReady||cloudConflict|| (localUid&&localUid!==user.uid)){setStatus("Cloud not ready or a conflict exists. Export a backup before resolving.",false);return false}
+  const uid=user.uid;let revision=localRevision;
   const operation=async()=>{
-    if(!user||user.uid!==uid||!cloudReady||cloudConflict)return false;
-    const expected=remoteRevision;writeInFlight=true;setStatus("Cloud sync: saving…",false);
+    if(databaseBlocked||!user||user.uid!==uid||!cloudReady||cloudConflict)return false;
+    revision=localRevision;try{validateFinancialData(data)}catch(e){setStatus(e.message,false);return false}const payload=JSON.stringify(data);
+    if(new TextEncoder().encode(payload).length>900000){setStatus('Cloud data exceeds the safe size limit. Export a backup.',false);return false}
+    const expected=remoteRevision;if(expected>0&&revision<=savedRevision)return true;writeInFlight=true;setStatus("Cloud sync: saving…",false);
     try{
       const next=await fb.runTransaction(db,async tx=>{
         const ref=cloudRef(uid);const current=await tx.get(ref);
         const actual=current.exists()?current.data().revision:0;
         if(actual!==expected)throw new Error("CLOUD_CONFLICT");
+        if(current.exists()){validSnapshot(current.data());tx.set(cloudBackupRef(uid,actual),current.data())}
         tx.set(ref,{payload,revision:expected+1,updatedAt:fb.serverTimestamp()});return expected+1;
       });
       if(!user||user.uid!==uid)return false;
@@ -63,7 +98,7 @@ async function saveCloud(){
   return ok;
 }
 async function loadCloud({discardLocal=false}={}){
-  if(!user||!fb)return;
+  if(databaseBlocked||!user||!fb)return;
   const uid=user.uid;cloudReady=false;fundsMigrationPending=false;loadingCloud=true;setStatus("Cloud sync: loading…",false);
   if(channel){channel();channel=null}
   try{
@@ -95,7 +130,7 @@ function subscribe(){
     try{
       const value=snap.data();validSnapshot(value);
       if(value.revision===remoteRevision)return;
-      if(localRevision>savedRevision){cloudConflict=true;setStatus("Cloud changed on another device. Export local data before reloading cloud.",false);return}
+      if(localRevision>savedRevision||document.querySelector('dialog[open],.modal:not(.hidden)')){cloudConflict=true;setStatus("Cloud changed on another device. Export local data before reloading cloud.",false);return}
       applyRemote(snap);
     }catch(e){setStatus("Could not read cloud records: "+e.message,false)}
   },error=>setStatus("Cloud listener failed: "+error.message,false));
@@ -105,27 +140,32 @@ async function signUp(){appPrivacy.beginSignIn();try{await fb.createUserWithEmai
 async function syncNow(){
   if(cloudConflict){
     if(!confirm("Local and cloud data differ. Download a backup of local data, then reload the cloud version?"))return;
-    download();cloudConflict=false;await loadCloud({discardLocal:true});return;
+    try{backupLocal(localStorage.getItem(LOCAL_KEY)||JSON.stringify(data),'Before resolving cloud conflict')}catch(e){alert('Backup failed; cloud reload canceled.');return}download();cloudConflict=false;await loadCloud({discardLocal:true});return;
   }
   if(!cloudReady){await loadCloud();if(!cloudReady||cloudConflict)return}
   await saveCloud();
 }
 function openFile(){const input=$("#jsonFileInput");input.click()}
-async function importJson(file){try{const imported=JSON.parse(await file.text());if(!imported||typeof imported!=="object"||!Array.isArray(imported.cards))throw new Error("JSON must contain a cards array");data=imported;normalize();databaseReady=true;changed();toast(user?"Imported and syncing to cloud":"Imported locally")}catch(e){alert("Could not import JSON: "+e.message)}}
+async function importJson(file){const previous=data,previousBlocked=databaseBlocked,previousRaw=blockedRaw,previousRevision=localRevision;try{
+ const imported=JSON.parse(await file.text());validateFinancialData(imported);
+ if(!confirm('Replace this device’s financial records with the selected JSON? A backup of the current records will be preserved first.'))return;
+ backupLocal(blockedRaw||localStorage.getItem(LOCAL_KEY)||JSON.stringify(previous),'Before JSON import');
+ data=imported;normalize();databaseBlocked=false;blockedRaw=null;databaseReady=true;clearTimeout(saveTimer);localRevision++;if(!saveLocal())throw Error('Local save failed. Original records preserved.');render();setStatus('Imported locally. Use Sync Now to upload after reviewing.',true);
+ }catch(e){data=previous;databaseBlocked=previousBlocked;blockedRaw=previousRaw;localRevision=previousRevision;alert('Could not import JSON: '+e.message)}}
 async function saveFile(){saveLocal();if(user){await saveCloud()}else{download();setStatus("Saved locally and exported as JSON. Sign in to sync.",true)}}
-function download(){const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="credit-card-manager.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function download(){const blob=new Blob([blockedRaw||JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="credit-card-manager.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function loadLocalOrStarter(){
   try{
     const saved=localStorage.getItem(LOCAL_KEY),meta=JSON.parse(localStorage.getItem(META_KEY)||"{}");
-    if(saved){data=JSON.parse(saved);const migrated=normalize();applyFinanceSettings();localUid=meta.uid||null;remoteRevision=Number(meta.revision)||0;localRevision=(meta.dirty||!meta.uid)?1:0;savedRevision=0;databaseReady=true;if(migrated)saveLocal();render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Local database loaded. Sign in to sync.",true);return}
-  }catch(e){console.warn(e)}
-  data=structuredClone(DEFAULT);normalize();databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Ready. Sign in or import your backup.",true);
+    if(saved){data=JSON.parse(saved);const migrated=normalize();applyFinanceSettings();localUid=meta.uid||null;remoteRevision=Number(meta.revision)||0;localRevision=(meta.dirty||!meta.uid)?1:0;savedRevision=0;databaseReady=true;if(migrated&&!saveLocal())throw Error('Could not preserve pre-migration backup.');render();if(typeof renderPlanner==="function")renderPlanner();setStatus("Local database loaded. Sign in to sync.",true);return}
+  }catch(e){console.warn(e);databaseBlocked=true;blockedRaw=localStorage.getItem(LOCAL_KEY);alert('Saved data could not be loaded safely. No writes are allowed. Export a backup before proceeding. '+e.message)}
+  data=structuredClone(DEFAULT);normalize();databaseReady=true;render();if(typeof renderPlanner==="function")renderPlanner();setStatus(databaseBlocked?'Data protection: saved records were preserved. Export backup; saving blocked.':'Ready. Sign in or import your backup.',!databaseBlocked);
 }
 
 // Remember interface preferences on this device, separate from financial cloud data.
 let payoffRenderTimer;
 function queuePayoffRender(){clearTimeout(payoffRenderTimer);payoffRenderTimer=setTimeout(()=>{if(!document.querySelector('#payoff.active'))return;try{calculatePayoff()}catch(e){console.error('Payoff calculation failed',e);document.querySelector('#amortizationTable').textContent='Unable to calculate payoff. Check payment settings and try again.'}},50);}
-const UI_PREFS_KEY="creditCardManagerUiPreferencesV1";
+const UI_PREFS_KEY=window.PFM_TEST_MODE?'pfm-test-ui-169':'creditCardManagerUiPreferencesV1';
 function readUiPrefs(){try{const p=JSON.parse(localStorage.getItem(UI_PREFS_KEY)||"{}");return p&&typeof p==="object"?p:{}}catch(e){return {}}}
 function applyFinanceSettings(){const s=data.payoffSettings;if(!s)return;if(['weekly','monthly'].includes(s.frequency))$('#payoffFrequency').value=s.frequency;if(s.payment!==undefined&&Number.isFinite(Number(s.payment)))$('#customPayment').value=s.payment;if(typeof s.startDate==='string')$('#firstPaymentDate').value=s.startDate;saveUiPrefs()}
 function saveFinanceSettings(){if(!databaseReady)return;data.payoffSettings={frequency:$('#payoffFrequency').value,payment:$('#customPayment').value,startDate:$('#firstPaymentDate').value};changed()}
@@ -170,7 +210,7 @@ $("#jsonFileInput").accept=".json,application/json";
 
 // A device-local privacy screen, independent of financial records and Firebase credentials.
 const appPrivacy=(()=>{
-  const keyPrefix='financeAppUnlockV1:',sessionKey='financeAppLastSignedInV1';
+  const keyPrefix=window.PFM_TEST_MODE?'pfm-test-unlock-169:':'financeAppUnlockV1:',sessionKey=window.PFM_TEST_MODE?'pfm-test-session-169':'financeAppLastSignedInV1';
   const lockDialog=$('#appUnlockDialog'),setupDialog=$('#appUnlockSettingsDialog'),loginDialog=$('#authDialog');
   const lockInput=$('#appUnlockCode'),lockError=$('#appUnlockError'),lockSubmit=$('#appUnlockSubmit');
   const setupError=$('#appUnlockSettingsError'),settingsBtn=$('#appLockSettingsBtn'),lockNowBtn=$('#appLockNowBtn');
@@ -306,9 +346,11 @@ const appPrivacy=(()=>{
   return {authChanged,unavailable,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
 })();
 
+if(window.PFM_TEST_MODE&&!localStorage.getItem(LOCAL_KEY))localStorage.setItem(LOCAL_KEY,JSON.stringify(window.PFM_TEST_DATA||DEFAULT));
 loadLocalOrStarter();
 ['payoffFrequency','customPayment','firstPaymentDate'].forEach(id=>document.getElementById(id).addEventListener('change',saveFinanceSettings));
 (async function startCloudClient(){
+  if(window.PFM_TEST_MODE){appPrivacy.authChanged({uid:'isolated-test-only'});document.getElementById('accountBtn').disabled=true;document.getElementById('appLockSettingsBtn').disabled=true;setStatus('TEST COPY — local records only; no Firebase connection.',true);return;}
   try{
     const root="https://www.gstatic.com/firebasejs/13.5.1/";
     const [app,authApi,firestore]=await Promise.all([import(root+"firebase-app.js"),import(root+"firebase-auth.js"),import(root+"firebase-firestore.js")]);
