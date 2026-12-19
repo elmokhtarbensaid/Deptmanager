@@ -1,0 +1,60 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const app=fs.readFileSync('app1.js','utf8'),billCode=app.slice(app.indexOf('function billISO('),app.indexOf('function renderBills('));
+const ctx={window:{},TextEncoder,Intl,Date,console,data:{}};vm.createContext(ctx);
+vm.runInContext(billCode+'\n'+fs.readFileSync('app6.js','utf8'),ctx);
+const api=ctx.window.financeStatements;
+const bill=(id,name,category,amount,start,extra={})=>({id,name,category,amount,start,frequency:'once',paid:{},...extra});
+ctx.data={
+ bills:[
+  bill('rental','Limousine Car Rental','business',425,'2026-12-01',{frequency:'weekly',paid:{'2026-12-01':true,'2026-12-08':true,'2026-12-15':true},paymentDates:{'2026-12-15':'2026-12-19'},cashPaidDates:{'2026-12-01':'2026-12-02','2026-12-08':'2026-12-08','2026-12-15':'2026-12-19'},cashPaidAmounts:{'2026-12-01':425,'2026-12-08':425,'2026-12-15':425}}),
+  bill('prev','Prior month payment','business',100,'2026-11-30',{paid:{'2026-11-30':true},cashPaidDates:{'2026-11-30':'2026-12-01'},cashPaidAmounts:{'2026-11-30':100}}),
+  bill('later','Paid in January','business',200,'2026-12-31',{paid:{'2026-12-31':true},cashPaidDates:{'2026-12-31':'2027-01-02'},cashPaidAmounts:{'2026-12-31':200}}),
+  bill('phone','Verizon Phone Family Plan','personal',153.86,'2026-12-20',{shared:true,fullAmount:438.92,paid:{'2026-12-20':true},cashPaidDates:{'2026-12-20':'2026-12-20'},cashPaidAmounts:{'2026-12-20':438.92},reimbursements:{'2026-12-20':[{amount:100,date:'2026-11-28'},{amount:185.06,date:'2026-12-18'}]}}),
+  bill('gas','Business Vehicle Gas','business',200,'2026-12-21',{amountType:'variable'}),
+  bill('home','Home rent','personal',1200,'2026-12-01',{paid:{'2026-12-01':true},cashPaidDates:{'2026-12-01':'2026-12-01'},cashPaidAmounts:{'2026-12-01':1200}}),
+  bill('legacy','Legacy insurance','personal',50,'2026-12-05',{paid:{'2026-12-05':true},paidDates:{'2026-12-05':'2026-12-07'}}),
+ ],
+ cards:[{name:'Test Visa',transactions:[{type:'payment',date:'2026-12-10',amount:300},{type:'purchase',date:'2026-12-11',amount:50},{type:'payment',date:'2027-01-01',amount:10}]}],
+ incomes:[{source:'Uber',amount:500,date:'2026-12-05',note:'Trip earnings'},{source:'Lyft',amount:200,date:'2026-12-06'},{source:'Uber',amount:100,date:'2027-01-01'}],
+ goals:[{name:'Trip overseas',current:500,contributions:[{amount:222.23,date:'2026-12-18'},{amount:100,date:'2027-01-01'}]}],
+ fundsBalance:{manualAmount:523.5,date:'2026-12-18'}
+};
+const baseline=JSON.stringify(ctx.data),now='2027-01-04';
+const model=(type,from='2026-12-01',to='2026-12-31',billId='')=>api.collect(ctx.data,{type,from,to,billId},now);
+let n=0;const test=(name,fn)=>{fn();console.log('PASS '+name);n++};
+test('Business due and payments use independent dates, amounts, and categories',()=>{
+ const m=model('business');assert.equal(m.schedule.length,7);assert.equal(m.totals.due,252500);assert.equal(m.totals.grossPaid,137500);assert.equal(m.totals.unpaid,125000);assert.equal(m.totals.paidDue,127500);assert.equal(m.payments.filter(r=>r.name==='Limousine Car Rental').length,3);
+ assert.equal(m.schedule.filter(r=>r.key==='2026-12-15').length,1);assert.equal(m.schedule.find(r=>r.key==='2026-12-15').date,'2026-12-19');assert(m.schedule.find(r=>r.name==='Business Vehicle Gas').estimated);assert(m.payments.find(r=>r.name==='Prior month payment'));assert(!m.payments.find(r=>r.name==='Paid in January'));
+});
+test('Cross-year payment appears once in January, not as a December cash payment',()=>{
+ const m=model('business','2027-01-01','2027-01-31');assert(m.payments.find(r=>r.name==='Paid in January'));assert(!m.schedule.find(r=>r.name==='Paid in January'));
+});
+test('Shared full payment vs own share and reimbursement received by event date',()=>{
+ const m=model('personal');assert.equal(m.totals.due,140386);assert.equal(m.totals.grossPaid,168892);assert.equal(m.totals.reimbursed,18506);assert.equal(m.totals.net,150386);assert.equal(m.shared[0].received,28506);assert.equal(m.shared[0].outstanding,0);assert.equal(m.receipts.length,1);assert(m.payments.find(r=>r.name==='Legacy insurance').legacy);
+});
+test('Future cash events excluded and upcoming kept separate',()=>{
+ const m=api.collect(ctx.data,{type:'business',from:'2026-12-01',to:'2026-12-31'},'2026-12-18');
+ assert.equal(m.totals.grossPaid,95000);assert.equal(m.schedule.find(r=>r.key==='2026-12-15').status,'Upcoming');assert.equal(m.cutoff,'2026-12-18');
+});
+test('Individual bill filter is read-only and retains independent cash events',()=>{
+ const m=model('business','2026-12-01','2026-12-31','prev');assert.equal(m.schedule.length,0);assert.equal(m.payments.length,1);assert.equal(m.totals.grossPaid,10000);
+});
+test('Debt, income, and savings are separate, only recorded movements counted',()=>{
+ const m=model('all');assert.equal(m.totals.debt,30000);assert.equal(m.totals.income,70000);assert.equal(m.totals.savings,22223);assert.equal(m.totals.grossPaid,306392);assert.equal(m.totals.net,287886);assert.equal(model('debt').schedule.length,0);
+});
+test('Date-range validation and empty ranges',()=>{
+ assert.throws(()=>model('business','2026-02-30','2026-12-31'));assert.throws(()=>model('business','2026-12-31','2026-01-01'));
+ const m=model('business','2025-01-01','2025-12-31');assert.equal(m.totals.due,0);assert.equal(m.monthly.length,12);
+});
+test('All categories are reportable and report section filters work',()=>{
+ for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['all','bills'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
+});
+test('Report generation never mutates financial records',()=>assert.equal(JSON.stringify(ctx.data),baseline));
+test('Multi-page layout repeats headings and keeps all row text inside the page',()=>{
+ const m=model('all','2026-01-01','2026-12-31'),r=api.buildReport(m),pages=api.paginate(r);
+ assert(pages.length>1);for(const page of pages){assert(page.some(o=>o.type==='text'&&o.s.startsWith('Page ')));for(const op of page){assert(op.top>=0&&op.top<792);assert(op.x>=0&&op.x<=612);if(op.type==='rect')assert(op.top+op.h<=792)}}
+ const pdf=api.buildPdf(pages);assert.equal(Buffer.from(pdf).subarray(0,8).toString(),'%PDF-1.4');if(process.env.STATEMENT_TEST_PDF)fs.writeFileSync(process.env.STATEMENT_TEST_PDF,pdf);
+ const long=api.paginate({title:'Long row',subtitle:'Example',generated:'2026-12-19',sections:[{kind:'table',title:'Long notes',headers:['Note'],widths:[540],right:[],note:'',rows:[['A very long note '.repeat(900)]]}]});
+ assert(long.length>1);assert(long.slice(1).some(p=>p.some(o=>o.s==='Long notes (continued)')));
+});
+console.log(n+' statement tests passed.');
