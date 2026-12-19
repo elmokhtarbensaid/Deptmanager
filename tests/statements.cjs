@@ -59,7 +59,7 @@ test('Shared details are conditional in all statement sections and PDF text',()=
  assert(shared.sections.some(s=>s.title==='Shared bill breakdown'));
  assert(shared.sections.some(s=>s.title==='Reimbursement payment history'));
  const simple=api.buildReport(model('business'),options);
- assert.deepEqual(Array.from(simple.sections[0].rows.slice(0,5),r=>r[0]),['Total bills','Total paid','Total unpaid','Unpaid bills already due','Upcoming bills']);
+ assert.deepEqual(Array.from(simple.sections[0].rows.slice(0,6),r=>r[0]),['Total bills','Scheduled bills paid','Payments made in period','Total unpaid','Unpaid bills already due','Upcoming bills']);
  const pdf=Buffer.from(api.buildPdf(api.paginate(api.buildReport(model('all'),options)))).toString();
  assert(!/Your share|Reimbursement|Original |Full paid/.test(pdf));
 });

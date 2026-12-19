@@ -7,7 +7,7 @@ function payoffEdit(period,frequency,base){
  const amount=prompt('Payment amount for '+(frequency==='weekly'?'Week ':'Month ')+period,Number(current).toFixed(2));
  if(amount===null)return;
  const value=Number(amount);
- if(!Number.isFinite(value)||value<=0){alert('Enter a valid payment amount.');return}
+ if(!amount.trim()||!Number.isFinite(value)||value<0){alert('Enter a valid payment amount.');return}
  const scope=confirm('Apply '+value.toLocaleString('en-US',{style:'currency',currency:'USD'})+' to this and ALL following periods?\\nOK = all following periods\\nCancel = only this period');
  const state=JSON.parse(JSON.stringify(payoffOverrides())),entries=state[frequency]||[];
  state[frequency]=entries.filter(a=>a.period!==period).concat([{period,amount:value,scope:scope?'future':'once'}]).sort((a,b)=>a.period-b.period);
@@ -50,10 +50,18 @@ function payoffCurrentCycle(card,reference=new Date()){
  const now=new Date(reference);now.setHours(12,0,0,0);
  let due=payoffDueDate(now.getFullYear(),now.getMonth(),day);
  if(due<now)due=payoffDueDate(now.getFullYear(),now.getMonth()+1,day);
- const previous=payoffDueDate(due.getFullYear(),due.getMonth()-1,day);
  const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
- const paid=(card.transactions||[]).filter(t=>t.type==='payment'&&t.date>iso(previous)&&t.date<=iso(now)).reduce((sum,t)=>sum+Math.max(0,Number(t.amount)||0),0);
- const key=String(card.id)+'|'+iso(due);
+ const prefix=String(card.id)+'|',upcoming=iso(due),overrides=data?.minimumAmountOverrides||{};
+ const events=(card.transactions||[]).filter(t=>t.type==='payment'&&t.date<=iso(now)&&Number(t.amount)>0).map(t=>({date:t.date,remaining:Number(t.amount)})).sort((a,b)=>a.date.localeCompare(b.date));
+ const earlier=Object.keys(overrides).filter(k=>k.startsWith(prefix)&&k.slice(prefix.length)<upcoming&&/^\d{4}-\d{2}-\d{2}$/.test(k.slice(prefix.length))).sort();
+ for(const k of earlier){
+   const past=new Date(k.slice(prefix.length)+'T12:00:00'),previous=iso(payoffDueDate(past.getFullYear(),past.getMonth()-1,past.getDate())),minimum=Math.max(0,Number(overrides[k])||0);
+   let amount=0;for(const e of events){if(e.date<=previous)continue;const used=Math.min(e.remaining,minimum-amount);e.remaining-=used;amount+=used;if(amount+.005>=minimum)break}
+   if(data?.minimumCycleOverrides?.[k]!==true&&amount+.005<minimum){return {key:k,due:past,paid:amount,minimum,estimatedMinimum:minimum,scheduledOverrides:[],satisfied:false,manual:false,remaining:Math.max(0,minimum-amount),overdue:true}}
+ }
+ const previous=iso(payoffDueDate(due.getFullYear(),due.getMonth()-1,day));
+ const paid=events.filter(e=>e.date>previous).reduce((sum,e)=>sum+e.remaining,0);
+ const key=prefix+upcoming;
  const override=data?.minimumCycleOverrides?.[key];
  const estimatedMinimum=cardMinimum(card);
  // A manual schedule edit changes the planned payment, not the bank's required
@@ -160,6 +168,7 @@ function calculatePayoff(){
     x.nextDue=due;
     
     const cycle=payoffCurrentCycle(x.card,today);
+    if(cycle?.overdue)x.nextDue=new Date(today);
     x.min=cycle?.minimum??x.min;
     x.paidMin=cycle?.satisfied?x.min:Math.min(x.min,cycle?.paid||0);
     if(!Object.prototype.hasOwnProperty.call(data?.minimumAmountOverrides||{},cycle?.key||''))dueWarnings.push(x.card.name+': bank minimum not confirmed for '+isoDate(due));
@@ -583,7 +592,7 @@ function manualChangesHtml(){
 }
 document.addEventListener('toggle',e=>{if(e.target.id==='manualChangesList')manualChangesOpen=e.target.open},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-manual-action]');if(!b)return;const {kind,key,id,manualAction}=b.dataset;const remove=manualAction==='delete';if(remove&&!confirm('Delete this adjustment only?'))return;
- if(kind==='budget'){const state=JSON.parse(JSON.stringify(payoffOverrides())),list=state[key]||[],a=list.find(a=>String(a.period)===id);if(!a)return;if(remove)state[key]=list.filter(a=>String(a.period)!==id);else{const input=prompt('Budget amount',a.amount);if(input===null)return;const n=Number(input);if(!input.trim()||!Number.isFinite(n)||n<=0){alert('Enter a positive amount.');return;}const scope=prompt('Scope: once or future',a.scope);if(scope===null)return;if(!['once','future'].includes(scope)){alert('Enter once or future.');return;}a.amount=Math.round(n*100)/100;a.scope=scope;}data.payoffAdjustments=state;}
+ if(kind==='budget'){const state=JSON.parse(JSON.stringify(payoffOverrides())),list=state[key]||[],a=list.find(a=>String(a.period)===id);if(!a)return;if(remove)state[key]=list.filter(a=>String(a.period)!==id);else{const input=prompt('Budget amount',a.amount);if(input===null)return;const n=Number(input);if(!input.trim()||!Number.isFinite(n)||n<0){alert('Enter a nonnegative amount.');return;}const scope=prompt('Scope: once or future',a.scope);if(scope===null)return;if(!['once','future'].includes(scope)){alert('Enter once or future.');return;}a.amount=Math.round(n*100)/100;a.scope=scope;}data.payoffAdjustments=state;}
  else if(kind==='card'){const all=JSON.parse(JSON.stringify(payoffCardOverrides()));if(!Object.prototype.hasOwnProperty.call(all[key]||{},id))return;if(remove){delete all[key][id];if(!Object.keys(all[key]).length)delete all[key];}else{const input=prompt('Manual card payment amount',all[key][id]);if(input===null)return;const n=Number(input);if(!input.trim()||!Number.isFinite(n)||n<0){alert('Enter a valid amount.');return;}all[key][id]=Math.round(n*100)/100;}data.payoffCardAdjustments=all;}
  manualChangesOpen=true;autoSaveDatabase();calculatePayoff();
 });

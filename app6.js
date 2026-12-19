@@ -33,7 +33,7 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
    for(const [key,paid] of Object.entries(b.paid||{})){
      if(!paid)continue;
      const date=billCashDate(b,key);if(!actualDate(date))continue;
-     payments.push({b,key,date,name:billLabel(b),category:category(b),due:billScheduledDate(b,key),amount:cents(billCashAmount(b,key)),legacy:!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null});mark(b,key);
+     payments.push({b,key,date,name:billLabel(b),category:category(b),due:billScheduledDate(b,key),amount:cents(billCashAmount(b,key)),legacy:b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null});mark(b,key);
    }
    for(const [key,list] of Object.entries(b.reimbursements||{}))for(const r of (Array.isArray(list)?list:[])){
      if(!actualDate(r.date))continue;
@@ -68,14 +68,14 @@ function buildReport(m,selected=defaults){
      add('Full bill payments in period',t.grossPaid);add('Reimbursements received in period',t.reimbursed);add('Net bill outflow',t.net);
      if(m.months.length>1)add('Average monthly bills - your share',Math.round(t.due/m.months.length));
    }else{
-     add('Total bills',t.due);add('Total paid',t.paidDue);add('Total unpaid',t.unpaid);add('Unpaid bills already due',t.overdue);add('Upcoming bills',t.unpaid-t.overdue);
+     add('Total bills',t.due);add('Scheduled bills paid',t.paidDue);add('Payments made in period',t.grossPaid);add('Total unpaid',t.unpaid);add('Unpaid bills already due',t.overdue);add('Upcoming bills',t.unpaid-t.overdue);
      if(m.months.length>1)add('Average monthly bills',Math.round(t.due/m.months.length));
    }
  }
  if(m.debtEnabled)add('Credit card payments (separate)',t.debt);
  if(m.incomeEnabled)add('Income received',t.income);
  if(m.savingsEnabled)add('Savings contributions',t.savings);
- const detailNote=(m.billsEnabled?(showShared?'Scheduled totals use the due date and your share. Payments and reimbursements use their actual dates. ':'Totals reflect bills scheduled in the selected period. Payment history uses actual payment dates and amounts, which may differ from scheduled bills. ')+'Bill status as of '+m.cutoff+'. ':'')+'These are app records, not a verified bank or tax statement.';
+ const detailNote=(m.billsEnabled?(showShared?'Scheduled totals use the due date and your share. Payments and reimbursements use their actual dates. ':'Totals reflect bills scheduled in the selected period. Payments made in period are cash payments by payment date; scheduled bills paid are obligations due in this period. These can differ. ')+'Bill status as of '+m.cutoff+'. ':'')+'These are app records, not a verified bank or tax statement.';
  table('Statement summary',['Measure','Amount'],[365,175],summary,detailNote,[1]);
  if(m.billsEnabled&&['bills','all'].includes(m.type)){
    const rows=['Business','Personal'].map(c=>{const s=m.schedule.filter(r=>r.category===c),p=m.payments.filter(r=>r.category===c),r=m.receipts.filter(r=>r.category===c);return showShared?[c,f(total(s,'own')),f(total(s.filter(x=>!x.paid),'own')),f(total(p)),f(total(r)),f(total(p)-total(r))]:[c,f(total(s,'own')),f(total(s.filter(x=>x.paid),'own')),f(total(s.filter(x=>!x.paid),'own'))]});
@@ -92,14 +92,14 @@ function buildReport(m,selected=defaults){
    for(let i=0;i<m.monthly.length;i+=12)bars(values[0]+(m.billsEnabled?'':' by month'),m.monthly.slice(i,i+12).map(r=>[monthName(r.month),r[values[1]]]));
  }
  if(m.billsEnabled&&include('billSummary'))table('Bill-by-bill breakdown',showShared?['Bill / category','Own due','Unpaid own','Full paid','Received','Payments']:['Bill / category','Total bills','Paid','Unpaid','Payments'],showShared?[174,76,76,76,76,62]:[200,90,90,90,70],m.groups.map(r=>showShared?[r.name+'\n'+r.category,f(r.due),f(r.unpaid),f(r.grossPaid),f(r.received),String(r.paymentCount)]:[r.name+'\n'+r.category,f(r.due),f(r.due-r.unpaid),f(r.unpaid),String(r.paymentCount)]),showShared?'Payments and receipts can relate to bills scheduled outside this period.':'Payment counts use actual payment dates, including payments for bills due outside the period.',showShared?[1,2,3,4,5]:[1,2,3,4]);
- const dueRows=rows=>rows.map(r=>[r.name+'\n'+r.category,r.date,f(r.own),...(showShared?[f(r.full)]:[]),r.paidDate||'-',r.status+(r.estimated?' / Estimated':'')]);
+ const dueRows=rows=>rows.map(r=>[r.name+'\n'+r.category,r.date,f(r.own),...(showShared?[f(r.full)]:[]),(r.paidDate||'-')+(r.paid&&(r.b.cashPaidSources?.[r.key]==='inferred'||!billDateValid(r.b.cashPaidDates?.[r.key]))?'*':''),r.status+(r.estimated?' / Estimated':'')]);
  const dueWidths=showShared?[160,77,76,76,77,74]:[220,80,80,80,80],dueHeads=['Bill / category','Due date',...(showShared?['Your share','Full amount']:['Amount']),'Payment date','Status'],dueRight=showShared?[2,3]:[2];
- if(m.billsEnabled&&include('schedule'))table('Detailed bill schedule',dueHeads,dueWidths,dueRows(m.schedule),'Payment date uses the saved payment date. Older entries without a separate payment date use the available historical date. Estimated amounts are not confirmed payments.',dueRight);
- if(m.billsEnabled&&include('payments'))table('Bill payment history',['Payment date','Bill / category','Due date',showShared?'Full paid':'Amount paid'],[90,250,90,110],m.payments.map(r=>[r.date,r.name+'\n'+r.category,r.due,f(r.amount)]),'Payments may relate to bills due outside the selected period. Older entries may use the available historical date or amount.',[3]);
+ if(m.billsEnabled&&include('schedule'))table('Detailed bill schedule',dueHeads,dueWidths,dueRows(m.schedule),'Payment date uses the saved payment date. * Date not independently recorded; historical bill date is shown as an estimate. Estimated amounts are not confirmed payments.',dueRight);
+ if(m.billsEnabled&&include('payments'))table('Bill payment history',['Payment date','Bill / category','Due date',showShared?'Full paid':'Amount paid'],[90,250,90,110],m.payments.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Payments may relate to bills due outside the selected period. * Older records may have an estimated payment date or amount. Verify before using as cash history.',[3]);
  if(m.billsEnabled&&include('unpaid'))table('Unpaid and upcoming bills',dueHeads,dueWidths,dueRows(m.schedule.filter(r=>!r.paid)),'Includes unpaid bills scheduled in the selected range, not outstanding bills from earlier periods.',dueRight);
  if(showShared){
    table('Shared bill breakdown',['Bill / date','Full bill','Your share','Others share','Received by cutoff','Outstanding'],[145,75,75,80,90,75],m.shared.map(r=>[r.name+'\n'+r.date,f(r.full),f(r.own),f(r.full-r.own),f(r.received),f(r.outstanding)]),'For shared occurrences relevant to the period. Received by cutoff can include receipts from before the period; outstanding is not an additional bill expense.',[1,2,3,4,5]);
-   table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date,r.name+'\n'+r.category,r.due,f(r.amount)]),'Only reimbursements with receipt dates in the selected period.',[3]);
+   table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Only reimbursements with receipt dates in the selected period.',[3]);
  }
  if(m.debtEnabled&&include('payments'))table('Credit card payment history',['Date','Card','Description','Amount'],[95,150,190,105],m.debt.map(r=>[r.date,r.name,r.note||'-',f(r.amount)]),'Credit card payments are transfers to debt, not additional business or personal bill expenses.',[3]);
  if(m.incomeEnabled&&include('incomeDetail')){
@@ -213,12 +213,13 @@ function init(){
   if([...bill.options].some(o=>o.value===previous))bill.value=previous;
  }
  function updateControls(){
-   $('financeStatementYearWrap').hidden=period.value!=='year';$('financeStatementDateWrap').hidden=period.value!=='custom';year.required=period.value==='year';from.required=to.required=period.value==='custom';updateBills();
+   $('financeStatementYearWrap').hidden=period.value!=='year';$('financeStatementDateWrap').hidden=period.value!=='custom';year.required=period.value==='year';from.required=to.required=period.value==='custom';year.disabled=period.value!=='year';from.disabled=to.disabled=period.value!=='custom';updateBills();
    const bills=['business','personal','bills','all'].includes(type.value);
    const allowed={monthly:true,billSummary:bills,schedule:bills,payments:bills||['all','debt','savings'].includes(type.value),unpaid:bills,shared:bills,incomeDetail:['income','all'].includes(type.value),charts:true};
    form.querySelectorAll('[data-statement-option]').forEach(el=>{el.hidden=!allowed[el.dataset.statementOption];el.querySelector('input').disabled=el.hidden});
  }
  function loadLogo(){
+  if(window.PFM_TEST_MODE)return Promise.resolve(null);
   if(!logoPromise)logoPromise=new Promise(resolve=>{const image=new Image;image.onload=()=>{try{const cv=document.createElement('canvas');cv.width=cv.height=100;const cx=cv.getContext('2d');cx.fillStyle='#ffffff';cx.fillRect(0,0,100,100);cx.drawImage(image,0,0,100,100);const binary=atob(cv.toDataURL('image/jpeg',.9).split(',')[1]),hex=Array.from(binary,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');resolve({image,hex,width:100,height:100})}catch{resolve(null)}};image.onerror=()=>resolve(null);image.src='finance-icon-180-v120.png?v=129';setTimeout(()=>resolve(null),1800)});
   return logoPromise;
  }
@@ -237,17 +238,20 @@ function init(){
  $('financeStatementNext').onclick=()=>{if(open()&&snapshot&&currentPage<snapshot.pages.length-1){currentPage++;renderPage()}};
  const options=()=>{const y=String(year.value);return {type:type.value,billId:bill.value,from:period.value==='year'?y+'-01-01':from.value,to:period.value==='year'?y+'-12-31':to.value}};
  form.addEventListener('change',()=>{invalidate();updateControls()});bill.addEventListener('focus',updateBills);document.querySelector('[data-tab=statements]')?.addEventListener('click',updateControls);
- form.addEventListener('submit',async e=>{
-   e.preventDefault();if(!open())return;invalidate();const id=request;generate.disabled=true;status.textContent='Preparing statement...';
+ async function generateStatement(e){
+   e.preventDefault();if(!open()){status.textContent='Unlock the app before generating a statement.';return}if(generate.disabled)return;invalidate();const id=request;generate.disabled=true;status.textContent='Preparing statement...';
    try{
+     if(period.value==='year'&&(!/^\d{4}$/.test(year.value)||Number(year.value)<1900||Number(year.value)>2100))throw Error('Enter a year between 1900 and 2100.');
      const o=options(),chosen=[...form.querySelectorAll('[data-statement-option] input:checked:not(:disabled)')].map(x=>x.value);
      const model=collect(data,o),report=buildReport(model,chosen),logo=await loadLogo();if(request!==id||!open())return;
      const pages=paginate(report,!!logo),bytes=buildPdf(pages,logo),blob=new Blob([bytes],{type:'application/pdf'});
      snapshot={blob,pages,logo,name:'PFM-'+o.type+'-'+o.from+'-to-'+o.to+'.pdf'};currentPage=0;renderPage();
      preview.hidden=false;actions.hidden=false;status.textContent=pages.length+' '+(pages.length===1?'page':'pages')+' | '+o.from+' to '+o.to+' | Snapshot of current records';
-   }catch(error){if(request===id)status.textContent=error.message||'Unable to generate statement.'}
+   }catch(error){if(request===id){status.textContent='Unable to generate statement: '+(error.message||String(error));console.error(error)}}
    finally{if(request===id)generate.disabled=false}
- });
+ }
+ generate.addEventListener('click',generateStatement);
+ form.addEventListener('submit',generateStatement);
  function download(){if(!open()||!snapshot)return;const url=URL.createObjectURL(snapshot.blob),a=document.createElement('a');a.href=url;a.download=snapshot.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
  $('financeStatementDownload').onclick=download;
  $('financeStatementClose').onclick=invalidate;
