@@ -110,12 +110,11 @@ function dashboardPlanKey(){return JSON.stringify([localPayoffISO(new Date()),da
 function renderDashboardExtras(){
  const host=$('#dashboardExtras');if(!host)return;
  const now=new Date(),today=localPayoffISO(now),month=today.slice(0,7),cards=data.cards||[],cache=window.dashboardPlan,plan=cache?.key===dashboardPlanKey()?cache:null;
- const tx=cards.flatMap(c=>(c.transactions||[]).map(t=>({...t,card:c.name}))).filter(t=>t.date<=today);
- const activity=tx.filter(t=>t.date.startsWith(month)),sum=types=>activity.filter(t=>types.includes(t.type)).reduce((s,t)=>s+Number(t.amount||0),0);
- const paid=sum(['payment']),charges=sum(['purchase','charge','fee']),interest=sum(['interest']),credits=sum(['credit']),net=-activity.reduce((s,t)=>s+txSigned(t),0);
+ const activity=cards.flatMap(c=>c.transactions||[]).filter(t=>t.date<=today&&t.date.startsWith(month)),net=-activity.reduce((s,t)=>s+txSigned(t),0);
+ const collapsed=new Set([...host.querySelectorAll('details[data-alert-key]:not([open])')].map(el=>el.dataset.alertKey));
  const dateLabel=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
  const row=(a,b,sub='',cls='')=>'<div class="dash-row"><div><strong>'+esc(a)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div><strong class="'+cls+'">'+esc(b)+'</strong></div>';
- const panel=(title,body)=>'<section class="panel dash-panel"><h3>'+title+'</h3>'+body+'</section>';
+ const panel=(title,body)=>'<details class="panel dash-panel dash-alert-panel" data-alert-key="all"'+(collapsed.has('all')?'':' open')+'><summary><strong>'+title+'</strong></summary><div class="dash-alert-body">'+body+'</div></details>';
  const cycles=cards.filter(c=>balance(c)>.005).map(c=>({c,cycle:payoffCurrentCycle(c)})).filter(x=>x.cycle).sort((a,b)=>a.cycle.due-b.cycle.due);
  const urgent=[],missing=[],high=[],other=[];
  for(const {c,cycle:x} of cycles){const confirmed=data.minimumAmountOverrides?.[x.key]!=null;if(!x.satisfied&&x.due-now<4*86400000)urgent.push(row(c.name,money(x.remaining),'Due '+dateLabel(localPayoffISO(x.due))+' · '+(confirmed?'Bank minimum':'Estimated minimum'),'dash-bad'));if(!confirmed&&!x.satisfied)missing.push(row(c.name,'Not recorded',dateLabel(localPayoffISO(x.due))));}
@@ -123,22 +122,11 @@ function renderDashboardExtras(){
  if(net<-.005)other.push('Recorded debt increased this month by '+money(-net));
  if(plan)for(const w of plan.warnings)other.push(w);
  const alertCount=urgent.length+missing.length+high.length+other.length;
- const alertGroup=(label,items)=>items.length?'<details class="dash-alert-group"><summary><strong>'+label+'</strong><span>'+items.length+'</span></summary>'+items.join('')+'</details>':'';
- const alertBody=(urgent.length?'<div class="dash-urgent"><strong>Upcoming payments</strong>'+urgent.join('')+'</div>':'')+alertGroup('Minimum payments to update',missing)+alertGroup('High credit utilization',high)+alertGroup('Other notices',other.map(x=>'<p>'+esc(x)+'</p>'));
+ const alertGroup=(label,items)=>items.length?'<details data-alert-key="'+esc(label)+'" class="dash-alert-group"'+(collapsed.has(label)?'':' open')+'><summary><strong>'+label+'</strong><span>'+items.length+'</span></summary>'+items.join('')+'</details>':'';
+ const alertBody=(urgent.length?'<div class="dash-urgent"><strong>Upcoming minimum payments</strong>'+urgent.join('')+'</div>':'')+alertGroup('Minimum payments to update',missing)+alertGroup('High credit utilization',high)+alertGroup('Other notices',other.map(x=>'<p>'+esc(x)+'</p>'));
  const openPlan='<button type="button" class="secondary" data-dashboard-payoff>Open payoff calculator</button>';
- const due=cycles.map(({c,cycle:x})=>{
- const dueDate=localPayoffISO(x.due);
- const planned=(plan?.current?.rows||[]).filter(r=>r.card===c.name&&r.date>=today&&r.date<=dueDate).reduce((s,r)=>s+Math.max(0,Number(r.payment)||0),0);
- const remaining=Math.max(0,Math.round((x.remaining-planned)*100)/100);
- if(!x.satisfied&&planned>0&&remaining<.005)return '';
- return row(c.name,x.satisfied?'Covered':money(remaining),dateLabel(dueDate)+' · '+(x.manual?'Manually confirmed':data.minimumAmountOverrides?.[x.key]!=null?'Bank minimum':'Estimated minimum')+(planned>0&&!x.satisfied?' · After planned payments':''),x.satisfied?'dash-good':'');
- }).join('');
- const current=plan?.current;let planBody=current?row('Payment budget',money(current.budget))+row('Recorded payments',money(current.actual),'','dash-good')+row('Budget remaining',money(Math.max(0,current.budget-current.actual)))+current.rows.map(x=>row(x.card,money(x.payment),'Planned · '+dateLabel(x.date))).join(''):'<p class="muted">Open the payoff calculator to refresh the current payment plan. No new simulation runs on the dashboard.</p>';
- const util='<div class="dash-util-grid">'+cards.slice().sort((a,b)=>balance(b)/(b.creditLimit||1)-balance(a)/(a.creditLimit||1)).map(c=>{const lim=Number(c.creditLimit),b=balance(c),pct=lim>0?100*b/lim:0,color=pct>=70?'#bd8589':pct>=30?'#b5a077':'#86ad98';return '<div class="dash-util-card"><div class="dash-util-top"><strong>'+esc(c.name)+'</strong><strong style="color:'+color+'">'+(lim>0?pct.toFixed(1)+'%':'No limit')+'</strong></div>'+(lim>0?'<div class="dash-util-track"><span style="width:'+Math.max(0,Math.min(100,pct))+'%;background:'+color+'"></span></div>':'')+'<div class="dash-util-values"><div><small>Balance</small><strong>'+esc(money(b))+'</strong></div><div><small>Available credit</small><strong>'+esc(lim>0?money(Math.max(0,lim-b)):'—')+'</strong></div></div>'+(lim>0&&b>lim?'<small class="dash-bad">Over limit by '+esc(money(b-lim))+'</small>':'')+'</div>'}).join('')+'</div>';
- const monthLabel=m=>new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'});
- const activityMax=Math.max(1,paid,charges,interest,credits);
- const activityBody='<div class="dash-feature"><small>'+esc(monthLabel(month))+' · Net debt reduction</small><strong class="'+(net>=0?'dash-good':'dash-bad')+'">'+money(net)+'</strong></div>'+[['Payments',paid,'#86ad98'],['Purchases and fees',charges,'#929ba8'],['Interest charged',interest,'#bca47f'],['Credits',credits,'#86ad98']].map(([label,value,color])=>'<div class="dash-activity-item">'+row(label,money(value),'',label==='Payments'||label==='Credits'?'dash-good':'')+'<div class="dash-track"><span style="width:'+Math.max(0,value/activityMax*100)+'%;background:'+color+'"></span></div></div>').join('');
- host.innerHTML=(alertCount?panel('Payment &amp; Account Alerts <small class="dash-alert-count">'+alertCount+' notices</small>',alertBody+(urgent.length||other.length?openPlan:'')):'')+'<div class="dash-grid">'+panel('Upcoming minimum payments',due||'<p class="muted">No additional upcoming minimums outside the current plan.</p>')+'<div class="dash-stack">'+panel('Current payment plan',planBody+openPlan)+panel('Monthly activity',activityBody)+'</div></div>'+panel('Credit utilization by card','<details><summary>View '+cards.length+' cards</summary>'+util+'</details>');
+ host.innerHTML=alertCount?panel('Payment &amp; Account Alerts <small class="dash-alert-count">'+alertCount+' notices</small>',alertBody+(urgent.length||other.length?openPlan:'')):'';
+
  host.querySelectorAll('[data-dashboard-payoff]').forEach(b=>b.onclick=()=>document.querySelector('[data-tab="payoff"]')?.click());
 }
 
@@ -429,10 +417,7 @@ function renderBills(scheduleOnly=false){
  const manage=document.getElementById('billManage');manage.innerHTML=(data.bills||[]).map((b,i)=>row({b:{...b,...billCurrentRate(b)},date:b.frequency+' · '+b.start},'<button class="secondary" data-edit="'+i+'">Edit</button><button class="secondary" data-delete="'+i+'">Delete</button>')).join('');
  manage.querySelectorAll('[data-edit]').forEach(e=>e.onclick=()=>openBill(+e.dataset.edit));
  manage.querySelectorAll('[data-delete]').forEach(e=>e.onclick=()=>{if(confirm('Delete bill and payment history?')){data.bills.splice(+e.dataset.delete,1);changed();toast('Bill deleted')}});
- const next=new Date();next.setDate(next.getDate()+7);
- const upcoming=[...billRows(today,billISO(next)),...(window.debtBills?.(today,billISO(next))||[])].filter(x=>!x.paid).sort((a,b)=>a.date.localeCompare(b.date));
- document.getElementById('dashboardBills').innerHTML='<h3>Upcoming bills · Next 7 days</h3>'+(upcoming.map(x=>row(x)).join('')||'<p class="muted">No unpaid bills due in the next 7 days.</p>')+'<button class="secondary" id="viewBills">View bills</button>';
- document.getElementById('viewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
+
 }
 function openBill(i=-1,preset={}){
  let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');

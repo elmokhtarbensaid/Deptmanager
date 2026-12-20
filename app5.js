@@ -220,6 +220,67 @@ function openPlannerInfo(key,m){
  const content=plannerExplanations(m)[key],dialog=q('#plannerInfoDialog');if(!content||!dialog)return;
  q('#plannerInfoTitle').textContent=content[0];q('#plannerInfoText').textContent=content[1];dialog.showModal();
 }
+// Dashboard is a read-only view of existing planner, bill and payoff records.
+function dashboardMonthlyActivity(now=today()){
+ const [from]=bounds('monthly',now),within=d=>billDateValid(d)&&inRange(d,from,now);
+ const out={income:sum((data.incomes||[]).filter(e=>within(e.date))),reimbursements:0,personal:0,business:0,debt:sum(paymentRows().filter(x=>within(x.date))),savings:sum((data.goals||[]).flatMap(g=>g.contributions||[]).filter(c=>within(c.date))),inferred:0};
+ for(const b of data.bills||[]){
+  for(const [key,paid] of Object.entries(b.paid||{})){
+   if(!paid||!within(billCashDate(b,key)))continue;
+   const cat=b.category==='business'?'business':'personal';
+   out[cat]=round(out[cat]+billCashAmount(b,key));
+   if(b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null)out.inferred++;
+  }
+  for(const records of Object.values(b.reimbursements||{}))out.reimbursements=round(out.reimbursements+sum(records.filter(r=>within(r.date))));
+ }
+ out.total=round(out.personal+out.business+out.debt+out.savings);
+ out.net=round(out.income+out.reimbursements-out.total);
+ return out;
+}
+function dashboardUpcoming(w,now=today()){
+ const end=add(now,6),overdue=[...w.overdue,...w.rows.filter(x=>x.b.category!=='debt'&&!x.paid&&x.date<now)];
+ const full=x=>x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x));
+ const dueThisWeek=sum(w.rows.filter(x=>!x.paid&&x.date>=now),full);
+ const outstanding=[...billRows(now,end).map(x=>paidRow(x,now)),...debtBills(now,end)].filter(x=>!x.paid);
+ const schedule=window.dashboardPlan?.key===dashboardPlanKey()?window.payoffMinimumSchedule:null;
+ // debtBills already reconciles planned payments against minimums.
+ // Expand its aggregate plan rows into cards, without adding another obligation.
+ const rows=[...overdue,...outstanding].flatMap(x=>{
+  if(x.b.category==='debt'&&x.b.name==='Credit card payment plan'&&Array.isArray(schedule)){
+   const split=schedule.filter(r=>(r.date<now?now:r.date)===x.date&&num(r.payment)>0);
+   if(split.length&&cents(sum(split,r=>r.payment))===cents(x.amount))return split.map(r=>({...x,b:{name:((data.cards||[]).find(c=>String(c.id)===String(r.cardId))?.name||'Credit card')+' payment',category:'debt'},amount:num(r.payment)}));
+  }
+  return [x];
+ }).sort((a,b)=>a.date.localeCompare(b.date));
+ return {dueThisWeek,overdue:sum(overdue,full),rows:rows.map(x=>({name:x.b.name,date:x.date,category:x.b.category==='debt'?'Debt':x.b.category==='business'?'Business':'Personal',amount:full(x),estimated:x.estimated,overdue:x.date<now}))};
+}
+function renderFinanceDashboard(m,w){
+ const host=q('#dashboardFinance');if(!host)return;
+ const now=today(),cards=data.cards||[],up=dashboardUpcoming(w,now),activity=dashboardMonthlyActivity(now);
+ const collapsed=new Set(Array.from(host.querySelectorAll?.('details[data-dash-section]:not([open])')||[],el=>el.dataset.dashSection));
+ const section=(key,title,body)=>'<details class="finance-dash-section" data-dash-section="'+key+'"'+(collapsed.has(key)?'':' open')+'><summary>'+title+'</summary><div class="finance-dash-body">'+body+'</div></details>';
+ const metric=(label,value,cls='')=>'<div class="finance-dash-metric"><small>'+label+'</small><strong class="'+cls+'">'+value+'</strong></div>';
+ const moneyMetric=(label,value,cls='')=>metric(label,money(value),cls);
+ const row=(label,value,meta='',cls='')=>'<div class="finance-dash-row"><div><strong>'+esc(label)+'</strong>'+(meta?'<small>'+esc(meta)+'</small>':'')+'</div><strong class="'+cls+'">'+money(value)+'</strong></div>';
+ const dateLabel=d=>date(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+ const link=(tab,label)=>'<button type="button" class="secondary finance-dash-link" data-dash-tab="'+tab+'">'+label+'</button>';
+ const progress=(value,cls='')=>'<div class="finance-dash-track"><span class="'+cls+'" style="width:'+Math.max(0,Math.min(100,value))+'%"></span></div>';
+ const limit=sum(cards,c=>c.creditLimit),debt=sum(cards,c=>balance(c)),util=limit?debt/limit*100:0,credit=sum(cards,c=>Math.max(0,num(c.creditLimit)-balance(c)));
+ const creditBody='<div class="finance-dash-metrics two">'+moneyMetric('Credit limit',limit)+moneyMetric('Total debt',debt,'finance-dash-red')+moneyMetric('Available credit',credit,'finance-dash-green')+moneyMetric('Monthly minimums',sum(cards,c=>cardMinimum(c)))+'</div><div class="finance-dash-util"><span>Credit utilization</span><strong>'+ (limit?util.toFixed(1)+'%':'—')+'</strong></div>'+progress(util,util>=70?'danger':util>=30?'warn':'')+link('cards','View credit cards');
+ const upcomingBody='<div class="finance-dash-metrics two">'+moneyMetric('Due this week',up.dueThisWeek)+moneyMetric('Overdue bills',up.overdue,up.overdue>0?'finance-dash-red':'')+'</div><h4>Upcoming payments · Next 7 days</h4>'+(up.rows.length?up.rows.map(r=>row(r.name,r.amount,dateLabel(r.date)+' · '+r.category+(r.overdue?' · Overdue':'')+(r.estimated?' · Estimated':''),r.overdue?'finance-dash-red':'')).join(''):'<p>No unpaid payments due in the next 7 days.</p>')+link('bills','View bills');
+ const current=window.dashboardPlan?.key===dashboardPlanKey()?window.dashboardPlan.current:null;
+ const planBody=current?(()=>{
+  const pct=current.budget>0?100*current.actual/current.budget:null,frequency=current.frequency||q('#payoffFrequency').value;
+  const dateText=current.start?dateLabel(current.start)+' · '+(frequency==='weekly'?'Weekly':'Monthly')+' plan':(frequency==='weekly'?'Weekly':'Monthly')+' plan';
+  const entries=[...(current.recorded||[]).map(r=>({...r,recorded:true})),...current.rows.map(r=>({...r,recorded:false,amount:r.payment}))].sort((a,b)=>a.date.localeCompare(b.date));
+  return '<p class="finance-dash-period">'+esc(dateText)+'</p><div class="finance-dash-metrics three">'+moneyMetric('Budget',current.budget)+moneyMetric('Paid',current.actual,'finance-dash-green')+moneyMetric('Remaining',Math.max(0,round(current.budget-current.actual)),'finance-dash-blue')+'</div>'+(pct===null?'':progress(pct)+'<small class="finance-dash-note">'+pct.toFixed(1)+'% of budget paid</small>')+'<h4>Payments</h4>'+(entries.length?entries.map(r=>row(r.card,r.amount,dateLabel(r.date)+' · '+(r.recorded?'Paid':'Planned'),r.recorded?'finance-dash-green':'')).join(''):'<p>No payments in this plan.</p>');
+ })():debt<=.005?'<p>No outstanding credit card debt.</p>':'<p>Open the payoff calculator to view your current payment plan.</p>';
+ const monthlyRows=[['Income received',activity.income,'green'],...(activity.reimbursements?[['Reimbursements received',activity.reimbursements,'green']]:[]),['Personal bills paid',activity.personal,'personal'],['Business bills paid',activity.business,'business'],['Debt payments',activity.debt,'warn'],['Savings contributions',activity.savings,'green']];
+ const max=Math.max(1,...monthlyRows.map(r=>r[1]));
+ const activityBody='<p class="finance-dash-period">'+esc(date(now).toLocaleDateString('en-US',{month:'long',year:'numeric'}))+'</p>'+monthlyRows.map(([label,value,cls])=>'<div class="finance-dash-activity">'+row(label,value)+progress(value/max*100,cls)+'</div>').join('')+'<div class="finance-dash-totals">'+row('Total paid',activity.total)+'<div class="finance-dash-row"><strong>Income minus payments</strong><strong class="'+(activity.net>=0?'finance-dash-green':'finance-dash-red')+'">'+(activity.net>0?'+':'')+money(activity.net)+'</strong></div></div>'+(activity.reimbursements?'<small class="finance-dash-note">Includes reimbursements received.</small>':'')+(activity.inferred?'<small class="finance-dash-note">Some older marked-paid bills use estimated dates or amounts.</small>':'')+'<small class="finance-dash-note">Recorded activity, not your bank balance.</small>';
+ host.innerHTML='<div class="finance-dash-hero">'+metric('Available funds',m.available===null?'Not set':money(m.available),'finance-dash-green')+moneyMetric('Income still needed',m.incomeNeeded,'finance-dash-blue')+moneyMetric('Remaining this week',m.weekNeeded,'finance-dash-green')+link('planner','Income Planner')+'</div><div class="finance-dash-grid">'+section('bills','Bills',upcomingBody)+section('credit','Credit overview',creditBody)+section('plan','Current debt payment plan',planBody+link('payoff','Open payoff calculator'))+section('activity','Monthly financial activity',activityBody)+'</div>';
+ host.onclick=e=>{const button=e.target.closest('[data-dash-tab]');if(button)q('[data-tab="'+button.dataset.dashTab+'"]')?.click()};
+}
 function plannerRender(){
  if(!q('#plannerSummary'))return;
  refreshPlan();const w=weekModel(),selected=q('#plannerPeriod').value,p=periodModel(selected),m=monthTarget(selected==='monthly'?p:undefined,w);
@@ -242,8 +303,7 @@ function plannerRender(){
  q('#oneTimeExpensesList').innerHTML=(incomeRows.map(({e,i})=>item(e.source,esc(e.date)+' · '+money(e.amount)+(e.note?' · '+esc(e.note):''),button('Edit','incomeEdit',i)+button('Delete','incomeDelete',i))).join('')||'<div class="planner-empty">No income recorded in this period.</div>')+'<div class="planner-income-total"><span>Total income received</span><strong>'+money(p.income)+'</strong></div>';
  q('#goalsList').innerHTML=(data.goals||[]).map((g,i)=>{const pct=num(g.target)?Math.min(100,goalSaved(g)/num(g.target)*100):0;return item(g.name,money(goalSaved(g))+' of '+money(g.target)+' · '+esc(g.deadline||'')+'<div class="goal-progress"><span style="width:'+pct+'%"></span></div>'+((g.contributions||[]).length?'<details class="finance-goal-history"><summary>Contribution history</summary>'+g.contributions.map((c,j)=>line(esc(c.date),c.amount)+button('Undo','contrib:'+i,j)).join('')+'</details>':''),button('Add savings','contribute',i)+button('Edit','goalEdit',i)+button('Delete','goalDelete',i))}).join('')||'<div class="planner-empty">No goals yet.</div>';
  renderLegacy();
- const dash=q('#dashboardFinance');if(dash)dash.innerHTML='<h3>Income &amp; bills · This week</h3><div class="finance-summary">'+tile('Income received',w.income)+tile('Personal bills',w.categories.personal)+tile('Business bills',w.categories.business)+tile('Debt payments',w.categories.debt)+tile('Remaining income target this week',m.weekNeeded)+'</div><button class="secondary" type="button" id="dashboardPlannerLink">Income Planner</button>';
- q('#dashboardPlannerLink')?.addEventListener('click',()=>document.querySelector('[data-tab="planner"]').click());
+ renderFinanceDashboard(m,w);
 }
 window.renderPlanner=plannerRender;
 function modal(title,html,save){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=html+'<div class="form-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();save(new FormData(e.target));closeModal();changed()}}

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
-const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,billDefinitionDue,billSetDefinitionDue,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo};');
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,billDefinitionDue,billSetDefinitionDue,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo,dashboardMonthlyActivity,dashboardUpcoming,renderFinanceDashboard};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
@@ -461,5 +461,48 @@ test('Info windows use current monthly and weekly workday counts, including sing
 test('Mobile planner styles use content width, accessible info targets and two-column or narrow row layout',()=>{
  const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-mobile-v176">([\s\S]*?)<\/style>/)?.[1];
  assert(css);assert(css.includes('@container income-planner (max-width:650px)'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));assert(css.includes('nth-child(5){grid-column:1 / -1'));assert(css.includes('@container income-planner (max-width:320px)'));assert(css.includes('width:44px!important;height:44px!important'));assert(css.includes('white-space:pre-line'));
+});
+test('Dashboard monthly activity uses actual recorded cash dates, shared full payments and reimbursement receipts',()=>{
+ const d=reset({bills:[
+  bill('Prior month rent',100,'2026-11-28',{paid:{'2026-11-28':true},cashPaidDates:{'2026-11-28':'2026-12-02'},cashPaidAmounts:{'2026-11-28':110},cashPaidSources:{'2026-11-28':'explicit'}}),
+  bill('Shared phone',50,'2026-12-03',{shared:true,fullAmount:200,paid:{'2026-12-03':true},cashPaidDates:{'2026-12-03':'2026-12-04'},cashPaidAmounts:{'2026-12-03':200},cashPaidSources:{'2026-12-03':'explicit'},reimbursements:{'2026-12-03':[{date:'2026-12-05',amount:100},{date:'2026-12-22',amount:50}]}}),
+  bill('Rental',425,'2026-12-10',{category:'business',paid:{'2026-12-10':true},cashPaidDates:{'2026-12-10':'2026-12-11'},cashPaidAmounts:{'2026-12-10':425},cashPaidSources:{'2026-12-10':'explicit'}}),
+  bill('Paid earlier',75,'2026-12-01',{paid:{'2026-12-01':true},cashPaidDates:{'2026-12-01':'2026-11-30'},cashPaidAmounts:{'2026-12-01':75}}),
+  bill('Unpaid estimate',500,'2026-12-17',{amountType:'variable'}),bill('Legacy paid',20,'2026-12-06',{paid:{'2026-12-06':true}})],
+  cards:[{id:'c',name:'Card',balance:300,transactions:[{type:'payment',date:'2026-12-08',amount:120},{type:'purchase',date:'2026-12-09',amount:80},{type:'payment',date:'2026-12-20',amount:90},{type:'payment',date:'2026-11-30',amount:70}]}],
+  incomes:[{date:'2026-12-04',amount:1500},{date:'2026-12-21',amount:600},{date:'2026-11-30',amount:100}],
+  goals:[{current:60,contributions:[{date:'2026-12-08',amount:30},{date:'2026-12-21',amount:30}]}]},850);
+ const before=JSON.stringify(d),a=api.dashboardMonthlyActivity();
+ assert.equal(a.income,1500);assert.equal(a.reimbursements,100);assert.equal(a.personal,330);assert.equal(a.business,425);assert.equal(a.debt,120);assert.equal(a.savings,30);
+ assert.equal(a.total,905);assert.equal(a.net,695);assert.equal(a.inferred,1);assert.equal(JSON.stringify(d),before);
+});
+test('Dashboard upcoming lists full shared cash, overdue and dated projected credit card payments only once',()=>{
+ const d=reset({bills:[bill('Old',40,'2026-12-10'),bill('This week overdue',30,'2026-12-15'),bill('Shared',50,'2026-12-19',{shared:true,fullAmount:200}),bill('Next week',75,'2026-12-21'),bill('Outside range',99,'2026-12-25'),bill('Paid',90,'2026-12-19',{paid:{'2026-12-19':true},cashPaidDates:{'2026-12-19':now},cashPaidAmounts:{'2026-12-19':90}})],cards:[{id:'a',name:'Alpha',balance:300},{id:'b',name:'Beta',balance:400}]});
+ context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:'2026-12-19',payment:100},{cardId:'b',date:'2026-12-19',payment:150}];
+ const before=JSON.stringify(d),u=api.dashboardUpcoming(api.weekModel());
+ assert.equal(u.overdue,70);assert.equal(u.dueThisWeek,450);
+ assert.deepEqual(Array.from(u.rows,r=>r.name),['Old','This week overdue','Shared','Alpha payment','Beta payment','Next week']);
+ assert.equal(u.rows.reduce((s,r)=>s+r.amount,0),595);
+ assert.equal(JSON.stringify(d),before);
+});
+test('Dashboard does not repeat minimums already covered by the plan; only uncovered gap is included',()=>{
+ reset({cards:[{id:'a',name:'Alpha',balance:300,cycle:{due:new MockDate('2026-12-19T12:00:00'),remaining:100,satisfied:false}}]});
+ context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:'2026-12-19',payment:60}];
+ const u=api.dashboardUpcoming(api.weekModel());
+ assert.equal(u.dueThisWeek,100);assert.deepEqual(Array.from(u.rows,r=>r.amount),[60,40]);
+});
+test('Dashboard layout is open by default, preserves manually collapsed sections and separates paid from planned',()=>{
+ const d=reset({cards:[{id:'a',name:'Alpha',balance:300}],incomes:[{date:now,amount:500}]},100);
+ context.window.dashboardPlan={key:'key',current:{budget:300,actual:175,start:'2026-12-14',frequency:'weekly',recorded:[{card:'Alpha',date:'2026-12-15',amount:175}],rows:[{card:'Alpha',date:'2026-12-19',payment:125}]}};
+ context.window.payoffMinimumSchedule=[{cardId:'a',date:'2026-12-19',payment:125}];
+ const host=context.document.querySelector('#dashboardFinance');host.querySelectorAll=()=>[];
+ const before=JSON.stringify(d);context.window.renderPlanner();assert.equal((host.innerHTML.match(/data-dash-section="[^"]+" open/g)||[]).length,4);
+ assert(host.innerHTML.includes('Dec 15 · Paid'));assert(host.innerHTML.includes('Dec 19 · Planned'));assert(host.innerHTML.includes('Income minus payments'));assert(host.innerHTML.includes('Total paid'));
+ host.querySelectorAll=()=>[{dataset:{dashSection:'plan'}}];context.window.renderPlanner();assert(!host.innerHTML.includes('data-dash-section="plan" open'));assert(host.innerHTML.includes('data-dash-section="activity" open'));
+ host.querySelectorAll=()=>[];assert.equal(JSON.stringify(d),before);
+});
+test('Empty dashboard keeps unset funds distinct from zero and all sections show safe empty states',()=>{
+ const d=reset();delete d.fundsBalance;context.window.renderPlanner();const h=nodes.get('#dashboardFinance').innerHTML;
+ assert(h.includes('Not set'));assert(h.includes('No outstanding credit card debt.'));assert(h.includes('No unpaid payments due in the next 7 days.'));assert(!h.includes('NaN'));
 });
 console.log(tests+' finance calculation tests passed.');
