@@ -535,6 +535,31 @@ test('Sunday targets fund Monday bills one day early, and estimate the shortage 
  const help=api.plannerExplanations(m).shortage[1];assert(help.includes('Limousine Car Rental'));assert(help.includes('$748.00'));assert(help.includes('$420.09'));
  assert(api.setMaximumDailyIncome(''));assert.equal(api.monthTarget().maxDaily,null);assert.equal(api.monthTarget().expectedShortage,null);assert(!api.setMaximumDailyIncome(-1));
 });
+test('Maximum income card submits a named numeric field, saves, reloads and reports invalid input or failed saves',()=>{
+ const d=reset({bills:[bill('Rental',425,'2026-12-21'),bill('Gas',280,'2026-12-21'),bill('Pest',43,'2026-12-21')],payoffSettings:{frequency:'weekly',payment:'200',startDate:'2026-12-18'}},77.91);
+ now='2026-12-20';const initial=JSON.stringify(d);
+ const storage=new Map();let hidden=true,failStorage=false;
+ context.navigator={userAgent:''};context.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>{if(failStorage&&k==='creditCardManagerDatabaseV2')throw Error('Mock storage failure');storage.set(k,v)},removeItem:k=>storage.delete(k)};
+ context.notifyDebt=()=>{};context.setStatus=()=>{};context.$=s=>context.document.querySelector(s);context.render=context.window.renderPlanner;context.closeModal=()=>{hidden=true};
+ const sync=fs.readFileSync('app3.js','utf8');
+ vm.runInContext(sync.slice(0,sync.indexOf('function toast('))+sync.slice(sync.indexOf('function normalize()'),sync.indexOf('function cloudRef(')),context);
+ context.window.renderPlanner();const modal=nodes.get('#modal')||context.document.querySelector('#modal');
+ modal.classList={remove(){hidden=false}};
+ // Extract the real generated input name and attributes, so an incorrectly wired form cannot pass.
+ context.FormData=class{constructor(form){this.map=new Map();for(const match of form.innerHTML.matchAll(/<input name="([^"]*)" type="([^"]*)" value="([^"]*)" ([^>]*)>/g)){this.map.set(match[1],form.entered??match[3])}}has(k){return this.map.has(k)}get(k){return this.map.get(k)??null}};
+ const open=()=>{nodes.get('#adjustMaximumIncome').onclick();assert(!hidden);return nodes.get('#modalForm')};
+ const submit=(form,value)=>{form.entered=value;form.onsubmit({target:form,preventDefault(){}})};
+ let form=open();assert(form.innerHTML.includes('name="amount" type="number" value="" min="0" step=".01"'));
+ submit(form,'250');assert(hidden);assert.equal(d.maximumDailyIncome,250);assert.equal(nodes.get('#plannerSummary').innerHTML.includes('$420.09'),true);assert(nodes.get('#plannerSummary').innerHTML.includes('$250.00'));
+ assert.equal(JSON.stringify({...d,maximumDailyIncome:undefined}),initial);
+ context.data=JSON.parse(storage.get('creditCardManagerDatabaseV2'));vm.runInContext('normalize()',context);context.window.renderPlanner();assert.equal(api.monthTarget().maxDaily,250);
+ form=open();assert(form.innerHTML.includes('name="amount" type="number" value="250"'));
+ submit(form,'-1');assert(!hidden);assert.equal(context.data.maximumDailyIncome,250);assert.equal(nodes.get('[data-maximum-income-error]').hidden,false);
+ failStorage=true;submit(form,'300');assert(!hidden);assert.equal(context.data.maximumDailyIncome,250);assert.equal(JSON.parse(storage.get('creditCardManagerDatabaseV2')).maximumDailyIncome,250);
+ failStorage=false;submit(form,'300');assert(hidden);assert.equal(api.monthTarget().expectedShortage.shortage,370.09);
+ form=open();submit(form,'0');assert(hidden);assert.equal(api.monthTarget().maxDaily,0);assert.equal(api.monthTarget().expectedShortage.shortage,670.09);
+ form=open();submit(form,'');assert(hidden);assert.equal(api.monthTarget().maxDaily,null);assert.equal(api.monthTarget().expectedShortage,null);assert(!('maximumDailyIncome' in JSON.parse(storage.get('creditCardManagerDatabaseV2'))));
+});
 test('Deadline forecasts cross month and week boundaries, use full shared cash and exclude days off',()=>{
  const d=reset({bills:[bill('Shared rent',200,'2027-01-01',{shared:true,fullAmount:600})],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{'2026-12-31':false}},100);
  now='2026-12-30';api.setMaximumDailyIncome(250);const m=api.monthTarget();assert.equal(m.incomeNeeded,0);assert.equal(m.expectedShortage.deadline,'2026-12-31');assert.equal(m.expectedShortage.workdays,1);assert.equal(m.expectedShortage.gross,600);assert.equal(m.expectedShortage.shortage,250);assert.equal(m.daily,500);assert.equal(m.weekNeeded,500);

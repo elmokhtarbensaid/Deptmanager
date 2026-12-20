@@ -337,14 +337,21 @@ function plannerRender(){
  renderFinanceDashboard(m,w);
 }
 window.renderPlanner=plannerRender;
-function modal(title,html,save){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=html+'<div class="form-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();save(new FormData(e.target));closeModal();changed()}}
+function modal(title,html,save,saveHandled=false){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=html+'<div class="form-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();const result=save(new FormData(e.target));if(result===false&&saveHandled)return;closeModal();if(!saveHandled)changed()}}
 const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(String(value))+'" '+extra+'></label>';
 function adjustFunds(){
  const available=availableFunds();
  modal(available===null?'Set available funds':'Adjust available funds','<p class="muted">Enter your actual available bank balance, including reimbursements already received. This amount changes only when you save it here. Recorded payments, income and savings do not change it automatically.</p>'+field('Available funds now','amount',available??'','number','step=".01" required'),f=>setManualFunds(f.get('amount')))
 }
 function adjustMaximumIncome(){
- modal('Maximum daily income',field('Maximum daily income',maximumDailyIncome()??'','number','min="0" step=".01"')+'<p class="muted">Leave blank to turn off shortage forecasts.</p>',f=>setMaximumDailyIncome(f.get('amount')))
+ modal('Maximum daily income',field('Maximum daily income','amount',maximumDailyIncome()??'','number','min="0" step=".01"')+'<p class="muted">Leave blank to turn off shortage forecasts.</p><p data-maximum-income-error role="alert" style="color:#f1ae89" hidden></p>',f=>{
+  const error=q('[data-maximum-income-error]');
+  const fail=message=>{error.textContent=message;error.hidden=false;return false};
+  const previous=maximumDailyIncome();
+  if(!f.has('amount')||!setMaximumDailyIncome(f.get('amount')))return fail('Enter a valid non-negative amount, or leave it blank to turn off forecasts.');
+  if(!autoSaveDatabase()){setMaximumDailyIncome(previous);return fail('Unable to save the setting. Please try again.');}
+  render();return true;
+ },true)
 }
 function income(i=-1){const e=data.incomes?.[i]||{};modal(i<0?'Add income':'Edit income','<label>Source<select name="source">'+['Uber','Lyft','Limousine','Other'].map(x=>'<option '+(e.source===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+field('Amount','amount',e.amount??'','number','min="0.01" step=".01" required')+field('Date received','date',e.date||today(),'date','required max="'+today()+'"')+field('Note','note',e.note||''),f=>{const v={source:String(f.get('source')),amount:num(f.get('amount')),date:String(f.get('date')),note:String(f.get('note'))};data.incomes??=[];if(i<0)data.incomes.push(v);else data.incomes[i]=v})}
 function goal(i=-1){const g=data.goals?.[i]||{};modal(i<0?'Add savings goal':'Edit savings goal',field('Name','name',g.name||'','text','required')+field('Target amount','target',g.target??'','number','min="0.01" step=".01" required')+field('Already saved','current',g.current??0,'number','min="0" step=".01" required')+field('Target date','deadline',g.deadline||today(),'date','required'),f=>{const v={...g,id:g.id||uid('goal'),name:String(f.get('name')),target:num(f.get('target')),current:num(f.get('current')),deadline:String(f.get('deadline'))};data.goals??=[];if(i<0)data.goals.push(v);else data.goals[i]=v})}
