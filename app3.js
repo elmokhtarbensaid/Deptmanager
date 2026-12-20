@@ -213,7 +213,7 @@ $("#authForm").onsubmit=async e=>{e.preventDefault();if(fb)await signIn();else $
 $("#signUpBtn").onclick=async()=>{if(fb)await signUp();else $("#authMessage").textContent="Cloud connection is not ready."};
 $("#signOutBtn").onclick=async()=>{if(!auth||!fb)return;await fb.signOut(auth)};
 $("#syncNowBtn").onclick=async()=>{await syncNow()};
-$("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onchange=renderTransactions;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").onchange=queuePayoffRender;$("#customPayment").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();queuePayoffRender();}});$("#calculateBtn").onclick=calculatePayoff;
+$("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onclick=openTransactionCards;$("#txMonthFilter").onclick=openTransactionMonths;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").onchange=queuePayoffRender;$("#customPayment").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();queuePayoffRender();}});$("#calculateBtn").onclick=calculatePayoff;
 $("#jsonFileInput").accept=".json,application/json";
 
 // A device-local privacy screen, independent of financial records and Firebase credentials.

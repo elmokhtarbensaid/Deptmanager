@@ -41,17 +41,18 @@ function render(){
 
   $('#dashboardCards').innerHTML=cards.length?cards.map(card=>{const b=balance(card),lim=Number(card.creditLimit)||0,pct=lim?Math.min(100,b/lim*100):0;return `<div class="account-card"><h3>${esc(card.name)}</h3><div class="muted">${esc(card.issuer||'')}</div><div class="balance">${money(b)}</div><div class="progress"><span style="width:${pct}%"></span></div><div class="mini"><span>${pct.toFixed(1)}% used</span><span>${Number(card.apr||0).toFixed(2)}% APR</span></div><div class="mini"><span>Min ${money(cardMinimum(card))}</span><span>Due day ${card.dueDay||'—'}</span></div></div>`}).join(''):'<div class="empty">No credit cards yet.</div>';
   $('#cardsTable').innerHTML=cards.length?cards.map(c=>`<tr><td data-label="Card"><strong>${esc(c.name)}</strong><br><span class="muted">${esc(c.issuer||'')}</span></td><td data-label="Balance">${money(balance(c))}</td><td data-label="Limit">${money(c.creditLimit)}</td><td data-label="APR">${Number(c.apr||0).toFixed(2)}%</td><td data-label="Minimum">${money(cardMinimum(c))}</td><td data-label="Due">${c.dueDay||'—'}</td><td data-label="Actions" class="actions"><button class="secondary" onclick="editCard('${c.id}')">Edit</button><button class="danger" onclick="deleteCard('${c.id}')">Delete</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">No cards.</td></tr>';
-  const opts=cards.map(c=>`<option value="${c.id}">${esc(c.name)} — ${money(balance(c))}</option>`).join('');
-  $('#txCardFilter').innerHTML='<option value="">All cards</option>'+opts;
   renderTransactions(); renderBills(); window.renderPlanner?.(); if(typeof renderDashboardExtras==='function')renderDashboardExtras(); if(document.querySelector('#payoff.active')) queuePayoffRender();
 }
-let txSelectedYear='',txPreviousFilters='';
+let txSelectedYear='',txPreviousFilters='',txSelectedMonths=null,txSelectedCards=null;
 const txMonthOpen=new Map();
 function renderTransactions(){
-  const cf=$('#txCardFilter').value,tf=$('#txTypeFilter').value,month=document.querySelector('#txMonthFilter')?.value||'';let rows=[];
-  for(const c of data.cards||[]){if(cf&&c.id!==cf)continue;let running=Number(c.startingBalance)||0;for(const t of sortedTx(c)){running+=txSigned(t);if(tf&&t.type!==tf)continue;if(month&&!String(t.date||'').startsWith(month))continue;rows.push({...t,card:c.name,balanceAfter:Math.max(0,running),utilizationAfter:Number(c.creditLimit)>0?(Math.max(0,running)/Number(c.creditLimit)*100).toFixed(1)+'%':'N/A'});}}
+  const tf=$('#txTypeFilter').value;let rows=[];
+  const cardGroups=creditCardFilterGroups(),cardOptions=cardGroups.flatMap(g=>g.options);
+  filterButton($('#txCardFilter'),cardOptions,txSelectedCards,'All cards','cards');
+  monthFilterButton($('#txMonthFilter'),txSelectedMonths,'All months');
+  for(const c of data.cards||[]){if(txSelectedCards!==null&&!txSelectedCards.has(String(c.id)))continue;let running=Number(c.startingBalance)||0;for(const t of sortedTx(c)){running+=txSigned(t);if(tf&&t.type!==tf)continue;if(txSelectedMonths!==null&&!txSelectedMonths.includes(t.date.slice(0,7)))continue;rows.push({...t,card:c.name,balanceAfter:Math.max(0,running),utilizationAfter:Number(c.creditLimit)>0?(Math.max(0,running)/Number(c.creditLimit)*100).toFixed(1)+'%':'N/A'});}}
   rows.sort((a,b)=>b.date.localeCompare(a.date));
-  const tbody=$('#txTable'),years=[...new Set(rows.map(t=>t.date.slice(0,4)))].sort().reverse(),filterKey=JSON.stringify([cf,tf,month]);
+  const tbody=$('#txTable'),years=[...new Set(rows.map(t=>t.date.slice(0,4)))].sort().reverse(),filterKey=JSON.stringify([txSelectedCards===null?null:[...txSelectedCards].sort(),tf,txSelectedMonths]);
 if(filterKey!==txPreviousFilters||!years.includes(txSelectedYear))txSelectedYear=years[0]||'';txPreviousFilters=filterKey;
 let nav=document.getElementById('txYearPagination');if(!nav){nav=document.createElement('div');nav.id='txYearPagination';nav.className='tx-year-pagination';nav.setAttribute('aria-label','Transaction year pagination');tbody.closest('table').parentElement.before(nav)}
 nav.replaceChildren();const paginate=new Set(rows.map(t=>t.date.slice(0,7))).size>12;nav.hidden=!paginate;
@@ -395,10 +396,29 @@ function billScheduleRows(months,selection=null){
   return [...rows,...debt];
  }).sort((a,b)=>a.date.localeCompare(b.date));
 }
-function openBillFilter(){
+function creditCardFilterGroups(){
+ return [{id:'cards',label:'Credit cards',options:[...(data.cards||[])].sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(c=>({id:String(c.id),label:String(c.name||'Card')}))}].filter(g=>g.options.length);
+}
+function filterButton(button,options,selection,allLabel,noun){
+ const selected=options.filter(o=>selection===null||selection.has(o.id));
+ button.textContent=selection===null?allLabel:selected.length===1?selected[0].label:selected.length+' '+noun+' selected';
+ button.title=selected.map(o=>o.label).join(', ');
+}
+function monthFilterButton(button,months,allLabel='All months'){
+ button.textContent=months===null?allLabel:months.length===1?billMonthLabel(months[0]):months.length+' months selected';
+ button.title=months===null?allLabel:months.map(m=>billMonthLabel(m,true)).join(', ');
+}
+function openTransactionCards(){openBillFilter({groups:creditCardFilterGroups,selection:txSelectedCards,noun:'cards',onApply:selection=>{txSelectedCards=selection;renderTransactions()}})}
+function openTransactionMonths(){
+ const recorded=()=>billMonths((data.cards||[]).flatMap(c=>(c.transactions||[]).map(t=>t.date.slice(0,7))));
+ openBillMonths({months:txSelectedMonths??recorded(),allowAll:true,onApply:months=>{txSelectedMonths=months;renderTransactions()}});
+}
+function openBillFilter(config={}){
  const d=$('#billFilterDialog'),host=$('#billFilterGroups'),allControl=$('#billFilterAll'),status=$('#billFilterStatus'),apply=$('#billFilterApply');
- const groups=billFilterGroups(),options=groups.flatMap(g=>g.options),ids=options.map(o=>o.id);
- const draft=new Set(ids.filter(id=>billSelectedIds===null||billSelectedIds.has(id)));
+ const getGroups=config.groups||billFilterGroups,noun=config.noun||'bills',selection=config.onApply?config.selection:billSelectedIds;
+ const groups=getGroups(),options=groups.flatMap(g=>g.options),ids=options.map(o=>o.id);
+ const draft=new Set(ids.filter(id=>selection===null||selection?.has(id)));
+ const heading=$('#billFilterTitle'),allLabel=$('#billFilterAllLabel');if(heading)heading.textContent='Select '+noun;if(allLabel)allLabel.textContent='All '+noun;
  const toggle=(items,checked)=>{for(const id of items)if(checked)draft.add(id);else draft.delete(id)};
  const setCheck=(input,items)=>{const count=items.filter(id=>draft.has(id)).length;input.checked=count===items.length&&count>0;input.indeterminate=count>0&&count<items.length};
  host.innerHTML=groups.map(g=>'<div class="bill-filter-group"><label class="bill-filter-heading"><input type="checkbox" data-bill-group="'+g.id+'"><strong>'+esc(g.label)+'</strong></label>'+(g.id==='debt'?'':'<div class="bill-filter-members">'+g.options.map(o=>'<label><input type="checkbox" data-bill-option="'+esc(o.id)+'"><span>'+esc(o.label)+'</span></label>').join('')+'</div>')+'</div>').join('');
@@ -407,7 +427,7 @@ function openBillFilter(){
   setCheck(allControl,ids);
   for(const input of groupInputs)setCheck(input,groups.find(g=>g.id===input.dataset.billGroup).options.map(o=>o.id));
   for(const input of memberInputs)input.checked=draft.has(input.dataset.billOption);
-  status.textContent=draft.size?draft.size+' of '+ids.length+' selected':'Select at least one bill.';
+  status.textContent=draft.size?draft.size+' of '+ids.length+' selected':'Select at least one '+noun.slice(0,-1)+'.';
   apply.disabled=!draft.size;
  };
  allControl.onchange=()=>{toggle(ids,allControl.checked);refresh()};
@@ -416,16 +436,19 @@ function openBillFilter(){
  $('#billFilterClear').onclick=()=>{draft.clear();refresh()};
  $('#billFilterCancel').onclick=()=>d.close();
  apply.onclick=()=>{
-  const current=billFilterGroups().flatMap(g=>g.options).map(o=>o.id),selected=current.filter(id=>draft.has(id));
-  if(!selected.length){status.textContent='No selected bills are available. Close and reopen this filter.';return}
-  billSelectedIds=selected.length===current.length?null:new Set(selected);
-  d.close();renderBills(true);
+  const current=getGroups().flatMap(g=>g.options).map(o=>o.id),selected=current.filter(id=>draft.has(id));
+  if(!selected.length){status.textContent='No selected '+noun+' are available. Close and reopen this filter.';return}
+  const result=selected.length===current.length?null:new Set(selected);
+  d.close();if(config.onApply)config.onApply(result);else{billSelectedIds=result;renderBills(true)}
  };
  refresh();d.showModal();
 }
-function openBillMonths(){
+function openBillMonths(config={}){
  const current=billISO(new Date()).slice(0,7),d=$('#billMonthsDialog'),grid=$('#billMonthsGrid'),yearInput=$('#billMonthsYear'),status=$('#billMonthsStatus'),apply=$('#billMonthsApply');
- const draft=new Set(billSelectedMonths.length?billSelectedMonths:[current]);let year=Number([...draft].sort().at(-1).slice(0,4));
+ const initial=config.onApply?config.months:billSelectedMonths;
+ const draft=new Set(initial?.length?initial:[current]);let year=Number([...draft].sort().at(-1).slice(0,4));
+ const all=$('#billMonthsEvery');if(all){all.hidden=!config.allowAll;all.onclick=()=>{d.close();config.onApply(null)}}
+ const heading=$('#billMonthsTitle');if(heading)heading.textContent=config.onApply?'Select months':'Billing months';
  const yearMonths=()=>Array.from({length:12},(_,i)=>year+'-'+String(i+1).padStart(2,'0'));
  const refreshStatus=()=>{const selected=billMonths([...draft]);status.textContent=selected.length?selected.map(m=>billMonthLabel(m,true)).join(', '):'Select at least one month.';apply.disabled=!selected.length;$('#billMonthsAll').textContent=yearMonths().every(m=>draft.has(m))?'Deselect year':'Select year'};
  const refresh=()=>{
@@ -440,7 +463,7 @@ function openBillMonths(){
  $('#billMonthsCurrent').onclick=()=>{draft.clear();draft.add(current);year=Number(current.slice(0,4));refresh()};
  $('#billMonthsClear').onclick=()=>{draft.clear();refresh()};
  $('#billMonthsCancel').onclick=()=>d.close();
- apply.onclick=()=>{const selected=billMonths([...draft]);if(!selected.length)return;billSelectedMonths=selected;d.close();renderBills(true)};
+ apply.onclick=()=>{const selected=billMonths([...draft]);if(!selected.length)return;d.close();if(config.onApply)config.onApply(selected);else{billSelectedMonths=selected;renderBills(true)}};
  refresh();d.showModal();
 }
 function renderBills(scheduleOnly=false){

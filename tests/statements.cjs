@@ -162,4 +162,28 @@ test('All statement entry points are centralized and all inline scripts compile'
  for(const kind of Object.keys(api.types))assert(html.includes('<option value="'+kind+'">'+api.types[kind]+'</option>'));
  assert(html.includes('id="financeStatementCard"'));assert(html.includes('value="all" hidden>All recorded dates'));
 });
+test('Nonconsecutive months and multiple bills filter independent due and payment dates',()=>{
+ const options={type:'bills',months:['2027-01','2026-11','2026-11'],billIds:['prev','later','rental']};
+ const m=api.collect(ctx.data,options,now);
+ assert.deepEqual(Array.from(m.months),['2026-11','2027-01']);
+ assert(m.schedule.every(r=>['2026-11','2027-01'].includes(r.date.slice(0,7))));
+ assert(m.payments.every(r=>['2026-11','2027-01'].includes(r.date.slice(0,7))));
+ assert(m.schedule.some(r=>r.name==='Prior month payment'));assert(!m.payments.some(r=>r.name==='Prior month payment'));
+ assert(m.payments.some(r=>r.name==='Paid in January'));assert(!m.schedule.some(r=>r.name==='Paid in January'));
+ assert(!m.schedule.some(r=>r.name==='Home rent'));assert.deepEqual(Array.from(m.monthly,r=>r.month),['2026-11','2027-01']);
+ const report=api.buildReport(m);assert.match(report.subtitle,/Nov 2026, Jan 2027/);assert(!report.subtitle.includes('Dec 2026'));
+ assert(api.buildPdf(api.paginate(report)).length>1000);
+ assert.throws(()=>api.collect(ctx.data,{type:'bills',months:[]},now));
+ assert.equal(JSON.stringify(ctx.data),baseline);
+});
+test('Multi-card history and complete reports exclude unselected months without losing running balances',()=>{
+ const state={...ctx.data,cards:[{id:'a',name:'Visa',startingBalance:100,transactions:[{date:'2026-11-01',id:'1',type:'purchase',amount:50},{date:'2026-12-01',id:'2',type:'payment',amount:25},{date:'2027-01-01',id:'3',type:'payment',amount:10}]},{id:'b',name:'Other',transactions:[{id:'1',date:'2026-11-01',type:'payment',amount:15}]},{id:'c',name:'Excluded',transactions:[{id:'1',date:'2027-01-01',type:'payment',amount:100}]}]};
+ const months=['2026-11','2027-01'];const options={months,cardIds:['a','b']};
+ const tx=api.collect(state,{...options,type:'transactions'},now);
+ assert.equal(tx.transactions.length,3);assert.equal(tx.transactions.find(t=>t.date==='2027-01-01').balanceAfter,11500);
+ const debt=api.collect(state,{...options,type:'debt'},now);assert.equal(debt.totals.debt,2500);
+ const all=api.collect(state,{type:'all',months},now);assert.equal(all.totals.debt,12500);assert.equal(all.totals.income,10000);assert.equal(all.totals.savings,10000);
+ assert(all.receipts.every(r=>r.date.slice(0,7)!=='2026-12'));
+ assert.equal(api.collect(state,{type:'cards',cardIds:['a','b']},now).cardBalances.length,2);
+});
 console.log(n+' statement tests passed.');

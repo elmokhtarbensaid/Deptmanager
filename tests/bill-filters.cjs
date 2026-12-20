@@ -65,4 +65,27 @@ assert.match(html,/getElementById\('billMonth'\)\.onclick=openBillMonths/);
 assert.match(html,/getElementById\('billFilter'\)\.onclick=openBillFilter/);
 assert.doesNotMatch(html,/id="billCategoryFilter"|id="billNameFilter"/);
 assert.doesNotMatch(fs.readFileSync('app5.js','utf8'),/billCategoryFilter|billNameFilter/);
+// Shared dialogs must never change the original Bills selection when called by another tab.
+const oldSelection=run('billSelectedIds'),oldMonths=json('billSelectedMonths');
+run("globalThis.otherSelection=null;openBillFilter({groups:()=>billFilterGroups().filter(g=>g.id==='personal'),selection:null,onApply:s=>globalThis.otherSelection=s})");
+node('billFilterClear').onclick();check(member('bill:home'),true);node('billFilterApply').onclick();
+assert.deepEqual(json('[...otherSelection]'),['bill:home']);assert.equal(run('billSelectedIds'),oldSelection);
+run("globalThis.otherMonths=null;openBillMonths({months:['2026-11'],onApply:s=>globalThis.otherMonths=s})");
+node('billMonthsNext').onclick();node('billMonthsGrid').onchange({target:{value:'2027-01',checked:true}});node('billMonthsApply').onclick();
+assert.deepEqual(json('otherMonths'),['2026-11','2027-01']);assert.deepEqual(json('billSelectedMonths'),oldMonths);
+run("openBillMonths({months:['2026-11'],allowAll:true,onApply:s=>globalThis.otherMonths=s})");node('billMonthsEvery').onclick();assert.equal(run('otherMonths'),null);
+assert.match(html,/id="txMonthFilter">All months/);assert.match(html,/id="txCardFilter">All cards/);
+assert.match(html,/id="financeStatementMonths"/);assert.match(html,/id="financeStatementBill">All bills/);
+// Actual transaction renderer: filtering does not alter the balance from skipped transactions.
+const txCode=js.slice(js.indexOf('function txSigned('),js.indexOf('function balance('))+js.slice(js.indexOf('function sortedTx('),js.indexOf('function sortedCards('))+js.slice(js.indexOf('let txSelectedYear='),js.indexOf('function showModal('));
+vm.runInContext(txCode,ctx);
+state.cards.push({id:'a',name:'Visa',startingBalance:100,creditLimit:1000,transactions:[{id:'1',date:'2026-11-01',type:'purchase',amount:50,description:'November charge'},{id:'2',date:'2026-12-01',type:'payment',amount:25,description:'December payment'},{id:'3',date:'2027-01-01',type:'purchase',amount:10,description:'January charge'}]},{id:'b',name:'Mastercard',startingBalance:0,transactions:[{id:'4',date:'2026-11-01',type:'purchase',amount:7,description:'Mastercard charge'}]},{id:'c',name:'Excluded',transactions:[{id:'5',date:'2026-11-01',type:'purchase',amount:9,description:'Excluded charge'}]});
+node('txYearPagination').replaceChildren=()=>{};node('txYearPagination').append=()=>{};
+const txBefore=JSON.stringify(state);run("txSelectedMonths=['2026-11','2027-01'];txSelectedCards=new Set(['a','b']);renderTransactions()");
+assert.match(node('txTable').innerHTML,/November charge/);assert.match(node('txTable').innerHTML,/January charge/);assert.match(node('txTable').innerHTML,/Mastercard charge/);
+assert.doesNotMatch(node('txTable').innerHTML,/December payment|Excluded charge/);assert.match(node('txTable').innerHTML,/Balance after <strong>\$135\.00/);
+assert.equal(node('txMonthFilter').textContent,'2 months selected');assert.equal(node('txCardFilter').textContent,'2 cards selected');
+node('txTypeFilter').value='payment';run('renderTransactions()');assert.match(node('txTable').innerHTML,/No transactions match/);
+run('txSelectedMonths=null;txSelectedCards=null;renderTransactions()');assert.match(node('txTable').innerHTML,/December payment/);
+assert.equal(JSON.stringify(state),txBefore);
 console.log('PASS grouped category selection, partial selection, mixed categories, all, clear, cancel, debt-only, disjoint/cross-year months, moved date, totals, edit target, no stored bill changes');
