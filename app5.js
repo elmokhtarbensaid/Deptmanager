@@ -38,7 +38,7 @@ function debtBills(from,to){
 }
 window.debtBills=debtBills;
 function legacy(){return [...(data.expenses||[]).map(e=>({e,kind:'recurring'})),...(data.oneTimeExpenses||[]).map(e=>({e,kind:'once'}))]}
-function match({e,kind}){return (data.bills||[]).find(b=>b.includePlanner!==false&&String(b.name).trim().toLowerCase()===String(e.name).trim().toLowerCase()&&[b.amount,b.recurringRateBase?.amount,...Object.values(b.recurringRates||{}).map(r=>r.amount)].some(v=>v!=null&&Math.abs(num(v)-num(e.amount))<.005)&&b.frequency===(kind==='once'?'once':e.frequency)&&(kind!=='once'||b.start===e.date))}
+function match({e,kind}){return (data.bills||[]).find(b=>String(b.name).trim().toLowerCase()===String(e.name).trim().toLowerCase()&&[b.amount,b.recurringRateBase?.amount,...Object.values(b.recurringRates||{}).map(r=>r.amount)].some(v=>v!=null&&Math.abs(num(v)-num(e.amount))<.005)&&b.frequency===(kind==='once'?'once':e.frequency)&&(kind!=='once'||b.start===e.date))}
 function periodDays(a,z){return Math.round((date(z)-date(a))/86400000)+1}
 function legacyAmount(a,z){const start=a>today()?a:today();const days=Math.max(0,periodDays(start,z));return sum(legacy().filter(x=>!match(x)),({e,kind})=>kind==='once'?(inRange(e.date,a,z)?e.amount:0):num(e.amount)*(e.frequency==='daily'?days:e.frequency==='weekly'?days/7:days/30.4375))}
 // All views share these date, cash and obligation rules. A bill's own share
@@ -88,10 +88,10 @@ function goalPortion(g,a,z,now=today()){
  return goalPeriodRemaining(g,a,z,now);
 }
 function periodModel(type){
- const now=today(),[a,z]=bounds(type),included=(data.bills||[]).filter(b=>b.includePlanner!==false);
- const due=billRows(a,z).filter(x=>x.b.includePlanner!==false).map(x=>paidRow(x,now)),debt=debtBills(a,z);
+ const now=today(),[a,z]=bounds(type);
+ const due=billRows(a,z).map(x=>paidRow(x,now)),debt=debtBills(a,z);
  const rows=[...due,...debt].sort((x,y)=>x.date.localeCompare(y.date));
- const overdue=billRows('0001-01-01',add(a,-1)).filter(x=>included.includes(x.b)).map(x=>paidRow(x,now)).filter(x=>!x.paid);
+ const overdue=billRows('0001-01-01',add(a,-1)).map(x=>paidRow(x,now)).filter(x=>!x.paid);
  const legacyTotal=legacyAmount(a,z),income=sum((data.incomes||[]).filter(x=>inRange(x.date,a,z)&&x.date<=now));
  const contributed=sum((data.goals||[]).flatMap(g=>g.contributions||[]).filter(c=>inRange(c.date,a,z)&&c.date<=now));
  const savingsLeft=sum(data.goals||[],g=>goalPortion(g,a,z,now)),goal=round(contributed+savingsLeft);

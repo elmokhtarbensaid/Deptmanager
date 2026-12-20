@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
-const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo};');
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,billDefinitionDue,billSetDefinitionDue,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
@@ -422,5 +422,30 @@ test('Single occurrence edit does not clear other unpaid overrides',()=>{
  const b=bill('Rental',425,'2026-12-01',{frequency:'weekly',paymentDates:{'2026-12-22':'2026-12-23'}});
  reset({bills:[b]});editOccurrence(b,'2026-12-15','2026-12-21',425);
  assert.equal(api.billScheduledDate(b,'2026-12-22'),'2026-12-23');
+});
+test('All previously excluded bills are included, including overdue and legacy duplicate matching',()=>{
+ const a=bill('Rental',425,'2026-12-18',{includePlanner:false,frequency:'monthly'}),b=bill('Old',100,'2026-11-18',{includePlanner:false}),c=bill('Shared',50,'2026-12-19',{includePlanner:false,shared:true,fullAmount:200});
+ reset({bills:[a,b,c],expenses:[{name:'Rental',amount:425,frequency:'monthly'}]});
+ const m=api.periodModel('weekly');assert.equal(m.rows.filter(r=>r.b===a).length,1);assert.equal(m.overdue.filter(r=>r.b===b).length,1);assert.equal(m.rows.filter(r=>r.b===c).length,1);
+ assert.equal(m.legacyTotal,0);assert.equal(api.periodCoverage(m).billsGross,725);
+});
+test('Recurring amount applies to previously confirmed unpaid overrides, never paid or retired records',()=>{
+ const b=bill('Rental',425,'2026-12-04',{frequency:'weekly',paid:{'2026-12-04':true,'2026-12-25':true},actual:{'2026-12-04':375,'2026-12-18':410,'2026-12-25':390,'2027-01-01':500,'2027-01-02':123},fullActual:{'2027-01-01':500},cashPaidDates:{'2026-12-04':'2026-12-04','2026-12-25':'2026-12-18'},cashPaidAmounts:{'2026-12-04':375,'2026-12-25':390}});
+ reset({bills:[b]});
+ editOccurrence(b,'2026-12-18','2026-12-18',450,{futureAmount:true});
+ assert.equal(api.billAmount(b,'2026-12-04'),375);assert.equal(api.billAmount(b,'2026-12-25'),390);assert.equal(api.billAmount(b,'2027-01-01'),450);assert.equal(api.billFullAmount(b,'2027-01-01'),450);assert.equal(b.actual['2027-01-02'],123);assert.equal(b.cashPaidDates['2026-12-25'],'2026-12-18');
+ assert.equal(api.billAmount(b,'2027-01-08'),450);
+});
+test('Definition due date changes upcoming unpaid recurrence and preserves historical due and cash dates',()=>{
+ const b=bill('Rental',425,'2026-12-04',{frequency:'weekly',paid:{'2026-12-04':true,'2026-12-11':true,'2026-12-25':true},paidDates:{'2026-12-04':'2026-12-05','2026-12-11':'2026-12-11','2026-12-25':'2026-12-25'},cashPaidDates:{'2026-12-04':'2026-12-06','2026-12-11':'2026-12-11','2026-12-25':'2026-12-18'},cashPaidAmounts:{'2026-12-04':425,'2026-12-11':425,'2026-12-25':425},paymentDates:{'2027-01-01':'2027-01-02'}});
+ reset({bills:[b]});const selection=api.billDefinitionDue(b);assert.equal(selection.key,'2026-12-18');assert.equal(selection.date,'2026-12-18');
+ api.billSetDefinitionDue(b,selection,'2026-12-21');
+ assert.equal(b.start,'2026-12-04');assert.equal(api.billScheduledDate(b,'2026-12-18'),'2026-12-21');assert.equal(api.billScheduledDate(b,'2027-01-01'),'2027-01-04');
+ assert.equal(api.billScheduledDate(b,'2026-12-04'),'2026-12-05');assert.equal(api.billScheduledDate(b,'2026-12-25'),'2026-12-25');assert.equal(b.cashPaidDates['2026-12-25'],'2026-12-18');
+});
+test('One-time unpaid date changes preserve key; paid one-time date is protected',()=>{
+ const b=bill('One-time',50,'2026-12-01');reset({bills:[b]});const sel=api.billDefinitionDue(b);assert.equal(sel.editable,true);
+ api.billSetDefinitionDue(b,sel,'2026-12-20');assert.equal(api.billRows('2026-12-20','2026-12-20')[0].occurrenceDate,'2026-12-01');api.billSetPaid(b,'2026-12-01',true,now);
+ assert.equal(api.billDefinitionDue(b).editable,false);assert.throws(()=>api.billSetDefinitionDue(b,api.billDefinitionDue(b),'2026-12-21'),/paid/i);
 });
 console.log(tests+' finance calculation tests passed.');

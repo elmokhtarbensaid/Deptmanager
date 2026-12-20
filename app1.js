@@ -192,8 +192,15 @@ function billFreezeRecordedAmounts(b,except){
  const records=new Set([...Object.keys(b.actual),...Object.keys(b.fullActual),...Object.keys(b.paid||{}).filter(k=>b.paid[k]),...Object.keys(b.reimbursements||{}).filter(k=>b.reimbursements[k]?.length)]);
  for(const key of records){if(key===except)continue;const own=billAmount(b,key),full=billFullAmount(b,key);if(b.actual[key]==null)b.actual[key]=own;if(b.fullActual[key]==null)b.fullActual[key]=full}
 }
-function billSetRecurringRate(b,key,amount,full,shared,except){
- billFreezeRecordedAmounts(b,except);b.recurringRateBase??=billDefaultRate(b);b.recurringRates??={};
+function billSetRecurringRate(b,key,amount,full,shared,except,replaceFuture=false){
+ billFreezeRecordedAmounts(b,except);
+ if(replaceFuture){
+  // Replace one-off amount overrides only on subsequent active unpaid occurrences.
+  // Shared entries with received reimbursements retain their agreed split.
+  for(const k of new Set([...Object.keys(b.actual||{}),...Object.keys(b.fullActual||{})])){
+   if(k>=key&&!b.paid?.[k]&&!b.reimbursements?.[k]?.length&&billOccurrenceIndex(b,k)>=0){delete b.actual[k];delete b.fullActual[k]}
+  }
+ }b.recurringRateBase??=billDefaultRate(b);b.recurringRates??={};
  for(const k of Object.keys(b.recurringRates))if(k>=key)delete b.recurringRates[k];
  b.recurringRates[key]={amount,fullAmount:shared?full:amount,shared:!!shared};
 }
@@ -213,7 +220,7 @@ function billUseSavedPaymentDates(){return 0}
 function billHasHistory(b){return Object.values(b.paid||{}).some(Boolean)||Object.values(b.reimbursements||{}).some(r=>r?.length)}
 function billValidateDefinitionEdit(old,next){
  if(!old||!billHasHistory(old))return;
- if(old.start!==next.start||old.frequency!==next.frequency)throw Error('Existing payment history is protected. To change future due dates, edit a future occurrence and use Shift this and future due dates. Changing the first date or frequency is blocked.');
+ if(old.start!==next.start||old.frequency!==next.frequency)throw Error('Existing payment history is protected. You can change the next unpaid due date, but changing the original recurrence identity or frequency is blocked.');
  if(old.category!==next.category)throw Error('Changing this category would reclassify historical payments. Category is protected for bills with payment history.');
 }
 function billSetPaid(b,key,paid,cashDate){
@@ -242,7 +249,7 @@ function saveBillOccurrence(b,key,values){
  // A date adjustment never changes the original history keys or cash payment date.
  if(recurring&&values.futureDate)billSetRecurringDate(b,key,values.paymentDate);
  if(values.paymentDate!==oldDate||values.futureDate){b.paymentDates??={};b.paymentDates[key]=values.paymentDate;if(b.paid?.[key]){b.paidDates??={};if(!b.cashPaidDates?.[key]){b.cashPaidDates??={};b.cashPaidDates[key]=b.paidDates[key]||key}b.paidDates[key]=values.paymentDate}}
- if(recurring&&values.futureAmount)billSetRecurringRate(b,key,amount,full,shared,key);
+ if(recurring&&values.futureAmount){if(billOccurrenceIndex(b,key)<0)throw Error('This payment no longer belongs to the recurring schedule. Edit this amount only.');billSetRecurringRate(b,key,amount,full,shared,key,true);}
  b.actual??={};b.actual[key]=amount;
  if(shared||b.fullActual?.[key]!=null){b.fullActual??={};b.fullActual[key]=full}
  if(wasPaid&&Math.round(oldFull*100)!==Math.round(full*100))b.cashPaidAmounts[key]=full;
@@ -293,9 +300,9 @@ function openBillReimbursements(x){const b=x.b,date=billKey(x),d=document.getEle
  d.querySelector('[data-reimbursement-history]').onclick=e=>{const edit=e.target.closest('[data-reimb-edit]'),del=e.target.closest('[data-reimb-remove]');if(edit){editing=+edit.dataset.reimbEdit;refresh()}if(del&&confirm('Delete this reimbursement?')){records().splice(+del.dataset.reimbRemove,1);editing=-1;changed();refresh()}};
  f.onsubmit=e=>{e.preventDefault();const amount=Math.round(Number(f.elements.amount.value)*100)/100,receivedDate=f.elements.date.value;if(!(amount>0)||amount>Number(f.elements.amount.max)+.005||!receivedDate||receivedDate>today)return;b.fullActual??={};b.fullActual[date]=billFullAmount(b,date);b.reimbursements??={};b.reimbursements[date]??=[];const r={amount,date:receivedDate};if(editing>=0)b.reimbursements[date][editing]=r;else b.reimbursements[date].push(r);editing=-1;changed();refresh();toast('Reimbursement saved')};refresh();d.showModal();
 }
-function billRows(from,to){
+function billRows(from,to,bills=data.bills||[]){
  if(from>to)return [];
- return (data.bills||[]).flatMap(b=>{
+ return bills.flatMap(b=>{
   // Recurring shifts may move an occurrence across the query window. Expand
   // the original-date range, then filter on the actual scheduled date.
   const shifts=Object.entries(b.recurringDates||{}).filter(([k,d])=>billDateValid(k)&&billDateValid(d)).map(([k,d])=>billDayDiff(k,d)),margin=shifts.length&&['monthly','yearly'].includes(b.frequency)?32:0;
@@ -307,6 +314,20 @@ function billRows(from,to){
   const keys=new Set([...billDates(b,start,end),...Object.keys(b.paymentDates||{}).filter(d=>billDateValid(b.paymentDates[d])),...Object.keys(b.paid||{}).filter(d=>b.paid[d]),...Object.keys(b.reimbursements||{}).filter(d=>b.reimbursements[d]?.length)]);
   return [...keys].map(key=>({b,occurrenceDate:key,date:billScheduledDate(b,key),amount:billAmount(b,key),estimated:b.amountType==='variable'&&b.actual?.[key]==null&&!b.paid?.[key],paid:!!b.paid?.[key]})).filter(x=>x.date>=from&&x.date<=to);
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.occurrenceDate.localeCompare(b.occurrenceDate))
+}
+// Definition edits use the next upcoming unpaid occurrence, not the original
+// recurrence key. Overdue occurrences can still be edited individually.
+function billDefinitionDue(b,today=billISO(new Date())){
+ if(b.frequency==='once')return {key:b.start,date:billScheduledDate(b,b.start),editable:!b.paid?.[b.start]};
+ const horizon=[today,b.start,...Object.keys(b.paid||{}),...Object.values(b.recurringDates||{}),...Object.values(b.paymentDates||{})].filter(billDateValid).sort().pop();
+ const next=billRows(today,billShiftDays(horizon,370),[b]).find(x=>!x.paid&&billOccurrenceIndex(b,billKey(x))>=0);
+ return next?{key:billKey(next),date:next.date,editable:true}:{key:b.start,date:billScheduledDate(b,b.start),editable:false};
+}
+function billSetDefinitionDue(b,selection,newDue){
+ if(newDue===selection.date)return;
+ if(!selection.editable||b.paid?.[selection.key]||!billDateValid(newDue))throw Error('Choose a valid unpaid due date. Paid occurrences must be corrected individually.');
+ if(b.frequency==='once'){b.paymentDates={...(b.paymentDates||{}),[selection.key]:newDue};return}
+ billSetRecurringDate(b,selection.key,newDue);
 }
 // Schedule filters are view-only; the selected months are never written to data.
 let billSelectedMonths=[];
@@ -396,8 +417,7 @@ function renderBills(scheduleOnly=false){
  filter.title=selected.map(o=>o.label).join(', ');
  const rows=billScheduleRows(months,billSelectedIds);
  const total=rows.reduce((s,x)=>s+x.amount,0),paid=rows.filter(x=>x.paid).reduce((s,x)=>s+x.amount,0);
- const totals=[['Scheduled (your share)',total],['Paid (your share)',paid],['Unpaid (your share)',total-paid]];
- if(rows.some(x=>!x.paid&&x.b.category!=='debt'&&billIsShared(x.b,billKey(x))))totals.push(['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x))),0)]);
+ const totals=[['Scheduled (your share)',total],['Paid (your share)',paid],['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x))),0)]];
  document.getElementById('billTotals').innerHTML=totals.map(([k,v])=>'<div class="bill-tile"><small>'+k+'</small><strong>'+money(v)+'</strong></div>').join('');
  const row=(x,action='')=>'<div class="bill-row"><div><strong>'+esc(x.b.name)+'</strong><small>'+esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt payment':x.b.category==='business'?'Business':'Personal')+(x.estimated?' · Estimated':x.b.amountType==='variable'&&x.amount!=null?' · Confirmed':'')+(x.paid?'':x.date<today?' · Overdue':'')+'</small>'+billSharedDetails(x.b,x.amount==null?null:billKey(x))+'</div><strong>'+money(x.amount??x.b.amount)+'</strong>'+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+action+'</div>';
  host.innerHTML=rows.map((x,i)=>row(x,x.b.category==='debt'?'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button>':'<button class="secondary" data-actual="'+i+'">Edit</button>'+(billIsShared(x.b,billKey(x))?'<button class="secondary" data-reimburse="'+i+'">Reimbursements</button>':'')+'<button class="secondary" data-pay="'+i+'">'+(x.paid?'Undo':'Mark paid')+'</button>')).join('')||'<p>No bills match the selected filters.</p>';
@@ -414,17 +434,57 @@ function renderBills(scheduleOnly=false){
  document.getElementById('dashboardBills').innerHTML='<h3>Upcoming bills · Next 7 days</h3>'+(upcoming.map(x=>row(x)).join('')||'<p class="muted">No unpaid bills due in the next 7 days.</p>')+'<button class="secondary" id="viewBills">View bills</button>';
  document.getElementById('viewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
 }
-function openBill(i=-1,preset={}){let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');f.elements.namedItem('name').value=b?.name||preset.name||'';const rate=b?billCurrentRate(b):null;f.elements.amount.value=rate?.amount??preset.amount??'';f.elements.shared.checked=rate?.shared===true;f.elements.fullAmount.value=rate?.shared?rate.fullAmount??rate.amount:'';const sharedFields=()=>{const shared=f.elements.shared.checked;f.querySelector('[data-full-amount]').hidden=!shared;f.elements.fullAmount.disabled=!shared;f.elements.fullAmount.required=shared;f.querySelector('[data-own-label]').textContent=shared?'My share / estimate':'Amount / estimate';};f.elements.shared.onchange=sharedFields;sharedFields();f.elements.amountType.value=b?.amountType||preset.amountType||'fixed';f.elements.category.value=b?.category||preset.category||'personal';f.elements.includePlanner.checked=b?.includePlanner!==false;f.elements.start.value=b?.start||preset.start||billISO(new Date());f.elements.frequency.value=b?.frequency||preset.frequency||'monthly';const status=f.querySelector('[data-bill-definition-status]');status.hidden=true;status.textContent='';const error=message=>{status.textContent=message;status.hidden=false};f.onsubmit=e=>{e.preventDefault();status.hidden=true;status.textContent='';let v=new FormData(f),name=String(v.get('name')).trim(),amount=Number(v.get('amount'));if(!name||!Number.isFinite(amount)||amount<0){error('Enter a bill name and a valid amount.');return}const shared=f.elements.shared.checked,fullAmount=shared?Number(v.get('fullAmount')):amount;if(!Number.isFinite(fullAmount)||fullAmount<amount){error('Full bill amount must be at least your share.');return}data.bills??=[];let item={...b,id:b?.id||uid('bill'),category:String(v.get('category')),includePlanner:f.elements.includePlanner.checked,name,amount,shared,fullAmount:Math.round(fullAmount*100)/100,fullActual:{...(b?.fullActual||{})},start:String(v.get('start')),frequency:String(v.get('frequency')),paid:b?.paid||{},actual:{...(b?.actual||{})},amountType:String(v.get('amountType'))};if(b){
- try{billValidateDefinitionEdit(b,item)}catch(e){error(e.message);return}
- billFreezeCashHistory(item,b);
- for(const k of new Set([...Object.keys(item.paid),...Object.keys(b.reimbursements||{})])){if(item.actual[k]==null)item.actual[k]=billAmount(b,k);if(item.fullActual[k]==null)item.fullActual[k]=billFullAmount(b,k)}
- if(b.start!==item.start||b.frequency!==item.frequency){if((Object.keys(b.recurringDates||{}).length||Object.keys(item.paid).length)&&!confirm('Changing the original schedule resets future date shifts; recorded payments and one-time date changes stay saved. Continue?'))return;item.recurringDates={};item.paymentDates={...(b.paymentDates||{})};for(const k of Object.keys(b.paid||{}))if(b.paid[k]&&!billDateValid(item.paymentDates[k])&&!billDateValid(b.paidDates?.[k])){const scheduled=billScheduledDate(b,k);if(scheduled!==k)item.paymentDates[k]=scheduled}}
- if(b.recurringRateBase||billHasHistory(b)){
-  item.amount=b.amount;item.fullAmount=b.fullAmount??b.amount;item.shared=!!b.shared;
-  if(Number(rate.amount)!==amount||Number(rate.fullAmount)!==fullAmount||!!rate.shared!==shared){item.recurringRates={...(b.recurringRates||{})};billSetRecurringRate(item,billISO(new Date()),amount,Math.round(fullAmount*100)/100,shared)}
- }
- if(billCashSignature(b)!==billCashSignature(item)){error('Payment history would change unexpectedly. Nothing was saved.');return}
-}const previous=structuredClone(data);if(b)data.bills[i]=item;else data.bills.push(item);if(preset.onSave)preset.onSave(item);if(!autoSaveDatabase()){data=previous;b=data.bills?.[i];error('Could not save on this device. No bill changes were saved. Try again.');return}d.close();render();toast('Bill saved on this device')};d.showModal()}
+function openBill(i=-1,preset={}){
+ let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');
+ const rate=b?billCurrentRate(b):null,selection=b?billDefinitionDue(b):null;
+ f.elements.namedItem('name').value=b?.name||preset.name||'';
+ f.elements.amount.value=rate?.amount??preset.amount??'';
+ f.elements.shared.checked=rate?.shared===true;f.elements.fullAmount.value=rate?.shared?rate.fullAmount??rate.amount:'';
+ f.elements.amountType.value=b?.amountType||preset.amountType||'fixed';
+ const sharedFields=()=>{const shared=f.elements.shared.checked;f.querySelector('[data-full-amount]').hidden=!shared;f.elements.fullAmount.disabled=!shared;f.elements.fullAmount.required=shared;f.elements.amount.required=shared||f.elements.amountType.value!=='variable';f.querySelector('[data-own-label]').textContent=shared?'My share / estimate':'Amount / estimate'};
+ f.elements.shared.onchange=sharedFields;f.elements.amountType.onchange=sharedFields;sharedFields();
+ f.elements.category.value=b?.category||preset.category||'personal';
+ f.elements.start.value=selection?.date||preset.start||billISO(new Date());f.elements.start.readOnly=!!selection&&!selection.editable;
+ f.elements.frequency.value=b?.frequency||preset.frequency||'monthly';
+ const dueHelp=f.querySelector('[data-bill-definition-due-help]');dueHelp.hidden=!b;dueHelp.textContent=selection?.editable?(b.frequency==='once'?'Changes this unpaid bill’s due date.':'The next unpaid upcoming due date. Changing it shifts this and future unpaid occurrences.'):'Paid due dates can be corrected from the scheduled payment editor.';
+ const status=f.querySelector('[data-bill-definition-status]');status.hidden=true;status.textContent='';
+ const error=message=>{status.textContent=message;status.hidden=false};
+ f.onsubmit=e=>{
+  e.preventDefault();status.hidden=true;status.textContent='';
+  const v=new FormData(f),name=String(v.get('name')).trim(),amountType=String(v.get('amountType')),raw=String(v.get('amount')??'').trim(),amount=Number(raw),newDue=String(v.get('start')),frequency=String(v.get('frequency'));
+  if(!name||!Number.isFinite(amount)||amount<0||(!raw&&(amountType!=='variable'||f.elements.shared.checked))||!billDateValid(newDue)){error('Enter a bill name, valid due date and amount. A variable bill estimate may be blank.');return}
+  const shared=f.elements.shared.checked,fullAmount=shared?Number(v.get('fullAmount')):amount;
+  if(!Number.isFinite(fullAmount)||fullAmount<amount){error('Full bill amount must be at least your share.');return}
+  data.bills??=[];
+  const item={...(b?structuredClone(b):{}),id:b?.id||uid('bill'),category:String(v.get('category')),name,amount,shared,fullAmount:Math.round(fullAmount*100)/100,start:b?.start||newDue,frequency,paid:{...(b?.paid||{})},actual:{...(b?.actual||{})},fullActual:{...(b?.fullActual||{})},amountType};
+  delete item.includePlanner;
+  try{
+   if(b){
+    billValidateDefinitionEdit(b,item);
+    billFreezeCashHistory(item,b);
+    for(const k of new Set([...Object.keys(item.paid).filter(k=>item.paid[k]),...Object.keys(b.reimbursements||{}).filter(k=>b.reimbursements[k]?.length)])){if(item.actual[k]==null)item.actual[k]=billAmount(b,k);if(item.fullActual[k]==null)item.fullActual[k]=billFullAmount(b,k)}
+    // Preserve the original recurrence identity. Frequency changes remain
+    // allowed only for bills without paid/receipt history.
+    if(b.frequency!==frequency){
+     if((Object.keys(b.recurringDates||{}).length||Object.keys(b.paymentDates||{}).length)&&!confirm('Changing frequency resets recurring date shifts; existing one-time date changes stay saved. Continue?'))return;
+     item.start=newDue;item.recurringDates={};item.paymentDates={...(b.paymentDates||{})};
+    }else billSetDefinitionDue(item,selection,newDue);
+    if(b.recurringRateBase||billHasHistory(b)||Object.keys(b.actual||{}).length||Object.keys(b.recurringRates||{}).length){
+     item.amount=b.amount;item.fullAmount=b.fullAmount??b.amount;item.shared=!!b.shared;
+     if(Number(rate.amount)!==amount||Number(rate.fullAmount)!==fullAmount||!!rate.shared!==shared){
+      const anchor=selection?.editable&&b.frequency!=='once'&&b.frequency===frequency?selection.key:billISO(new Date());
+      billSetRecurringRate(item,anchor,amount,Math.round(fullAmount*100)/100,shared,undefined,true);
+      if(b.frequency==='once'&&!b.paid?.[b.start]&&!b.reimbursements?.[b.start]?.length){item.actual[b.start]=amount;item.fullActual[b.start]=Math.round(fullAmount*100)/100}
+     }
+    }
+    if(billCashSignature(b)!==billCashSignature(item))throw Error('Payment history would change unexpectedly. Nothing was saved.');
+   }
+  }catch(ex){error(ex.message);return}
+  const previous=structuredClone(data);if(b)data.bills[i]=item;else data.bills.push(item);if(preset.onSave)preset.onSave(item);
+  if(!autoSaveDatabase()){data=previous;b=data.bills?.[i];error('Could not save on this device. No bill changes were saved. Try again.');return}
+  d.close();render();toast('Bill saved on this device');
+ };d.showModal();
+}
 
 function editBillAmount(x,markPaid=false){
  const b=x.b,key=billKey(x),d=document.getElementById('billAmountDialog'),f=d.querySelector('form');
@@ -435,7 +495,7 @@ function editBillAmount(x,markPaid=false){
  f.querySelector('[data-actual-own]').textContent=shared?'My actual share':'Actual amount';
  f.querySelector('[data-actual-full]').hidden=!shared;f.elements.fullActual.disabled=!shared;f.elements.fullActual.required=shared;
  f.elements.fullActual.value=shared?billFullAmount(b,key):'';
- f.querySelector('[data-future-amount]').hidden=!recurring;f.elements.futureAmount.disabled=!recurring;f.elements.futureAmount.checked=false;
+ f.querySelector('[data-future-amount]').hidden=!(recurring&&billOccurrenceIndex(b,key)>=0);f.elements.futureAmount.disabled=!(recurring&&billOccurrenceIndex(b,key)>=0);f.elements.futureAmount.checked=false;
  const canShift=recurring&&billOccurrenceIndex(b,key)>=0;
  f.querySelector('[data-future-date]').hidden=!canShift;f.elements.futureDate.disabled=!canShift;f.elements.futureDate.checked=false;
  const save=f.querySelector('[data-save-bill-occurrence]'),status=f.querySelector('[data-bill-save-status]'),help=f.querySelector('[data-bill-schedule-help]');
