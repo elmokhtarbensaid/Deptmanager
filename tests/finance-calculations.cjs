@@ -448,4 +448,18 @@ test('One-time unpaid date changes preserve key; paid one-time date is protected
  api.billSetDefinitionDue(b,sel,'2026-12-20');assert.equal(api.billRows('2026-12-20','2026-12-20')[0].occurrenceDate,'2026-12-01');api.billSetPaid(b,'2026-12-01',true,now);
  assert.equal(api.billDefinitionDue(b).editable,false);assert.throws(()=>api.billSetDefinitionDue(b,api.billDefinitionDue(b),'2026-12-21'),/paid/i);
 });
+test('Info windows use current monthly and weekly workday counts, including singular and zero',()=>{
+ const d=reset({bills:[bill('Rent',1000,'2026-12-18')]});d.workDateOverrides={'2026-12-19':false,'2026-12-20':false};
+ let m=api.monthTarget(),h=api.plannerExplanations(m);
+ assert.equal(m.weekDays,1);assert(h.income[1].includes(m.monthDays+' workdays left this month'));assert(h.daily[1].includes('1 workday left this week'));assert(h.weekly[1].includes('1 workday left this week'));
+ d.workDateOverrides[now]=false;m=api.monthTarget();h=api.plannerExplanations(m);
+ assert.equal(m.weekDays,0);assert(h.daily[1].includes('0 workdays left this week'));assert(h.daily[1].includes('showing the monthly daily target'));assert(h.weekly[1].includes('0 workdays left this week'));
+ api.openPlannerInfo('income',m);assert(nodes.get('#plannerInfoText').textContent.includes(m.monthDays+' workdays left this month'));
+ context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;assert(!html.includes('workdays left'));assert.equal((html.match(/<strong>/g)||[]).length,7);
+ for(const [,text] of Object.values(h))assert(text.length<350);
+});
+test('Mobile planner styles use content width, accessible info targets and two-column or narrow row layout',()=>{
+ const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-mobile-v176">([\s\S]*?)<\/style>/)?.[1];
+ assert(css);assert(css.includes('@container income-planner (max-width:650px)'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));assert(css.includes('nth-child(5){grid-column:1 / -1'));assert(css.includes('@container income-planner (max-width:320px)'));assert(css.includes('width:44px!important;height:44px!important'));assert(css.includes('white-space:pre-line'));
+});
 console.log(tests+' finance calculation tests passed.');

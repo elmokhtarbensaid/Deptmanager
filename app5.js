@@ -201,16 +201,19 @@ function renderLegacy(){const host=q('#financeLegacy'), list=legacy();if(!host)r
 let requestedPlanKey='',planTimer;
 function refreshPlan(){const key=dashboardPlanKey();if(key===requestedPlanKey||window.dashboardPlan?.key===key||!(data.cards||[]).some(c=>balance(c)>.005))return;requestedPlanKey=key;clearTimeout(planTimer);planTimer=setTimeout(()=>{try{if(window.dashboardPlan?.key!==dashboardPlanKey())calculatePayoff()}catch(e){console.warn('Linked plan unavailable',e)}},80)}
 function plannerExplanations(m){
- const cash=m.available===null?'No balance has been entered. Targets use $0 until you set one.':'Manual balance: '+money(m.available)+'. Reserved: '+money(m.reserved)+'. Unreserved: '+money(round(m.available-m.reserved))+'.'+(data.fundsBalance?.date?' Last updated '+data.fundsBalance.date+'.':'');
- const timing=m.timingGap?'You need '+money(m.timingGap.amount)+' earlier to cover bills due by '+m.timingGap.due+'.':'';
+ const days=(n,period)=>n+' workday'+(n===1?'':'s')+' left this '+period+'.';
+ const week=days(m.weekDays,'week'),month=days(m.monthDays,'month');
+ const cash=m.available===null?'No balance entered; targets use $0.':'Balance: '+money(m.available)+(m.reserved>0?' · Reserved: '+money(m.reserved)+' · Usable: '+money(m.usable):'')+'.'+(data.fundsBalance?.date?' Last updated '+data.fundsBalance.date+'.':'');
+ const timing=m.timingGap?'\nNeed '+money(m.timingGap.amount)+' earlier to cover bills due by '+m.timingGap.due+'.':'';
+ const daily=m.weekDays?'Income needed per remaining workday.':m.monthDays?'No workdays left this week; showing the monthly daily target.':'No scheduled workdays remain this month.';
  return {
-  work:['Work schedule','Choose your regular workdays and date exceptions. This changes the income pace, not your bill amounts. Regular schedule: '+regularWorkdayLabel()+'. '+m.weekDays+' workdays left this week and '+m.monthDays+' this month.'],
-  monthly:['Monthly required','All covered and still-unpaid bills for the month, overdue obligations, and savings for the month. Shared bills count your own share in this total. Already covered: '+money(round(m.required-m.remaining))+'. Remaining: '+money(m.remaining)+'.'],
-  remaining:['Remaining to cover','Unpaid bills, planned credit card payments and remaining savings requirements through month-end, before using your available funds. Paid bills no longer count here.'],
-  funds:['Available funds','The exact bank balance you enter manually. Recording income, bills, reimbursements or savings does not change it. Update it after real bank transactions so the targets stay accurate. '+cash+' Received reimbursements should already be in your entered balance; reserved money is set aside for unpaid shared bills. Tap the balance card to adjust it.'],
-  income:['Income still needed','Remaining obligations plus other people’s share of unpaid shared bills, minus usable manual funds. Full shared bills must be covered even when reimbursements are pending. Other people’s share: '+money(m.sharedAdvance)+'. Usable available funds: '+money(m.usable)+'.'],
-  daily:['Daily required income','The weekly income target divided among your remaining scheduled workdays, rounded up to the nearest cent. If no workdays remain this week, the month’s pace is shown when available. '+m.weekDays+' workdays left this week and '+m.monthDays+' this month.'],
-  weekly:['Remaining this week','The larger of the month-end income pace for the remaining workdays this week, or the actual unpaid cash needed through Sunday, including full shared bills and savings still due. Bills gap: '+money(m.weekCoverage.billsGap)+'. Savings left: '+money(m.weekCoverage.savingsLeft)+'. Savings use calendar days and contributions count toward their own period. '+timing]
+  work:['Work schedule','Regular schedule: '+regularWorkdayLabel()+' · '+m.work+' workday'+(m.work===1?'':'s')+' per week.\n'+week+' '+month],
+  monthly:['Monthly required','Total bills and savings for this month, including overdue bills.\nCovered: '+money(round(m.required-m.remaining))+' · Remaining: '+money(m.remaining)+'.'],
+  remaining:['Remaining to cover','Unpaid bills (your share), planned card payments and remaining savings before using available funds.'],
+  funds:['Available funds','Your manually entered bank balance. Recording income, bills, reimbursements or savings does not change it.\n'+cash],
+  income:['Income still needed','Additional income needed after usable funds, including the full cost of unpaid shared bills.\n'+month+(m.sharedAdvance>0?'\nOthers’ share: '+money(m.sharedAdvance)+'.':'')],
+  daily:['Daily required income',daily+'\n'+week+(!m.weekDays&&m.monthDays?' '+month:'')],
+  weekly:['Remaining this week','Income still needed this week, based on monthly pace and bills due.\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing]
  };
 }
 function openPlannerInfo(key,m){
