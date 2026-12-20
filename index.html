@@ -1019,7 +1019,7 @@ if(!toolbar)return;
 const b=document.createElement('button');b.type='button';b.textContent='Check for updates';b.className='secondary';toolbar.appendChild(b);
 const status=document.createElement('small');status.id='releaseStatus';status.setAttribute('role','status');
 const apply=document.createElement('button');apply.type='button';apply.textContent='Update Now';apply.hidden=true;
-const installedBuild=179;
+const installedBuild=180;
 toolbar.dataset.installedBuild=String(installedBuild);
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
@@ -1483,9 +1483,9 @@ html body #plannerInfoText{white-space:pre-line;line-height:1.55}
 }
 @media(max-width:600px){html body #plannerInfoDialog .form-actions button{width:100%!important;min-height:44px!important}}
 </style>
-<style id="finance-dashboard-v179">
+<style id="finance-dashboard-v180">
 html body:has(#dashboard.tab-panel.active) #stats{display:none!important}
-html body #dashboard.tab-panel{width:100%;max-width:1180px;margin-left:auto;margin-right:auto;min-width:0}
+html body #dashboard.tab-panel{width:100%;max-width:none;margin-left:0;margin-right:0;min-width:0}
 html body #dashboard .finance-dash-heading{font-size:21px;margin:0 0 12px;line-height:1.2}
 html body #dashboard #dashboardExtras:empty{display:none!important}
 html body #dashboard #dashboardExtras{margin:0 0 12px!important}

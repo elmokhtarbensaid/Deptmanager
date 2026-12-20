@@ -510,8 +510,8 @@ test('Desktop dashboard uses stacked sections, four credit metrics and a respons
  context.window.renderPlanner();const h=nodes.get('#dashboardFinance').innerHTML;
  assert(h.includes('class="finance-dash-payments"'));assert(h.includes('class="finance-dash-payment-list"'));assert(h.includes('Business · Estimated'));assert(h.includes('Personal · Overdue'));
  assert(h.includes('finance-dash-metrics four'));assert(h.indexOf('data-dash-section="bills"')<h.indexOf('data-dash-section="credit"'));assert(h.indexOf('data-dash-section="credit"')<h.indexOf('data-dash-section="plan"'));assert(h.indexOf('data-dash-section="plan"')<h.indexOf('data-dash-section="activity"'));
- const css=fs.readFileSync('index.html','utf8').match(/<style id="finance-dashboard-v179">([\s\S]*?)<\/style>/)[1];
- assert(css.includes('max-width:1180px'));assert(css.includes('.finance-dash-grid{display:grid;grid-template-columns:minmax(0,1fr)'));assert(css.includes('.finance-dash-metrics.four{grid-template-columns:repeat(4'));assert(css.includes('.finance-dash-payments{display:none!important}'));assert(css.includes('.finance-dash-payment-list{display:block}'));
+ const css=fs.readFileSync('index.html','utf8').match(/<style id="finance-dashboard-v180">([\s\S]*?)<\/style>/)[1];
+ assert(css.includes('#dashboard.tab-panel{width:100%;max-width:none;margin-left:0;margin-right:0;min-width:0}'));assert(!css.includes('max-width:1180px'));assert(css.includes('.finance-dash-grid{display:grid;grid-template-columns:minmax(0,1fr)'));assert(css.includes('.finance-dash-metrics.four{grid-template-columns:repeat(4'));assert(css.includes('.finance-dash-payments{display:none!important}'));assert(css.includes('.finance-dash-payment-list{display:block}'));
 });
 test('Only imminent unpaid minimums and near-term projected shortages appear in dashboard alerts',()=>{
  const code=original.slice(original.indexOf('function dashboardCreditNotices('),original.indexOf('function billISO('));
