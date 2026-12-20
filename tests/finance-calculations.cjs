@@ -505,4 +505,24 @@ test('Empty dashboard keeps unset funds distinct from zero and all sections show
  const d=reset();delete d.fundsBalance;context.window.renderPlanner();const h=nodes.get('#dashboardFinance').innerHTML;
  assert(h.includes('Not set'));assert(h.includes('No outstanding credit card debt.'));assert(h.includes('No unpaid payments due in the next 7 days.'));assert(!h.includes('NaN'));
 });
+test('Desktop dashboard uses stacked sections, four credit metrics and a responsive payment table without omitting labels',()=>{
+ const d=reset({bills:[bill('Gas',280,'2026-12-19',{category:'business',amountType:'variable'}),bill('Late bill',40,'2026-12-10')]},100);
+ context.window.renderPlanner();const h=nodes.get('#dashboardFinance').innerHTML;
+ assert(h.includes('class="finance-dash-payments"'));assert(h.includes('class="finance-dash-payment-list"'));assert(h.includes('Business · Estimated'));assert(h.includes('Personal · Overdue'));
+ assert(h.includes('finance-dash-metrics four'));assert(h.indexOf('data-dash-section="bills"')<h.indexOf('data-dash-section="credit"'));assert(h.indexOf('data-dash-section="credit"')<h.indexOf('data-dash-section="plan"'));assert(h.indexOf('data-dash-section="plan"')<h.indexOf('data-dash-section="activity"'));
+ const css=fs.readFileSync('index.html','utf8').match(/<style id="finance-dashboard-v179">([\s\S]*?)<\/style>/)[1];
+ assert(css.includes('max-width:1180px'));assert(css.includes('.finance-dash-grid{display:grid;grid-template-columns:minmax(0,1fr)'));assert(css.includes('.finance-dash-metrics.four{grid-template-columns:repeat(4'));assert(css.includes('.finance-dash-payments{display:none!important}'));assert(css.includes('.finance-dash-payment-list{display:block}'));
+});
+test('Only imminent unpaid minimums and near-term projected shortages appear in dashboard alerts',()=>{
+ const code=original.slice(original.indexOf('function dashboardCreditNotices('),original.indexOf('function billISO('));
+ const alertsVM={Date:MockDate,localPayoffISO:d=>d.toISOString().slice(0,10),balance:c=>c.balance,payoffCurrentCycle:c=>c.cycle||null,data:{minimumAmountOverrides:{'confirmed':25}}};
+ vm.createContext(alertsVM);vm.runInContext(code,alertsVM);
+ const cycle=(key,date,satisfied=false)=>({key,due:new MockDate(date+'T12:00:00'),remaining:25,satisfied});
+ const cards=[{name:'High but paid',dueDay:18,balance:980,cycle:cycle('paid','2026-12-18',true)},{name:'Urgent',dueDay:19,balance:100,cycle:cycle('confirmed','2026-12-19')},{name:'Future',dueDay:16,balance:100,cycle:cycle('future','2027-01-16')},{name:'Missing date',balance:100},{name:'Zero balance',dueDay:18,balance:0,cycle:cycle('zero','2026-12-18')}];
+ const plan={warnings:['Urgent — $25 projected short by 2026-12-19','Future — $25 projected short by 2027-01-16']};
+ const n=alertsVM.dashboardCreditNotices(cards,new MockDate('2026-12-18T12:00:00'),plan);
+ assert.deepEqual(Array.from(n.urgent,x=>x.name),['Urgent']);assert.deepEqual(Array.from(n.missing,x=>x.name),['Future']);assert.deepEqual(Array.from(n.dueDates),['Missing date']);assert.equal(n.projected.length,1);
+ const empty=alertsVM.dashboardCreditNotices([cards[0],cards[2]],new MockDate('2026-12-18T12:00:00'),{warnings:[plan.warnings[1]]});
+ assert.equal(empty.urgent.length,0);assert.equal(empty.projected.length,0);
+});
 console.log(tests+' finance calculation tests passed.');

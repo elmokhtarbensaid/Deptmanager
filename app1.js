@@ -107,27 +107,37 @@ function addTx(){if(!data.cards.length)return alert('Add a credit card first.');
 function editTx(cardName,id){let c=data.cards.find(x=>x.name===cardName),t=c?.transactions.find(x=>x.id===id);if(!t)return;showModal('Edit Transaction',txForm(t,c.id));$('#modalForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),nc=data.cards.find(x=>x.id===f.get('cardId'));if(nc.id!==c.id){c.transactions=c.transactions.filter(x=>x.id!==id);nc.transactions.push(t)}Object.assign(t,{date:f.get('date'),type:f.get('type'),amount:+f.get('amount'),description:f.get('description')});closeModal();render();autoSaveDatabase();setStatus('Transaction updated and saved.',true)}}
 function deleteTx(cardName,id){const c=data.cards.find(x=>x.name===cardName);if(c&&confirm('Delete this transaction?')){c.transactions=c.transactions.filter(x=>x.id!==id);render();autoSaveDatabase();setStatus('Transaction deleted and saved.',true)}}
 function dashboardPlanKey(){return JSON.stringify([localPayoffISO(new Date()),data.cards,data.minimumAmountOverrides,data.minimumCycleOverrides,data.payoffAdjustments,data.payoffCardAdjustments,$('#payoffFrequency')?.value,$('#customPayment')?.value,$('#firstPaymentDate')?.value]);}
+// The dashboard only shows imminent payment warnings. Non-urgent minimum
+// reminders and missing due dates live with the credit cards.
+function dashboardCreditNotices(cards,now=new Date(),plan=null){
+ const cutoff=new Date(now);cutoff.setHours(12,0,0,0);cutoff.setDate(cutoff.getDate()+3);
+ const urgent=[],missing=[],dueDates=[];
+ for(const c of cards){
+  if(balance(c)<=.005)continue;
+  const day=Number(c.dueDay);
+  const x=Number.isInteger(day)&&day>=1&&day<=31?payoffCurrentCycle(c,now):null;
+  if(!x){dueDates.push(c.name);continue}
+  const confirmed=data.minimumAmountOverrides?.[x.key]!=null;
+  if(!x.satisfied&&x.remaining>.005&&x.due<=cutoff)urgent.push({name:c.name,date:localPayoffISO(x.due),amount:x.remaining,confirmed});
+  if(!confirmed&&!x.satisfied)missing.push({name:c.name,date:localPayoffISO(x.due)});
+ }
+ const projected=(plan?.warnings||[]).filter(w=>{const match=w.match(/(\d{4}-\d{2}-\d{2})$/);return match&&match[1]<=localPayoffISO(cutoff)});
+ return {urgent:urgent.sort((a,b)=>a.date.localeCompare(b.date)),missing:missing.sort((a,b)=>a.date.localeCompare(b.date)),dueDates,projected};
+}
 function renderDashboardExtras(){
- const host=$('#dashboardExtras');if(!host)return;
- const now=new Date(),today=localPayoffISO(now),month=today.slice(0,7),cards=data.cards||[],cache=window.dashboardPlan,plan=cache?.key===dashboardPlanKey()?cache:null;
- const activity=cards.flatMap(c=>c.transactions||[]).filter(t=>t.date<=today&&t.date.startsWith(month)),net=-activity.reduce((s,t)=>s+txSigned(t),0);
- const collapsed=new Set([...host.querySelectorAll('details[data-alert-key]:not([open])')].map(el=>el.dataset.alertKey));
+ const host=$('#dashboardExtras'),creditHost=$('#creditMinimumNotices');if(!host)return;
+ const cache=window.dashboardPlan,plan=cache?.key===dashboardPlanKey()?cache:null;
+ const {urgent,missing,dueDates,projected}=dashboardCreditNotices(data.cards||[],new Date(),plan);
  const dateLabel=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
- const row=(a,b,sub='',cls='')=>'<div class="dash-row"><div><strong>'+esc(a)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div><strong class="'+cls+'">'+esc(b)+'</strong></div>';
- const panel=(title,body)=>'<details class="panel dash-panel dash-alert-panel" data-alert-key="all"'+(collapsed.has('all')?'':' open')+'><summary><strong>'+title+'</strong></summary><div class="dash-alert-body">'+body+'</div></details>';
- const cycles=cards.filter(c=>balance(c)>.005).map(c=>({c,cycle:payoffCurrentCycle(c)})).filter(x=>x.cycle).sort((a,b)=>a.cycle.due-b.cycle.due);
- const urgent=[],missing=[],high=[],other=[];
- for(const {c,cycle:x} of cycles){const confirmed=data.minimumAmountOverrides?.[x.key]!=null;if(!x.satisfied&&x.due-now<4*86400000)urgent.push(row(c.name,money(x.remaining),'Due '+dateLabel(localPayoffISO(x.due))+' · '+(confirmed?'Bank minimum':'Estimated minimum'),'dash-bad'));if(!confirmed&&!x.satisfied)missing.push(row(c.name,'Not recorded',dateLabel(localPayoffISO(x.due))));}
- for(const c of cards){if(!c.dueDay&&balance(c)>.005)other.push(c.name+': missing due date');if(c.creditLimit>0&&balance(c)>=c.creditLimit*.95)high.push(row(c.name,(100*balance(c)/c.creditLimit).toFixed(1)+'%','Credit utilization'));}
- if(net<-.005)other.push('Recorded debt increased this month by '+money(-net));
- if(plan)for(const w of plan.warnings)other.push(w);
- const alertCount=urgent.length+missing.length+high.length+other.length;
- const alertGroup=(label,items)=>items.length?'<details data-alert-key="'+esc(label)+'" class="dash-alert-group"'+(collapsed.has(label)?'':' open')+'><summary><strong>'+label+'</strong><span>'+items.length+'</span></summary>'+items.join('')+'</details>':'';
- const alertBody=(urgent.length?'<div class="dash-urgent"><strong>Upcoming minimum payments</strong>'+urgent.join('')+'</div>':'')+alertGroup('Minimum payments to update',missing)+alertGroup('High credit utilization',high)+alertGroup('Other notices',other.map(x=>'<p>'+esc(x)+'</p>'));
- const openPlan='<button type="button" class="secondary" data-dashboard-payoff>Open payoff calculator</button>';
- host.innerHTML=alertCount?panel('Payment &amp; Account Alerts <small class="dash-alert-count">'+alertCount+' notices</small>',alertBody+(urgent.length||other.length?openPlan:'')):'';
-
+ const collapsed=host.querySelector('details')?.open===false;
+ const urgentRows=urgent.map(x=>'<div class="dash-row"><div><strong>'+esc(x.name)+'</strong><small>Due '+esc(dateLabel(x.date))+' · '+(x.confirmed?'Bank minimum':'Estimated minimum')+'</small></div><strong class="dash-bad">'+money(x.amount)+'</strong></div>').join('');
+ const projectedRows=projected.map(w=>'<p>'+esc(w)+'</p>').join('');
+ host.innerHTML=urgent.length||projected.length?'<details class="panel dash-panel dash-alert-panel"'+(collapsed?'':' open')+'><summary><strong>Urgent payment alerts</strong></summary><div class="dash-alert-body">'+urgentRows+projectedRows+'<button type="button" class="secondary" data-dashboard-payoff>Open payoff calculator</button></div></details>':'';
  host.querySelectorAll('[data-dashboard-payoff]').forEach(b=>b.onclick=()=>document.querySelector('[data-tab="payoff"]')?.click());
+ if(creditHost){
+  const wasClosed=creditHost.querySelector('details')?.open===false;
+  creditHost.innerHTML=missing.length||dueDates.length?'<details class="credit-minimum-notices"'+(wasClosed?'':' open')+'><summary>Minimum payments to update</summary>'+missing.map(x=>'<div class="credit-notice-row"><strong>'+esc(x.name)+'</strong><span>Due '+esc(dateLabel(x.date))+' · Not recorded</span></div>').join('')+dueDates.map(name=>'<div class="credit-notice-row"><strong>'+esc(name)+'</strong><span>Missing due date</span></div>').join('')+'</details>':'';
+ }
 }
 
 function billISO(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
