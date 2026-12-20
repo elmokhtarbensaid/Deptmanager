@@ -9,6 +9,13 @@ const total=(rows,field='amount')=>rows.reduce((s,r)=>s+(r[field]||0),0);
 const format=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
 const inRange=(d,a,z)=>billDateValid(d)&&d>=a&&d<=z;
 const monthName=m=>new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'});
+// Compact exact month runs; separate gaps so skipped months are never implied.
+function selectedMonthLabel(months){
+ const runs=[];let start='',end='';
+ const ordinal=m=>Number(m.slice(0,4))*12+Number(m.slice(5));
+ const flush=()=>{if(!start)return;runs.push(start===end?monthName(start):start.slice(0,4)===end.slice(0,4)?monthName(start).split(' ')[0]+' - '+monthName(end):monthName(start)+' - '+monthName(end))};
+ for(const month of months){if(!start){start=end=month;continue}if(ordinal(month)===ordinal(end)+1)end=month;else{flush();start=end=month}}flush();return runs.join(', ');
+}
 const category=b=>b.category==='business'?'Business':'Personal';
 const billLabel=b=>String(b.name||'Unnamed bill');
 const sortDate=(a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name));
@@ -45,7 +52,7 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
 
  if(!Object.hasOwn(types,type)||!billDateValid(from)||!billDateValid(to)||from>to)throw Error('Choose a valid statement date range.');
  const months=selectedMonths||monthsBetween(from,to),monthSet=selectedMonths?new Set(selectedMonths):null,inMonths=d=>!monthSet||monthSet.has(d.slice(0,7)),cutoff=to<now?to:now,actualDate=d=>inRange(d,from,cutoff)&&inMonths(d);
- const periodLabel=selectedMonths?selectedMonths.length<=6?selectedMonths.map(monthName).join(', '):selectedMonths.length+' selected months':from+' to '+to;
+ const periodLabel=selectedMonths?selectedMonthLabel(selectedMonths):from+' to '+to;
 
  const cards=(state.cards||[]).filter(c=>(!cardId||String(c.id)===cardId)&&(cardIds===null||cardIds.includes(String(c.id)))),chosenCard=cardId||cardIds!==null?cards.map(c=>String(c.name||'Card')).join(', '):'';
  if(type==='cards')return {type,from,to,now,chosenCard,cardBalances:currentCardRows(state,cards,now)};
@@ -94,9 +101,9 @@ function buildReport(m,selected=defaults){
  const table=(title,headers,widths,rows,note='',right=[])=>sections.push({kind:'table',title,headers,widths,rows,note,right});
  const bars=(title,data)=>sections.push({kind:'chart',title,data});
  const add=(label,amount)=>summary.push([label,f(amount)]);
- const periodSection=()=>{if(m.selectedMonths?.length>6)table('Selected months',['Months included'],[540],m.selectedMonths.map(month=>[monthName(month)]),'Only these months are included.')};
  const selectionLabel=label=>label.length>120?'Selected records':label;
- const periodSubtitle=(label='')=>(label?selectionLabel(label)+' | ':'')+(m.periodLabel||m.from+' to '+m.to);
+ const periodText=m.periodLabel||m.from+' to '+m.to,periodDetail=periodText.length>200?periodText:'';
+ const periodSubtitle=(label='')=>(label?selectionLabel(label)+' | ':'')+(periodDetail?m.selectedMonths.length+' selected months':periodText);
 
  if(m.type==='cards'){
    const rows=m.cardBalances;add('Total outstanding balance',total(rows));add('Total credit limit',total(rows,'limit'));add('Monthly minimums',total(rows,'minimum'));
@@ -111,7 +118,7 @@ function buildReport(m,selected=defaults){
    const cards=[...new Set(rows.map(r=>r.cardKey))];
    for(const key of cards){const group=rows.filter(r=>r.cardKey===key);table(group[0].name+' - transaction history',['Date','Type','Description','Amount','Balance after'],[90,75,185,90,100],group.map(r=>[r.date,r.type,r.note||'-',f(r.signed),f(r.balanceAfter)]),'Balance after includes the starting balance and all earlier recorded transactions, even outside the selected period.',[3,4])}
    if(!cards.length)table('Transaction history',['Date','Type','Description','Amount','Balance after'],[90,75,185,90,100],[],'No matching records.',[3,4]);
-   periodSection();return {title:types[m.type],subtitle:periodSubtitle(m.chosenCard),generated:m.now,sections};
+   return {title:types[m.type],subtitle:periodSubtitle(m.chosenCard),periodDetail,generated:m.now,sections};
  }
  const t=m.totals,showShared=m.billsEnabled&&include('shared')&&(m.shared.length>0||m.receipts.length>0);
  if(m.billsEnabled){
@@ -166,7 +173,7 @@ function buildReport(m,selected=defaults){
    table('Savings by goal',['Goal','Contributions','Amount'],[300,100,140],goals.map(s=>{const rows=m.savings.filter(r=>r.name===s);return [s,String(rows.length),f(total(rows))]}),'Includes dated contributions only, not beginning balances.',[1,2]);
    table('Savings contribution history',['Date','Goal','Amount'],[95,315,130],m.savings.map(r=>[r.date,r.name,f(r.amount)]),'',[2]);
  }
- periodSection();return {title:types[m.type],subtitle:periodSubtitle(m.chosenBill||m.chosenCard),generated:m.now,sections};
+ return {title:types[m.type],subtitle:periodSubtitle(m.chosenBill||m.chosenCard),periodDetail,generated:m.now,sections};
 }
 // A small dependency-free paginated document renderer. PDF and on-screen preview use the same layout.
 const W=612,H=792,M=36,END=746,ink='#202b35',muted='#52616b',teal='#285d66',edge='#d7e0e3',pale='#eef4f5';
@@ -202,6 +209,7 @@ function paginate(report,hasLogo=false){
  function note(s){if(!s)return;const lines=wrap(s,W-2*M,8.5);ensure(lines.length*12+8);for(const l of lines){text(l,M,y,8.5,false,muted);y+=12}y+=7}
  function header(sec){let x=M;const lines=sec.headers.map((h,i)=>wrap(h,sec.widths[i]-12,8.5,true)),h=Math.max(22,...lines.map(l=>l.length*10+10));rect(M,y,W-2*M,h,pale);for(let i=0;i<lines.length;i++){const right=sec.right.includes(i);lines[i].forEach((l,j)=>text(l,x+(right?sec.widths[i]-6:6),y+6+j*10,8.5,true,teal,right?'right':'left'));x+=sec.widths[i]}y+=h;line(M,y,W-M)}
  newPage();
+ if(report.periodDetail){for(const l of wrap('Included months: '+report.periodDetail,W-2*M,8.5)){ensure(12);text(l,M,y,8.5,false,muted);y+=12}y+=7}
  for(const sec of report.sections){
   if(sec.kind==='chart'){
    const needed=22+sec.data.length*17+12;ensure(needed);title(sec.title);

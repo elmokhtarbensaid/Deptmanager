@@ -186,4 +186,14 @@ test('Multi-card history and complete reports exclude unselected months without 
  assert(all.receipts.every(r=>r.date.slice(0,7)!=='2026-12'));
  assert.equal(api.collect(state,{type:'cards',cardIds:['a','b']},now).cardBalances.length,2);
 });
+test('Selected months are compact in the header, not a dedicated section or page',()=>{
+ const months=Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
+ const r=api.buildReport(api.collect(ctx.data,{type:'business',months},now),[]);
+ assert.equal(r.subtitle,'Jan - Dec 2026');assert.equal(r.sections.length,1);assert.equal(api.paginate(r).length,1);
+ const nonconsecutive=api.buildReport(api.collect(ctx.data,{type:'business',months:['2026-01','2026-02','2026-04','2026-05','2026-12','2027-01']},now),[]);
+ assert.equal(nonconsecutive.subtitle,'Jan - Feb 2026, Apr - May 2026, Dec 2026 - Jan 2027');assert.equal(nonconsecutive.sections.length,1);
+ const many=Array.from({length:50},(_,i)=>(2020+Math.floor(i/6))+'-'+String((i%6)*2+1).padStart(2,'0'));
+ const long=api.buildReport(api.collect(ctx.data,{type:'transactions',months:many},now));assert(long.periodDetail.includes('Jan 2020'));assert.match(long.subtitle,/50 selected months/);
+ assert(!long.sections.some(s=>s.title==='Selected months'));const pages=api.paginate(long);assert(pages[0].some(o=>o.s?.startsWith('Included months:')));assert(pages.every(p=>p.every(o=>o.top<792)));
+});
 console.log(n+' statement tests passed.');
