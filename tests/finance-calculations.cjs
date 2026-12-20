@@ -463,6 +463,14 @@ test('Grouped planner uses stacked sections, centered controls, a narrow layout 
  const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-grouped-v184">([\s\S]*?)<\/style>/)?.[1];
  assert(css);assert(html.includes('id="plannerSummary" class="planner-grouped-summary"'));assert(css.includes('grid-template-columns:minmax(0,1fr)!important'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));assert(css.includes('align-items:center'));assert(css.includes('@container income-planner (max-width:310px)'));assert(css.includes('width:32px!important;height:32px!important'));assert(css.includes('@container income-planner (min-width:1050px)'));assert(css.includes('grid-template-columns:repeat(3,minmax(0,1fr))!important'));assert(html.includes('white-space:pre-line'));assert(!css.includes('position:absolute'));
 });
+test('Desktop planner uses an equal card height and shared fixed-height footer; mobile rules are unchanged',()=>{
+ const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-grouped-v184">([\s\S]*?)<\/style>/)[1],desktop=css.split('@container income-planner (min-width:1050px)')[1];
+ assert(desktop.includes('align-items:stretch'));assert(desktop.includes('min-height:230px'));
+ assert(desktop.includes(':is(.planner-metric-income,.planner-metric-work,.planner-metric-shortage){flex:0 0 56px;min-height:56px;height:56px;box-sizing:border-box;margin-top:auto'));
+ assert(desktop.includes('.planner-overview-targets .planner-target-pair{flex:1;align-items:center}'));
+ assert(desktop.includes('.planner-metric-maximum{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center'));
+ assert(!css.split('@container income-planner (min-width:1050px)')[0].includes('flex:0 0 56px'));
+});
 test('Dashboard monthly activity uses actual recorded cash dates, shared full payments and reimbursement receipts',()=>{
  const d=reset({bills:[
   bill('Prior month rent',100,'2026-11-28',{paid:{'2026-11-28':true},cashPaidDates:{'2026-11-28':'2026-12-02'},cashPaidAmounts:{'2026-11-28':110},cashPaidSources:{'2026-11-28':'explicit'}}),
