@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const app=fs.readFileSync('app1.js','utf8'),billCode=app.slice(app.indexOf('function billISO('),app.indexOf('function renderBills('));
 const ctx={window:{},TextEncoder,Intl,Date,console,data:{}};vm.createContext(ctx);
-vm.runInContext(billCode+'\n'+fs.readFileSync('app6.js','utf8'),ctx);
+const minimumCode=app.slice(app.indexOf('function cardMinimum('),app.indexOf('function sortedTx('));
+vm.runInContext(billCode+'\n'+minimumCode+'\n'+fs.readFileSync('app6.js','utf8'),ctx);
 const api=ctx.window.financeStatements;
 const bill=(id,name,category,amount,start,extra={})=>({id,name,category,amount,start,frequency:'once',paid:{},...extra});
 ctx.data={
@@ -47,7 +48,7 @@ test('Date-range validation and empty ranges',()=>{
  const m=model('business','2025-01-01','2025-12-31');assert.equal(m.totals.due,0);assert.equal(m.monthly.length,12);
 });
 test('All categories are reportable and report section filters work',()=>{
- for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['all','bills'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
+ for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
 });
 test('Shared details are conditional in all statement sections and PDF text',()=>{
  const noShared=report=>{const text=JSON.stringify(report);assert(!/your share|own bills|own due|unpaid own|full amount|full paid|reimburse|net outflow|net bill outflow|shared bill/i.test(text));};
@@ -131,5 +132,34 @@ test('Payment plan statement shows finite installments and exact recorded paymen
   ctx.data={cards:[],bills:[b]};const before=JSON.stringify(ctx.data);
   const m=model('personal','2026-12-01','2027-12-31');assert.equal(m.schedule.length,4);assert.equal(m.totals.due,50000);assert.equal(m.totals.grossPaid,14002);assert.equal(m.schedule.at(-1).own,7994);assert.equal(m.payments[0].date,'2026-12-20');assert.equal(JSON.stringify(ctx.data),before);
  }finally{ctx.data=old}
+});
+test('Card reports preserve opening balances, transaction order, card selection and current minimums',()=>{
+ const state={cards:[
+ {id:'a',name:'Visa',issuer:'Test',startingBalance:1000,creditLimit:3000,apr:24,dueDay:15,transactions:[
+ {id:'1',type:'purchase',date:'2026-10-01',amount:200},
+ {id:'2',type:'payment',date:'2026-12-01',amount:150,description:'December payment'},
+ {id:'3',type:'credit',date:'2026-12-01',amount:50},
+ {id:'4',type:'interest',date:'2026-12-02',amount:20},
+ {id:'5',type:'payment',date:'2027-01-15',amount:100}]},
+ {id:'b',name:'Mastercard',startingBalance:400,creditLimit:1000,dueDay:10,transactions:[{id:'6',type:'payment',date:'2026-12-03',amount:100}]}],
+ minimumAmountOverrides:{'a|2027-01-15':45}};
+ const before=JSON.stringify(state),opts={from:'2026-12-01',to:'2026-12-31',cardId:'a'};
+ const h=api.collect(state,{...opts,type:'transactions'},now);
+ assert.equal(h.chosenCard,'Visa');assert.deepEqual(Array.from(h.transactions,r=>r.balanceAfter),[105000,100000,102000]);
+ assert.deepEqual(Array.from(h.transactions,r=>r.signed),[-15000,-5000,2000]);
+ const report=api.buildReport(h);assert.equal(report.sections[1].rows.length,3);assert.equal(report.sections[1].rows[0][2],'December payment');
+ assert.equal(api.collect(state,{...opts,type:'transactions',cardId:'',from:'2026-01-01',to:'2027-12-31'},now).transactions.length,5);
+ const p=api.collect(state,{...opts,type:'debt'},now);assert.equal(p.totals.debt,15000);assert.equal(p.debt[0].balanceAfter,105000);
+ const b=api.collect(state,{type:'cards',cardId:'a'},now);assert.equal(b.from,now);assert.equal(b.cardBalances[0].amount,102000);assert.equal(b.cardBalances[0].minimum,4500);
+ assert.equal(api.collect(state,{type:'cards'},now).cardBalances.length,2);assert.equal(JSON.stringify(state),before);
+ for(const m of [h,p,b])assert(api.buildPdf(api.paginate(api.buildReport(m))).length>1000);
+});
+test('All statement entry points are centralized and all inline scripts compile',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ for(const obsolete of ['statementDialog','id="statementPreview"','report-print','window.print'])assert(!html.includes(obsolete),obsolete);
+ for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(match[2].trim())new vm.Script(match[2]);
+ assert.equal((html.match(/id="settings-account-controls-v189"/g)||[]).length,1);
+ for(const kind of Object.keys(api.types))assert(html.includes('<option value="'+kind+'">'+api.types[kind]+'</option>'));
+ assert(html.includes('id="financeStatementCard"'));assert(html.includes('value="all" hidden>All recorded dates'));
 });
 console.log(n+' statement tests passed.');

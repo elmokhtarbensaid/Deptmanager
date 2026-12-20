@@ -1,7 +1,7 @@
 // Statements are snapshots of recorded data. No report function saves or changes the database.
 (()=>{
 'use strict';
-const types={business:'Business bills',personal:'Personal bills',bills:'All bills',debt:'Credit card payments',income:'Income received',savings:'Savings contributions',all:'Complete financial statement'};
+const types={business:'Business bills',personal:'Personal bills',bills:'All bills',cards:'Credit card balances',debt:'Credit card payments',transactions:'Detailed card transactions',income:'Income received',savings:'Savings contributions',all:'Complete financial statement'};
 const defaults=['monthly','billSummary','schedule','payments','unpaid','shared','incomeDetail','charts'];
 const labels={monthly:'Monthly summary',billSummary:'Bill-by-bill summary',schedule:'Detailed bill schedule',payments:'Detailed payment history',unpaid:'Unpaid bills',shared:'Shared bills and reimbursements',incomeDetail:'Income breakdown',charts:'Monthly charts'};
 const cents=n=>Number.isFinite(Number(n))?Math.round(Number(n)*100):0;
@@ -13,10 +13,36 @@ const category=b=>b.category==='business'?'Business':'Personal';
 const billLabel=b=>String(b.name||'Unnamed bill');
 const sortDate=(a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name));
 const monthsBetween=(a,z)=>{const arr=[];let y=+a.slice(0,4),m=+a.slice(5,7);while(arr.length<1200){let key=y+'-'+String(m).padStart(2,'0');if(key>z.slice(0,7))break;arr.push(key);if(++m===13){m=1;y++}}if(arr.at(-1)!==z.slice(0,7))throw Error('Choose a date range of 100 years or less.');return arr};
+// Running balances use earlier transactions too, even if a date filter hides them.
+function cardHistory(cards,from,cutoff){
+ return cards.flatMap((c,index)=>{
+  let running=cents(c.startingBalance);const rows=[];
+  for(const t of [...(c.transactions||[])].sort((a,b)=>a.date.localeCompare(b.date)||String(a.id||'').localeCompare(String(b.id||'')))){
+   if(!billDateValid(t.date)||t.date>cutoff)continue;
+   const amount=cents(t.amount),signed=['payment','credit'].includes(t.type)?-amount:amount;running+=signed;
+   if(t.date>=from)rows.push({date:t.date,name:String(c.name||'Card'),cardKey:String(c.id??index),type:t.type,amount,signed,balanceAfter:Math.max(0,running),note:String(t.description||'')});
+  }
+  return rows;
+ });
+}
+function currentCardRows(state,cards,now){
+ const month=Number(now.slice(5,7))-1,year=Number(now.slice(0,4));
+ return cards.map(c=>{
+  const amount=Math.max(0,cents(c.startingBalance)+(c.transactions||[]).filter(t=>billDateValid(t.date)&&t.date<=now).reduce((sum,t)=>sum+(['payment','credit'].includes(t.type)?-1:1)*cents(t.amount),0));
+  const limit=cents(c.creditLimit),day=Number(c.dueDay)||1,dueFor=m=>billISO(new Date(year,m,Math.min(day,new Date(year,m+1,0).getDate()),12));
+  let due=dueFor(month);if(due<now)due=dueFor(month+1);
+  const recorded=state.minimumAmountOverrides?.[String(c.id)+'|'+due]??(!c.statementMinimumCycle?c.statementMinimum:null);
+  const minimum=recorded!=null&&Number.isFinite(Number(recorded))?Math.min(amount,Math.max(0,cents(recorded))):cents(cardMinimum(c,amount/100));
+  return {name:String(c.name||'Card'),issuer:String(c.issuer||'-'),amount,limit,apr:Number(c.apr)||0,minimum,dueDay:c.dueDay||'-'};
+ });
+}
 function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
- const {from,to,type,billId=''}=options;
+ const {type,billId='',cardId=''}=options;const from=type==='cards'?now:options.from,to=type==='cards'?now:options.to;
  if(!Object.hasOwn(types,type)||!billDateValid(from)||!billDateValid(to)||from>to)throw Error('Choose a valid statement date range.');
  const months=monthsBetween(from,to),cutoff=to<now?to:now,actualDate=d=>inRange(d,from,cutoff);
+ const cards=(state.cards||[]).filter(c=>!cardId||String(c.id)===cardId),chosenCard=cardId?cards.map(c=>String(c.name||'Card')).join(', '):'';
+ if(type==='cards')return {type,from,to,now,chosenCard,cardBalances:currentCardRows(state,cards,now)};
+ if(type==='transactions')return {type,from,to,now,chosenCard,transactions:cardHistory(cards,from,cutoff).sort(sortDate)};
  const billsEnabled=['business','personal','bills','all'].includes(type),debtEnabled=['debt','all'].includes(type),incomeEnabled=['income','all'].includes(type),savingsEnabled=['savings','all'].includes(type);
  const bills=billsEnabled?(state.bills||[]).filter(b=>(type==='bills'||type==='all'||category(b).toLowerCase()===type)&&(!billId||String(b.id)===billId)):[];
  const chosen=new Set(bills),schedule=[],payments=[],receipts=[],shared=[],sharedKeys=new Map();
@@ -46,7 +72,7 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
    const received=(b.reimbursements?.[key]||[]).filter(r=>billDateValid(r.date)&&r.date<=cutoff).reduce((s,r)=>s+cents(r.amount),0);
    shared.push({...row,received,outstanding:Math.max(0,row.full-row.own-received)});
  }
- const debt=debtEnabled?(state.cards||[]).flatMap(c=>(c.transactions||[]).filter(t=>t.type==='payment'&&actualDate(t.date)).map(t=>({date:t.date,name:String(c.name||'Card'),amount:cents(t.amount),note:String(t.description||'')}))):[];
+ const debt=debtEnabled?cardHistory(type==='debt'?cards:state.cards||[],from,cutoff).filter(t=>t.type==='payment'):[];
  const income=incomeEnabled?(state.incomes||[]).filter(r=>actualDate(r.date)).map(r=>({date:r.date,name:String(r.source||'Other'),amount:cents(r.amount),note:String(r.note||'')})):[];
  const savings=savingsEnabled?(state.goals||[]).flatMap(g=>(g.contributions||[]).filter(r=>actualDate(r.date)).map(r=>({date:r.date,name:String(g.name||'Goal'),amount:cents(r.amount)}))):[];
  for(const rows of [schedule,payments,receipts,shared,debt,income,savings])rows.sort(sortDate);
@@ -54,13 +80,28 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
  const totals={due,full,paidDue,unpaid,overdue,grossPaid,reimbursed,net:grossPaid-reimbursed,debt:total(debt),income:total(income),savings:total(savings)};
  const monthly=months.map(m=>{const match=r=>r.date.slice(0,7)===m,s=schedule.filter(match),p=payments.filter(match),r=receipts.filter(match);return {month:m,due:total(s,'own'),paidDue:total(s.filter(r=>r.paid),'own'),unpaid:total(s.filter(r=>!r.paid),'own'),grossPaid:total(p),received:total(r),net:total(p)-total(r),debt:total(debt.filter(match)),income:total(income.filter(match)),savings:total(savings.filter(match))}});
  const groups=bills.map(b=>{const s=schedule.filter(r=>r.b===b),p=payments.filter(r=>r.b===b),r=receipts.filter(r=>r.b===b);return {name:billLabel(b),category:category(b),due:total(s,'own'),unpaid:total(s.filter(x=>!x.paid),'own'),grossPaid:total(p),received:total(r),paymentCount:p.length,hasRecords:!!(s.length||p.length||r.length)}}).filter(r=>r.hasRecords).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
- return {type,from,to,cutoff,now,months,billsEnabled,debtEnabled,incomeEnabled,savingsEnabled,chosenBill:billId?bills.map(b=>billLabel(b)).join(', '):'',schedule,payments,receipts,shared,debt,income,savings,totals,monthly,groups};
+ return {type,from,to,cutoff,now,months,chosenCard:type==='debt'?chosenCard:'',billsEnabled,debtEnabled,incomeEnabled,savingsEnabled,chosenBill:billId?bills.map(b=>billLabel(b)).join(', '):'',schedule,payments,receipts,shared,debt,income,savings,totals,monthly,groups};
 }
 function buildReport(m,selected=defaults){
  const include=s=>selected.includes(s),f=format, sections=[], summary=[];
  const table=(title,headers,widths,rows,note='',right=[])=>sections.push({kind:'table',title,headers,widths,rows,note,right});
  const bars=(title,data)=>sections.push({kind:'chart',title,data});
  const add=(label,amount)=>summary.push([label,f(amount)]);
+ if(m.type==='cards'){
+   const rows=m.cardBalances;add('Total outstanding balance',total(rows));add('Total credit limit',total(rows,'limit'));add('Monthly minimums',total(rows,'minimum'));
+   table('Statement summary',['Measure','Amount'],[365,175],summary,'Current recorded balances. Minimums use saved amounts when available; otherwise estimates. Not an official lender statement.',[1]);
+   table('Credit card balances',['Card / issuer','Balance','Credit limit','APR','Minimum','Due day'],[155,87,87,60,91,60],rows.map(r=>[r.name+'\n'+r.issuer,f(r.amount),f(r.limit),r.apr.toFixed(2)+'%',f(r.minimum),String(r.dueDay)]),'As of '+m.now+'. Includes the recorded starting balance and transactions through this date.',[1,2,3,4,5]);
+   return {title:types[m.type],subtitle:(m.chosenCard?m.chosenCard+' | ':'')+'Current recorded balances as of '+m.now,generated:m.now,sections};
+ }
+ if(m.type==='transactions'){
+   const rows=m.transactions,counts=kind=>total(rows.filter(r=>r.type===kind));
+   add('Payments',counts('payment'));add('Credits',counts('credit'));add('Charges',total(rows.filter(r=>!['payment','credit'].includes(r.type))));summary.push(['Transaction count',String(rows.length)]);
+   table('Statement summary',['Measure','Amount'],[365,175],summary,'Based on app records, not a verified bank or lender statement.',[1]);
+   const cards=[...new Set(rows.map(r=>r.cardKey))];
+   for(const key of cards){const group=rows.filter(r=>r.cardKey===key);table(group[0].name+' - transaction history',['Date','Type','Description','Amount','Balance after'],[90,75,185,90,100],group.map(r=>[r.date,r.type,r.note||'-',f(r.signed),f(r.balanceAfter)]),'Balance after includes the starting balance and all earlier recorded transactions, even outside the selected period.',[3,4])}
+   if(!cards.length)table('Transaction history',['Date','Type','Description','Amount','Balance after'],[90,75,185,90,100],[],'No matching records.',[3,4]);
+   return {title:types[m.type],subtitle:(m.chosenCard?m.chosenCard+' | ':'')+m.from+' to '+m.to,generated:m.now,sections};
+ }
  const t=m.totals,showShared=m.billsEnabled&&include('shared')&&(m.shared.length>0||m.receipts.length>0);
  if(m.billsEnabled){
    if(showShared){
@@ -72,7 +113,7 @@ function buildReport(m,selected=defaults){
      if(m.months.length>1)add('Average monthly bills',Math.round(t.due/m.months.length));
    }
  }
- if(m.debtEnabled)add('Credit card payments (separate)',t.debt);
+ if(m.debtEnabled){add('Credit card payments (separate)',t.debt);if(m.type==='debt')summary.push(['Payment count',String(m.debt.length)])}
  if(m.incomeEnabled)add('Income received',t.income);
  if(m.savingsEnabled)add('Savings contributions',t.savings);
  const detailNote=(m.billsEnabled?(showShared?'Scheduled totals use the due date and your share. Payments and reimbursements use their actual dates. ':'Totals reflect bills scheduled in the selected period. Payments made in period are cash payments by payment date; scheduled bills paid are obligations due in this period. These can differ. ')+'Bill status as of '+m.cutoff+'. ':'')+'These are app records, not a verified bank or tax statement.';
@@ -103,7 +144,7 @@ function buildReport(m,selected=defaults){
    table('Shared bill breakdown',['Bill / date','Full bill','Your share','Others share','Received by cutoff','Outstanding'],[145,75,75,80,90,75],m.shared.map(r=>[r.name+'\n'+r.date,f(r.full),f(r.own),f(r.full-r.own),f(r.received),f(r.outstanding)]),'For shared occurrences relevant to the period. Received by cutoff can include receipts from before the period; outstanding is not an additional bill expense.',[1,2,3,4,5]);
    table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Only reimbursements with receipt dates in the selected period.',[3]);
  }
- if(m.debtEnabled&&include('payments'))table('Credit card payment history',['Date','Card','Description','Amount'],[95,150,190,105],m.debt.map(r=>[r.date,r.name,r.note||'-',f(r.amount)]),'Credit card payments are transfers to debt, not additional business or personal bill expenses.',[3]);
+ if(m.debtEnabled&&include('payments'))table('Credit card payment history',['Date','Card','Description','Amount','Balance after'],[80,125,150,85,100],m.debt.map(r=>[r.date,r.name,r.note||'-',f(r.amount),f(r.balanceAfter)]),'Credit card payments are transfers to debt, not additional business or personal bill expenses. Balance after includes earlier transactions.',[3,4]);
  if(m.incomeEnabled&&include('incomeDetail')){
    const sources=[...new Set(m.income.map(r=>r.name))].sort();
    table('Income by source',['Source','Records','Amount'],[300,100,140],sources.map(s=>{const rows=m.income.filter(r=>r.name===s);return [s,String(rows.length),f(total(rows))]}),'Only recorded income received in the selected period.',[1,2]);
@@ -114,7 +155,7 @@ function buildReport(m,selected=defaults){
    table('Savings by goal',['Goal','Contributions','Amount'],[300,100,140],goals.map(s=>{const rows=m.savings.filter(r=>r.name===s);return [s,String(rows.length),f(total(rows))]}),'Includes dated contributions only, not beginning balances.',[1,2]);
    table('Savings contribution history',['Date','Goal','Amount'],[95,315,130],m.savings.map(r=>[r.date,r.name,f(r.amount)]),'',[2]);
  }
- return {title:types[m.type],subtitle:(m.chosenBill?m.chosenBill+' | ':'')+m.from+' to '+m.to,generated:m.now,sections};
+ return {title:types[m.type],subtitle:(m.chosenBill?m.chosenBill+' | ':m.chosenCard?m.chosenCard+' | ':'')+m.from+' to '+m.to,generated:m.now,sections};
 }
 // A small dependency-free paginated document renderer. PDF and on-screen preview use the same layout.
 const W=612,H=792,M=36,END=746,ink='#202b35',muted='#52616b',teal='#285d66',edge='#d7e0e3',pale='#eef4f5';
@@ -203,7 +244,7 @@ function buildPdf(pages,logo=null){
 window.financeStatements={collect,buildReport,paginate,buildPdf,types,defaults,labels};
 function init(){
  const $=id=>document.getElementById(id),form=$('financeStatementForm');if(!form)return;
- const type=$('financeStatementType'),period=$('financeStatementPeriod'),year=$('financeStatementYear'),from=$('financeStatementFrom'),to=$('financeStatementTo'),bill=$('financeStatementBill'),preview=$('financeStatementPreview'),status=$('financeStatementStatus'),actions=$('financeStatementActions'),generate=$('financeStatementGenerate');
+ const type=$('financeStatementType'),period=$('financeStatementPeriod'),year=$('financeStatementYear'),from=$('financeStatementFrom'),to=$('financeStatementTo'),bill=$('financeStatementBill'),card=$('financeStatementCard'),preview=$('financeStatementPreview'),status=$('financeStatementStatus'),actions=$('financeStatementActions'),generate=$('financeStatementGenerate');
  const now=billISO(new Date());year.value=now.slice(0,4);from.value=now.slice(0,4)+'-01-01';to.value=now.slice(0,4)+'-12-31';
  let snapshot=null,request=0,logoPromise;
  const open=()=>document.documentElement.dataset.appAccess==='open';
@@ -214,11 +255,22 @@ function init(){
   if(enabled)for(const b of (data.bills||[]).filter(b=>type.value==='bills'||type.value==='all'||category(b).toLowerCase()===type.value).sort((a,b)=>billLabel(a).localeCompare(billLabel(b))))bill.append(new Option(billLabel(b)+' ('+category(b)+')',String(b.id)));
   if([...bill.options].some(o=>o.value===previous))bill.value=previous;
  }
+ function updateCards(){
+   const enabled=['cards','debt','transactions'].includes(type.value);$('financeStatementCardWrap').hidden=!enabled;
+   const previous=card.value;card.replaceChildren(new Option('All cards',''));
+   if(enabled)for(const c of [...(data.cards||[])].sort((a,b)=>String(a.name).localeCompare(String(b.name))))card.append(new Option(String(c.name||'Card'),String(c.id)));
+   if([...card.options].some(o=>o.value===previous))card.value=previous;
+ }
  function updateControls(){
-   $('financeStatementYearWrap').hidden=period.value!=='year';$('financeStatementDateWrap').hidden=period.value!=='custom';year.required=period.value==='year';from.required=to.required=period.value==='custom';year.disabled=period.value!=='year';from.disabled=to.disabled=period.value!=='custom';updateBills();
+   const balanceOnly=type.value==='cards',cardHistoryType=['debt','transactions'].includes(type.value);
+   const allOption=[...period.options].find(o=>o.value==='all');allOption.hidden=!cardHistoryType;allOption.disabled=!cardHistoryType;
+   if(!cardHistoryType&&period.value==='all')period.value='year';
+   $('financeStatementPeriodWrap').hidden=balanceOnly;$('financeStatementYearWrap').hidden=balanceOnly||period.value!=='year';$('financeStatementDateWrap').hidden=balanceOnly||period.value!=='custom';
+   year.required=!balanceOnly&&period.value==='year';from.required=to.required=!balanceOnly&&period.value==='custom'&&!cardHistoryType;year.disabled=balanceOnly||period.value!=='year';from.disabled=to.disabled=balanceOnly||period.value!=='custom';updateBills();updateCards();
+   $('financeStatementOptions').hidden=balanceOnly||type.value==='transactions';
    const bills=['business','personal','bills','all'].includes(type.value);
    const allowed={monthly:true,billSummary:bills,schedule:bills,payments:bills||['all','debt','savings'].includes(type.value),unpaid:bills,shared:bills,incomeDetail:['income','all'].includes(type.value),charts:true};
-   form.querySelectorAll('[data-statement-option]').forEach(el=>{el.hidden=!allowed[el.dataset.statementOption];el.querySelector('input').disabled=el.hidden});
+   form.querySelectorAll('[data-statement-option]').forEach(el=>{el.hidden=$('financeStatementOptions').hidden||!allowed[el.dataset.statementOption];el.querySelector('input').disabled=el.hidden});
  }
  function loadLogo(){
   if(window.PFM_TEST_MODE)return Promise.resolve(null);
@@ -238,12 +290,19 @@ function init(){
  function renderPage(){if(!snapshot)return;preview.replaceChildren(draw(snapshot.pages[currentPage],snapshot.logo,currentPage,snapshot.pages.length));$('financeStatementPageLabel').textContent='Page '+(currentPage+1)+' of '+snapshot.pages.length;$('financeStatementPrev').disabled=currentPage===0;$('financeStatementNext').disabled=currentPage===snapshot.pages.length-1}
  $('financeStatementPrev').onclick=()=>{if(open()&&snapshot&&currentPage>0){currentPage--;renderPage()}};
  $('financeStatementNext').onclick=()=>{if(open()&&snapshot&&currentPage<snapshot.pages.length-1){currentPage++;renderPage()}};
- const options=()=>{const y=String(year.value);return {type:type.value,billId:bill.value,from:period.value==='year'?y+'-01-01':from.value,to:period.value==='year'?y+'-12-31':to.value}};
- form.addEventListener('change',()=>{invalidate();updateControls()});bill.addEventListener('focus',updateBills);document.querySelector('[data-tab=statements]')?.addEventListener('click',updateControls);
+ const options=()=>{
+   const y=String(year.value),today=billISO(new Date()),cardId=card.value,kind=type.value;
+   if(kind==='cards')return {type:kind,cardId,from:today,to:today};
+   const cardHistoryType=['debt','transactions'].includes(kind);
+   const dates=(data.cards||[]).filter(c=>!cardId||String(c.id)===cardId).flatMap(c=>(c.transactions||[]).map(t=>t.date)).filter(d=>billDateValid(d)&&d<=today).sort();
+   const first=dates[0]||today;
+   return {type:kind,billId:bill.value,cardId,from:period.value==='year'?y+'-01-01':period.value==='all'?first:from.value||(cardHistoryType?first:''),to:period.value==='year'?y+'-12-31':period.value==='all'?today:to.value||(cardHistoryType?today:'')}
+ };
+ form.addEventListener('change',()=>{invalidate();updateControls()});bill.addEventListener('focus',updateBills);card.addEventListener('focus',updateCards);document.querySelector('[data-tab=statements]')?.addEventListener('click',updateControls);
  async function generateStatement(e){
    e.preventDefault();if(!open()){status.textContent='Unlock the app before generating a statement.';return}if(generate.disabled)return;invalidate();const id=request;generate.disabled=true;status.textContent='Preparing statement...';
    try{
-     if(period.value==='year'&&(!/^\d{4}$/.test(year.value)||Number(year.value)<1900||Number(year.value)>2100))throw Error('Enter a year between 1900 and 2100.');
+     if(type.value!=='cards'&&period.value==='year'&&(!/^\d{4}$/.test(year.value)||Number(year.value)<1900||Number(year.value)>2100))throw Error('Enter a year between 1900 and 2100.');
      const o=options(),chosen=[...form.querySelectorAll('[data-statement-option] input:checked:not(:disabled)')].map(x=>x.value);
      const model=collect(data,o),report=buildReport(model,chosen),logo=await loadLogo();if(request!==id||!open())return;
      const pages=paginate(report,!!logo),bytes=buildPdf(pages,logo),blob=new Blob([bytes],{type:'application/pdf'});
