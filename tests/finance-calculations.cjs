@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
-const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,billDefinitionDue,billSetDefinitionDue,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo,dashboardMonthlyActivity,dashboardUpcoming,renderFinanceDashboard,fundingDeadlines,setMaximumDailyIncome,billPlanConfiguration,billPlanBalance,billPlanProjection};');
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,billDefinitionDue,billSetDefinitionDue,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo,dashboardMonthlyActivity,dashboardUpcoming,renderFinanceDashboard,fundingDeadlines,billPlanConfiguration,billPlanBalance,billPlanProjection};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
@@ -386,11 +386,11 @@ test('Unset funds stay unset until manually entered; legacy and new records surv
  context.data.incomes.push({date:now,amount:400});assert.equal(vm.runInContext('normalize()',context),false);assert.equal(api.availableFunds(),523.50);
  assert.equal(context.data.fundsBalance.date,now);
 });
-test('All nine grouped planner values have an accessible information button; explanation is on demand',()=>{
+test('All seven grouped planner values have an accessible information button; explanation is on demand',()=>{
  reset({},523.50);context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;
- assert.equal((html.match(/data-planner-info=/g)||[]).length,9);assert.equal((html.match(/<section class="planner-column planner-overview-group/g)||[]).length,3);
- const sections=['Monthly overview','Income targets','Income forecast'];assert(sections.every(t=>html.includes('<h3>'+t+'</h3>')));assert.equal((html.match(/class="planner-metric-edit"/g)||[]).length,3);
- assert(!html.includes('Last updated'));assert(!html.includes('planner-target-detail'));assert(!html.includes('The exact bank balance you enter manually'));assert.equal((html.match(/<small>/g)||[]).length,9);assert.equal((html.match(/<strong>/g)||[]).length,9);assert.equal(typeof nodes.get('#adjustFunds').onclick,'function');assert.equal(typeof nodes.get('#manageWorkSchedule').onclick,'function');
+ assert.equal((html.match(/data-planner-info=/g)||[]).length,7);assert.equal((html.match(/<section class="planner-column planner-overview-group/g)||[]).length,2);
+ const sections=['Monthly overview','Income targets'];assert(sections.every(t=>html.includes('<h3>'+t+'</h3>')));assert.equal((html.match(/class="planner-metric-edit"/g)||[]).length,2);
+ assert(!html.includes('Last updated'));assert(!html.includes('planner-target-detail'));assert(!html.includes('The exact bank balance you enter manually'));assert.equal((html.match(/<small>/g)||[]).length,7);assert.equal((html.match(/<strong>/g)||[]).length,7);assert.equal(typeof nodes.get('#adjustFunds').onclick,'function');assert.equal(typeof nodes.get('#manageWorkSchedule').onclick,'function');
  const dialog={showModal(){this.open=true}};nodes.set('#plannerInfoDialog',dialog);
  api.openPlannerInfo('funds',api.monthTarget());assert.equal(dialog.open,true);
  assert.equal(nodes.get('#plannerInfoTitle').textContent,'Available funds');
@@ -456,19 +456,18 @@ test('Info windows use current monthly and weekly workday counts, including sing
  d.workDateOverrides[now]=false;m=api.monthTarget();h=api.plannerExplanations(m);
  assert.equal(m.weekDays,0);assert(h.daily[1].includes('0 workdays left this week'));assert(h.daily[1].includes('showing the required income pace'));assert(h.weekly[1].includes('0 workdays left this week'));
  api.openPlannerInfo('income',m);assert(nodes.get('#plannerInfoText').textContent.includes(m.monthDays+' workdays left this month'));
- context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;assert(!html.includes('workdays left'));assert.equal((html.match(/<strong>/g)||[]).length,9);
+ context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;assert(!html.includes('workdays left'));assert.equal((html.match(/<strong>/g)||[]).length,7);
  for(const [,text] of Object.values(h))assert(text.length<350);
 });
 test('Grouped planner uses stacked sections, centered controls, a narrow layout and full-width desktop columns',()=>{
  const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-grouped-v184">([\s\S]*?)<\/style>/)?.[1];
- assert(css);assert(html.includes('id="plannerSummary" class="planner-grouped-summary"'));assert(css.includes('grid-template-columns:minmax(0,1fr)!important'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));assert(css.includes('align-items:center'));assert(css.includes('@container income-planner (max-width:310px)'));assert(css.includes('width:32px!important;height:32px!important'));assert(css.includes('@container income-planner (min-width:1050px)'));assert(css.includes('grid-template-columns:repeat(3,minmax(0,1fr))!important'));assert(html.includes('white-space:pre-line'));assert(!css.includes('position:absolute'));
+ assert(css);assert(html.includes('id="plannerSummary" class="planner-grouped-summary"'));assert(css.includes('grid-template-columns:minmax(0,1fr)!important'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));assert(css.includes('align-items:center'));assert(css.includes('@container income-planner (max-width:310px)'));assert(css.includes('width:32px!important;height:32px!important'));assert(css.includes('@container income-planner (min-width:1050px)'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))!important'));assert(html.includes('white-space:pre-line'));assert(!css.includes('position:absolute'));
 });
 test('Planner groups share equal height, aligned footers and consistent value typography at all widths',()=>{
  const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-grouped-v184">([\s\S]*?)<\/style>/)[1],base=css.split('@container income-planner (min-width:1050px)')[0];
  assert(base.includes('align-items:stretch;grid-auto-rows:1fr'));assert(base.includes('min-height:230px'));
- assert(base.includes(':is(.planner-metric-income,.planner-metric-work,.planner-metric-shortage){flex:0 0 56px;min-height:56px;height:56px;box-sizing:border-box;margin-top:auto'));
+ assert(base.includes(':is(.planner-metric-income,.planner-metric-work){flex:0 0 56px;min-height:56px;height:56px;box-sizing:border-box;margin-top:auto'));
  assert(base.includes('.planner-overview-targets .planner-target-pair{flex:1;align-items:center}'));
- assert(base.includes('.planner-metric-maximum{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center'));
  const valueRules=[...css.matchAll(/[^{}]*strong[^{}]*\{([^{}]*)\}/g)].map(m=>m[1]);
  assert.equal(valueRules.filter(r=>r.includes('font-size:')).length,1);
  assert.equal(valueRules.filter(r=>r.includes('font-weight:')).length,1);
@@ -538,15 +537,17 @@ test('Only imminent unpaid minimums and near-term projected shortages appear in 
  const empty=alertsVM.dashboardCreditNotices([cards[0],cards[2]],new MockDate('2026-12-18T12:00:00'),{warnings:[plan.warnings[1]]});
  assert.equal(empty.urgent.length,0);assert.equal(empty.projected.length,0);
 });
-test('Sunday targets fund Monday bills one day early, and estimate the shortage using the editable cap',()=>{
+test('Sunday targets fund Monday bills one day early; the old income limit is ignored without altering records',()=>{
  const d=reset({bills:[bill('Limousine Car Rental',425,'2026-12-21',{category:'business'}),bill('Gas',280,'2026-12-21',{category:'business',amountType:'variable'}),bill('Pest Control',43,'2026-12-21'),bill('Tuesday',170,'2026-12-22')]},77.91);
- now='2026-12-20';assert(api.setMaximumDailyIncome('250'));const before=JSON.stringify(d),m=api.monthTarget();
- assert.equal(m.daily,670.09);assert.equal(m.weekNeeded,670.09);assert.equal(m.expectedShortage.deadline,'2026-12-20');assert.equal(m.expectedShortage.gross,748);assert.equal(m.expectedShortage.usable,77.91);assert.equal(m.expectedShortage.earnings,250);assert.equal(m.expectedShortage.shortage,420.09);
- assert.equal(m.incomeNeeded,840.09);assert.equal(JSON.stringify(d),before);
+ now='2026-12-20';const baseline=JSON.stringify(api.monthTarget());
+ d.maximumDailyIncome=250;const before=JSON.stringify(d),m=api.monthTarget();
+ assert.equal(JSON.stringify(m),baseline);assert.equal(m.daily,670.09);assert.equal(m.weekNeeded,670.09);assert.equal(m.incomeNeeded,840.09);
+ const point=api.fundingDeadlines(api.periodModel('monthly'),api.weekModel(),api.availableFunds(),api.reservedReimbursements())[0];
+ assert.equal(point.deadline,'2026-12-20');assert.equal(point.gross,748);assert.equal(point.usable,77.91);assert.equal(point.need,670.09);assert.equal(point.workdays,1);
  context.window.renderPlanner();const h=nodes.get('#plannerSummary').innerHTML;
- assert(h.includes('Expected shortage'));assert(h.includes('$420.09'));assert(h.includes('planner-shortage-positive'));assert(!h.includes('Funds needed by'));assert.equal(typeof nodes.get('#adjustMaximumIncome').onclick,'function');
- const help=api.plannerExplanations(m).shortage[1];assert(help.includes('Limousine Car Rental'));assert(help.includes('$748.00'));assert(help.includes('$420.09'));
- assert(api.setMaximumDailyIncome(''));assert.equal(api.monthTarget().maxDaily,null);assert.equal(api.monthTarget().expectedShortage,null);assert(!api.setMaximumDailyIncome(-1));
+ assert(h.includes('$670.09'));for(const removed of ['Income forecast','Maximum daily income','Expected shortage','adjustMaximumIncome'])assert(!h.includes(removed));
+ assert(!('maximum' in api.plannerExplanations(m)));assert(!('shortage' in api.plannerExplanations(m)));assert.equal(JSON.stringify(d),before);
+ d.maximumDailyIncome=0;assert.equal(JSON.stringify(api.monthTarget()),baseline);
 });
 test('Income received uses the same section, header and list styles as Linked bills and Goals',()=>{
  const html=fs.readFileSync('index.html','utf8');
@@ -559,11 +560,11 @@ test('Income received uses the same section, header and list styles as Linked bi
  assert(!html.includes('Record Uber, Lyft, limousine and other earnings here.'));
  assert(html.includes('.planner-income-total{display:flex;align-items:center;justify-content:space-between'));
 });
-test('Maximum income card submits a named numeric field, saves, reloads and reports invalid input or failed saves',()=>{
+test('Remaining editable settings submit and persist; all seven info buttons still work',()=>{
  const d=reset({bills:[bill('Rental',425,'2026-12-21'),bill('Gas',280,'2026-12-21'),bill('Pest',43,'2026-12-21')],payoffSettings:{frequency:'weekly',payment:'200',startDate:'2026-12-18'}},77.91);
- now='2026-12-20';const initial=JSON.stringify(d);
- const storage=new Map();let hidden=true,failStorage=false;
- context.navigator={userAgent:''};context.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>{if(failStorage&&k==='creditCardManagerDatabaseV2')throw Error('Mock storage failure');storage.set(k,v)},removeItem:k=>storage.delete(k)};
+ now='2026-12-20';
+ const storage=new Map();let hidden=true;
+ context.navigator={userAgent:''};context.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
  context.notifyDebt=()=>{};context.setStatus=()=>{};context.$=s=>context.document.querySelector(s);context.render=context.window.renderPlanner;context.closeModal=()=>{hidden=true};
  const sync=fs.readFileSync('app3.js','utf8');
  vm.runInContext(sync.slice(0,sync.indexOf('function toast('))+sync.slice(sync.indexOf('function normalize()'),sync.indexOf('function cloudRef(')),context);
@@ -571,32 +572,21 @@ test('Maximum income card submits a named numeric field, saves, reloads and repo
  modal.classList={remove(){hidden=false}};
  // Extract the real generated input name and attributes, so an incorrectly wired form cannot pass.
  context.FormData=class{constructor(form){this.map=new Map();for(const match of form.innerHTML.matchAll(/<input name="([^"]*)" type="([^"]*)" value="([^"]*)" ([^>]*)>/g)){this.map.set(match[1],form.entered??match[3])}}has(k){return this.map.has(k)}get(k){return this.map.get(k)??null}};
- const open=()=>{nodes.get('#adjustMaximumIncome').onclick();assert(!hidden);return nodes.get('#modalForm')};
  const submit=(form,value)=>{form.entered=value;form.onsubmit({target:form,preventDefault(){}})};
- let form=open();assert(form.innerHTML.includes('name="amount" type="number" value="" min="0" step=".01"'));
- submit(form,'250');assert(hidden);assert.equal(d.maximumDailyIncome,250);assert.equal(nodes.get('#plannerSummary').innerHTML.includes('$420.09'),true);assert(nodes.get('#plannerSummary').innerHTML.includes('$250.00'));
- assert.equal(JSON.stringify({...d,maximumDailyIncome:undefined}),initial);
- context.data=JSON.parse(storage.get('creditCardManagerDatabaseV2'));vm.runInContext('normalize()',context);context.window.renderPlanner();assert.equal(api.monthTarget().maxDaily,250);
- form=open();assert(form.innerHTML.includes('name="amount" type="number" value="250"'));
- submit(form,'-1');assert(!hidden);assert.equal(context.data.maximumDailyIncome,250);assert.equal(nodes.get('[data-maximum-income-error]').hidden,false);
- failStorage=true;submit(form,'300');assert(!hidden);assert.equal(context.data.maximumDailyIncome,250);assert.equal(JSON.parse(storage.get('creditCardManagerDatabaseV2')).maximumDailyIncome,250);
- failStorage=false;submit(form,'300');assert(hidden);assert.equal(api.monthTarget().expectedShortage.shortage,370.09);
- form=open();submit(form,'0');assert(hidden);assert.equal(api.monthTarget().maxDaily,0);assert.equal(api.monthTarget().expectedShortage.shortage,670.09);
- form=open();submit(form,'');assert(hidden);assert.equal(api.monthTarget().maxDaily,null);assert.equal(api.monthTarget().expectedShortage,null);assert(!('maximumDailyIncome' in JSON.parse(storage.get('creditCardManagerDatabaseV2'))));
- // The grouped layout must still open and submit all three existing editable settings.
+ let form;
  nodes.get('#adjustFunds').onclick();assert(!hidden);form=nodes.get('#modalForm');assert(form.innerHTML.includes('name="amount" type="number" value="77.91"'));submit(form,'167.91');assert(hidden);assert.equal(api.availableFunds(),167.91);assert.equal(JSON.parse(storage.get('creditCardManagerDatabaseV2')).fundsBalance.manualAmount,167.91);
  const scheduleNodes=new Map(),schedule={querySelector(k){if(!scheduleNodes.has(k))scheduleNodes.set(k,{});return scheduleNodes.get(k)},showModal(){this.open=true},close(){this.open=false}};
  nodes.set('#workScheduleDialog',schedule);context.toast=()=>{};nodes.get('#manageWorkSchedule').onclick();assert(schedule.open);const count=schedule.querySelector('[data-schedule-regular-count]');assert.equal(count.value,'7');count.value='6';count.onchange();schedule.querySelector('form').onsubmit({preventDefault(){}});assert(!schedule.open);assert.equal(context.data.workWeek.length,6);assert.equal(JSON.parse(storage.get('creditCardManagerDatabaseV2')).workWeek.length,6);
- const infoDialog={showModal(){this.open=true}};nodes.set('#plannerInfoDialog',infoDialog);for(const [key,title] of [['monthly','Monthly required'],['remaining','Remaining to cover'],['funds','Available funds'],['income','Income still needed'],['daily','Daily required income'],['weekly','Remaining this week'],['work','Work schedule'],['maximum','Maximum daily income'],['shortage','Expected shortage']]){infoDialog.open=false;nodes.get('#plannerSummary').onclick({target:{closest(){return {dataset:{plannerInfo:key}}}}});assert(infoDialog.open);assert.equal(nodes.get('#plannerInfoTitle').textContent,title)}
+ const infoDialog={showModal(){this.open=true}};nodes.set('#plannerInfoDialog',infoDialog);for(const [key,title] of [['monthly','Monthly required'],['remaining','Remaining to cover'],['funds','Available funds'],['income','Income still needed'],['daily','Daily required income'],['weekly','Remaining this week'],['work','Work schedule']]){infoDialog.open=false;nodes.get('#plannerSummary').onclick({target:{closest(){return {dataset:{plannerInfo:key}}}}});assert(infoDialog.open);assert.equal(nodes.get('#plannerInfoTitle').textContent,title)}
 
 });
-test('Deadline forecasts cross month and week boundaries, use full shared cash and exclude days off',()=>{
- const d=reset({bills:[bill('Shared rent',200,'2027-01-01',{shared:true,fullAmount:600})],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{'2026-12-31':false}},100);
- now='2026-12-30';api.setMaximumDailyIncome(250);const m=api.monthTarget();assert.equal(m.incomeNeeded,0);assert.equal(m.expectedShortage.deadline,'2026-12-31');assert.equal(m.expectedShortage.workdays,1);assert.equal(m.expectedShortage.gross,600);assert.equal(m.expectedShortage.shortage,250);assert.equal(m.daily,500);assert.equal(m.weekNeeded,500);
+test('Funding deadlines cross month and week boundaries, use full shared cash and exclude days off',()=>{
+ reset({bills:[bill('Shared rent',200,'2027-01-01',{shared:true,fullAmount:600})],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{'2026-12-31':false}},100);
+ now='2026-12-30';const m=api.monthTarget(),point=api.fundingDeadlines(api.periodModel('monthly'),api.weekModel(),api.availableFunds(),api.reservedReimbursements())[0];assert.equal(m.incomeNeeded,0);assert.equal(point.deadline,'2026-12-31');assert.equal(point.workdays,1);assert.equal(point.gross,600);assert.equal(point.need,500);assert.equal(m.daily,500);assert.equal(m.weekNeeded,500);
 });
 test('Overdue bills are grouped for immediate funding and past deadlines assume no future earnings',()=>{
- reset({bills:[bill('Old',100,'2026-12-15'),bill('Today',150,'2026-12-18')]},25);api.setMaximumDailyIncome(250);
- const m=api.monthTarget();assert.equal(m.expectedShortage.gross,250);assert.equal(m.expectedShortage.earnings,0);assert.equal(m.expectedShortage.shortage,225);assert.equal(m.daily,225);assert.equal(m.weekNeeded,225);
+ reset({bills:[bill('Old',100,'2026-12-15'),bill('Today',150,'2026-12-18')]},25);
+ const m=api.monthTarget(),point=api.fundingDeadlines(api.periodModel('monthly'),api.weekModel(),api.availableFunds(),api.reservedReimbursements())[0];assert.equal(point.gross,250);assert.equal(point.workdays,0);assert.equal(point.need,225);assert.equal(m.daily,225);assert.equal(m.weekNeeded,225);
 });
 test('Finite installment projects final partial payment, excludes dates after payoff and updates after paid/undo',()=>{
  const b=bill('Klarna',140.02,'2026-12-24',{amountType:'installment',frequency:'monthly'});

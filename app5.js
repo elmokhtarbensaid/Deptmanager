@@ -183,18 +183,15 @@ function fundingDeadlines(p,w,available,reserved,now=today()){
  const end=[add(now,7),add(p.z,1),add(w.z,1)].sort().pop();
  const unpaid=[...billRows('0001-01-01',end).map(x=>paidRow(x,now)),...debtBills(now,end)].filter(x=>!x.paid);
  const missed=add(now,-1),dates=[...new Set(unpaid.map(x=>{const d=add(x.date,-1);return d<missed?missed:d}))].sort();
- const max=maximumDailyIncome(),points=[];
+ const points=[];
  for(const deadline of dates){
   const due=add(deadline,1),rows=unpaid.filter(x=>x.date<=due);
   const coverage=periodCoverage({rows,overdue:[],savingsLeft:0,legacyTotal:0},available,reserved);
   const workdays=deadline<now?0:remainingWorkdays(now,deadline),need=coverage.billsGap;
-  const earnings=max===null?null:round(max*workdays);
-  points.push({deadline,due,workdays,need,gross:coverage.billsGross,usable:coverage.usable,earnings,shortage:earnings===null?null:round(Math.max(0,need-earnings)),bills:unpaid.filter(x=>deadline===missed?x.date<=due:x.date===due).map(x=>x.b.name)});
+  points.push({deadline,due,workdays,need,gross:coverage.billsGross,usable:coverage.usable,bills:unpaid.filter(x=>deadline===missed?x.date<=due:x.date===due).map(x=>x.b.name)});
  }
  return points;
 }
-function maximumDailyIncome(){const v=data.maximumDailyIncome;return Number.isFinite(v)&&v>=0?round(v):null}
-function setMaximumDailyIncome(value){if(value==null||String(value).trim()===''){delete data.maximumDailyIncome;return true}const v=Number(value);if(!Number.isFinite(v)||v<0)return false;data.maximumDailyIncome=round(v);return true}
 function monthTarget(p=periodModel('monthly'),w=weekModel()){
  const now=today(),work=regularWorkdays().length,weekEnd=w.z,until=weekEnd<p.z?weekEnd:p.z;
  const monthDays=remainingWorkdays(now,p.z),weekDays=remainingWorkdays(now,weekEnd),monthWeekDays=remainingWorkdays(now,until);
@@ -216,8 +213,7 @@ function monthTarget(p=periodModel('monthly'),w=weekModel()){
  const baselineDaily=weekDays?dollars(Math.ceil(cents(baseWeek)/weekDays)):pace===null?0:dollars(pace);
  const firstGap=points.find(x=>x.need>round(baselineDaily*x.workdays)+.005);
  const timingGap=firstGap?{due:firstGap.due,deadline:firstGap.deadline,amount:round(firstGap.need-baselineDaily*firstGap.workdays)}:null;
- const maxDaily=maximumDailyIncome(),expectedShortage=points.find(x=>x.shortage>.005)||null;
- return {...monthly,timingGap,monthlyDaily:pace===null?null:dollars(pace),weekDays,monthDays,daily,weekNeeded,weekCoverage:weekly,paceWeek,work,maxDaily,expectedShortage};
+ return {...monthly,timingGap,monthlyDaily:pace===null?null:dollars(pace),weekDays,monthDays,daily,weekNeeded,weekCoverage:weekly,paceWeek,work};
 
 }
 const tile=(name,amount)=>'<div class="bill-tile"><small>'+name+'</small><strong>'+money(amount)+'</strong></div>';
@@ -240,9 +236,7 @@ function plannerExplanations(m){
   funds:['Available funds','Your manually entered bank balance. Recording income, bills, reimbursements or savings does not change it.\n'+cash],
   income:['Income still needed','Additional income needed after usable funds, including the full cost of unpaid shared bills.\n'+month+(m.sharedAdvance>0?'\nOthers’ share: '+money(m.sharedAdvance)+'.':'')],
   daily:['Daily required income',daily+'\n'+week+(!m.weekDays&&m.monthDays?' '+month:'')],
-  weekly:['Remaining this week','Income needed this week, including bills that must be funded before their due date.\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing],
-  maximum:['Maximum daily income','Your realistic income limit per scheduled workday. Tap the card to edit or leave it blank to disable shortage forecasts.'],
-  shortage:['Expected shortage',m.maxDaily===null?'Set maximum daily income to forecast payment shortages.':!m.expectedShortage?'No projected payment shortage within the forecast period.':(()=>{const x=m.expectedShortage;return 'Funds needed by '+x.deadline+' (bills due '+x.due+').\n'+x.bills.slice(0,3).join(', ')+(x.bills.length>3?' and '+(x.bills.length-3)+' more':'')+'\nTotal bills through deadline: '+money(x.gross)+'\nUsable funds: '+money(x.usable)+'\nExpected earnings: '+money(x.earnings)+' ('+x.workdays+' workdays)\nExpected shortage: '+money(x.shortage)})()]
+  weekly:['Remaining this week','Income needed this week, including bills that must be funded before their due date.\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing]
  };
 }
 function openPlannerInfo(key,m){
@@ -320,7 +314,7 @@ function plannerRender(){
  const metric=(key,label,value,actionId='',actionLabel='')=>{
   const amount='<strong>'+esc(value)+'</strong>';
   const body=actionId?'<button type="button" class="planner-metric-edit" id="'+actionId+'" aria-label="'+actionLabel+'" title="'+actionLabel+'">'+amount+editIcon+'</button>':amount;
-  return '<div class="planner-metric planner-metric-'+key+(key==='shortage'&&m.expectedShortage?' planner-shortage-positive':'')+'"><div class="planner-metric-label"><small>'+label+'</small>'+info(key,label)+'</div>'+body+'</div>';
+  return '<div class="planner-metric planner-metric-'+key+'"><div class="planner-metric-label"><small>'+label+'</small>'+info(key,label)+'</div>'+body+'</div>';
  };
  const group=(key,label,body)=>'<section class="planner-column planner-overview-group planner-overview-'+key+'" aria-label="'+label+'"><h3>'+label+'</h3>'+body+'</section>';
  q('#plannerSummary').innerHTML=
@@ -332,11 +326,8 @@ function plannerRender(){
   group('targets','Income targets','<div class="planner-target-pair">'+
    metric('daily','Daily required income',m.daily===null?(m.incomeNeeded?'No workdays left':money(0)):money(m.daily))+
    metric('weekly','Remaining this week',money(m.weekNeeded))+'</div>'+
-   metric('work','Work schedule',m.work+(m.work===1?' day':' days'),'manageWorkSchedule','Manage work schedule'))+
-  group('forecast','Income forecast',
-   metric('maximum','Maximum daily income',m.maxDaily===null?'Not set':money(m.maxDaily),'adjustMaximumIncome','Edit maximum daily income')+
-   metric('shortage','Expected shortage',m.maxDaily===null?'Not set':money(m.expectedShortage?.shortage??0)));
- q('#adjustFunds').onclick=adjustFunds;q('#manageWorkSchedule').onclick=openWorkSchedule;q('#adjustMaximumIncome').onclick=adjustMaximumIncome;
+   metric('work','Work schedule',m.work+(m.work===1?' day':' days'),'manageWorkSchedule','Manage work schedule'));
+ q('#adjustFunds').onclick=adjustFunds;q('#manageWorkSchedule').onclick=openWorkSchedule;
  q('#plannerSummary').onclick=e=>{const b=e.target.closest('[data-planner-info]');if(b)openPlannerInfo(b.dataset.plannerInfo,m)};
  const note=q('.planner-target-note');if(note){note.textContent='';note.hidden=true}
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
@@ -351,21 +342,11 @@ function plannerRender(){
  renderFinanceDashboard(m,w);
 }
 window.renderPlanner=plannerRender;
-function modal(title,html,save,saveHandled=false){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=html+'<div class="form-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();const result=save(new FormData(e.target));if(result===false&&saveHandled)return;closeModal();if(!saveHandled)changed()}}
+function modal(title,html,save){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=html+'<div class="form-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();save(new FormData(e.target));closeModal();changed()}}
 const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(String(value))+'" '+extra+'></label>';
 function adjustFunds(){
  const available=availableFunds();
  modal(available===null?'Set available funds':'Adjust available funds','<p class="muted">Enter your actual available bank balance, including reimbursements already received. This amount changes only when you save it here. Recorded payments, income and savings do not change it automatically.</p>'+field('Available funds now','amount',available??'','number','step=".01" required'),f=>setManualFunds(f.get('amount')))
-}
-function adjustMaximumIncome(){
- modal('Maximum daily income',field('Maximum daily income','amount',maximumDailyIncome()??'','number','min="0" step=".01"')+'<p class="muted">Leave blank to turn off shortage forecasts.</p><p data-maximum-income-error role="alert" style="color:#f1ae89" hidden></p>',f=>{
-  const error=q('[data-maximum-income-error]');
-  const fail=message=>{error.textContent=message;error.hidden=false;return false};
-  const previous=maximumDailyIncome();
-  if(!f.has('amount')||!setMaximumDailyIncome(f.get('amount')))return fail('Enter a valid non-negative amount, or leave it blank to turn off forecasts.');
-  if(!autoSaveDatabase()){setMaximumDailyIncome(previous);return fail('Unable to save the setting. Please try again.');}
-  render();return true;
- },true)
 }
 function income(i=-1){const e=data.incomes?.[i]||{};modal(i<0?'Add income':'Edit income','<label>Source<select name="source">'+['Uber','Lyft','Limousine','Other'].map(x=>'<option '+(e.source===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+field('Amount','amount',e.amount??'','number','min="0.01" step=".01" required')+field('Date received','date',e.date||today(),'date','required max="'+today()+'"')+field('Note','note',e.note||''),f=>{const v={source:String(f.get('source')),amount:num(f.get('amount')),date:String(f.get('date')),note:String(f.get('note'))};data.incomes??=[];if(i<0)data.incomes.push(v);else data.incomes[i]=v})}
 function goal(i=-1){const g=data.goals?.[i]||{};modal(i<0?'Add savings goal':'Edit savings goal',field('Name','name',g.name||'','text','required')+field('Target amount','target',g.target??'','number','min="0.01" step=".01" required')+field('Already saved','current',g.current??0,'number','min="0" step=".01" required')+field('Target date','deadline',g.deadline||today(),'date','required'),f=>{const v={...g,id:g.id||uid('goal'),name:String(f.get('name')),target:num(f.get('target')),current:num(f.get('current')),deadline:String(f.get('deadline'))};data.goals??=[];if(i<0)data.goals.push(v);else data.goals[i]=v})}
