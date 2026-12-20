@@ -535,6 +535,17 @@ test('Sunday targets fund Monday bills one day early, and estimate the shortage 
  const help=api.plannerExplanations(m).shortage[1];assert(help.includes('Limousine Car Rental'));assert(help.includes('$748.00'));assert(help.includes('$420.09'));
  assert(api.setMaximumDailyIncome(''));assert.equal(api.monthTarget().maxDaily,null);assert.equal(api.monthTarget().expectedShortage,null);assert(!api.setMaximumDailyIncome(-1));
 });
+test('Income received uses the same section, header and list styles as Linked bills and Goals',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ for(const [heading,buttonId,listId] of [['Linked bills','addExpenseBtn','expensesList'],['Goals','addGoalBtn','goalsList'],['Income received','addOneTimeBtn','oneTimeExpensesList']]){
+  const expected='<div class="planner-column"><div class="planner-section-head"><h3>'+heading+'</h3><button class="primary" id="'+buttonId+'" type="button">';
+  assert(html.includes(expected));
+  assert(html.includes('<div id="'+listId+'" class="planner-list"></div>'));
+ }
+ assert(!html.includes('planner-one-time'));
+ assert(!html.includes('Record Uber, Lyft, limousine and other earnings here.'));
+ assert(html.includes('.planner-income-total{display:flex;align-items:center;justify-content:space-between'));
+});
 test('Maximum income card submits a named numeric field, saves, reloads and reports invalid input or failed saves',()=>{
  const d=reset({bills:[bill('Rental',425,'2026-12-21'),bill('Gas',280,'2026-12-21'),bill('Pest',43,'2026-12-21')],payoffSettings:{frequency:'weekly',payment:'200',startDate:'2026-12-18'}},77.91);
  now='2026-12-20';const initial=JSON.stringify(d);
