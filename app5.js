@@ -315,13 +315,27 @@ function renderFinanceDashboard(m,w){
 function plannerRender(){
  if(!q('#plannerSummary'))return;
  refreshPlan();const w=weekModel(),selected=q('#plannerPeriod').value,p=periodModel(selected),m=monthTarget(selected==='monthly'?p:undefined,w);
- const info=(key,label)=>'<button type="button" class="planner-info-button" data-planner-info="'+key+'" aria-label="About '+label+'" title="About '+label+'">i</button>';
- const stat=(key,label,value,actionId='',actionLabel='')=>{
-  const content='<small>'+label+'</small><strong>'+value+'</strong>';
-  const body=actionId?'<button type="button" class="planner-card-action" id="'+actionId+'" aria-label="'+actionLabel+'" title="'+actionLabel+'">'+content+'</button>':content;
-  return '<div class="planner-stat planner-stat-compact planner-stat-with-info'+(key==='shortage'&&m.expectedShortage?' planner-shortage-positive':'')+'">'+info(key,label)+body+'</div>';
+ const info=(key,label)=>'<button type="button" class="planner-metric-info" data-planner-info="'+key+'" aria-label="About '+label+'" title="About '+label+'"><span aria-hidden="true">i</span></button>';
+ const editIcon='<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4-.8L20 7l-4-4L4.8 15.2 4 20Z"/></svg>';
+ const metric=(key,label,value,actionId='',actionLabel='')=>{
+  const amount='<strong>'+esc(value)+'</strong>';
+  const body=actionId?'<button type="button" class="planner-metric-edit" id="'+actionId+'" aria-label="'+actionLabel+'" title="'+actionLabel+'">'+amount+editIcon+'</button>':amount;
+  return '<div class="planner-metric planner-metric-'+key+(key==='shortage'&&m.expectedShortage?' planner-shortage-positive':'')+'"><div class="planner-metric-label"><small>'+label+'</small>'+info(key,label)+'</div>'+body+'</div>';
  };
- q('#plannerSummary').innerHTML=stat('work','Work schedule',m.work+(m.work===1?' day':' days'),'manageWorkSchedule','Manage work schedule')+stat('monthly','Monthly required',money(m.required))+stat('remaining','Remaining to cover',money(m.remaining))+stat('funds','Available funds',m.available===null?'Not set':money(m.available),'adjustFunds',m.available===null?'Set available funds':'Adjust available funds')+stat('income','Income still needed',money(m.incomeNeeded))+stat('daily','Daily required income',m.daily===null?(m.incomeNeeded?'No workdays left':money(0)):money(m.daily))+stat('weekly','Remaining this week',money(m.weekNeeded))+stat('maximum','Maximum daily income',m.maxDaily===null?'Not set':money(m.maxDaily),'adjustMaximumIncome','Edit maximum daily income')+stat('shortage','Expected shortage',m.maxDaily===null?'Not set':money(m.expectedShortage?.shortage??0));
+ const group=(key,label,body)=>'<section class="planner-column planner-overview-group planner-overview-'+key+'" aria-label="'+label+'"><h3>'+label+'</h3>'+body+'</section>';
+ q('#plannerSummary').innerHTML=
+  group('monthly','Monthly overview',
+   metric('monthly','Monthly required',money(m.required))+
+   metric('remaining','Remaining to cover',money(m.remaining))+
+   metric('funds','Available funds',m.available===null?'Not set':money(m.available),'adjustFunds',m.available===null?'Set available funds':'Adjust available funds')+
+   metric('income','Income still needed',money(m.incomeNeeded)))+
+  group('targets','Income targets','<div class="planner-target-pair">'+
+   metric('daily','Daily required income',m.daily===null?(m.incomeNeeded?'No workdays left':money(0)):money(m.daily))+
+   metric('weekly','Remaining this week',money(m.weekNeeded))+'</div>'+
+   metric('work','Work schedule',m.work+(m.work===1?' day':' days'),'manageWorkSchedule','Manage work schedule'))+
+  group('forecast','Income forecast',
+   metric('maximum','Maximum daily income',m.maxDaily===null?'Not set':money(m.maxDaily),'adjustMaximumIncome','Edit maximum daily income')+
+   metric('shortage','Expected shortage',m.maxDaily===null?'Not set':money(m.expectedShortage?.shortage??0)));
  q('#adjustFunds').onclick=adjustFunds;q('#manageWorkSchedule').onclick=openWorkSchedule;q('#adjustMaximumIncome').onclick=adjustMaximumIncome;
  q('#plannerSummary').onclick=e=>{const b=e.target.closest('[data-planner-info]');if(b)openPlannerInfo(b.dataset.plannerInfo,m)};
  const note=q('.planner-target-note');if(note){note.textContent='';note.hidden=true}

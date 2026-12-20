@@ -386,9 +386,10 @@ test('Unset funds stay unset until manually entered; legacy and new records surv
  context.data.incomes.push({date:now,amount:400});assert.equal(vm.runInContext('normalize()',context),false);assert.equal(api.availableFunds(),523.50);
  assert.equal(context.data.fundsBalance.date,now);
 });
-test('All nine planner summary cards have an accessible information button; explanation is on demand',()=>{
+test('All nine grouped planner values have an accessible information button; explanation is on demand',()=>{
  reset({},523.50);context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;
- assert.equal((html.match(/data-planner-info=/g)||[]).length,9);
+ assert.equal((html.match(/data-planner-info=/g)||[]).length,9);assert.equal((html.match(/<section class="planner-column planner-overview-group/g)||[]).length,3);
+ const sections=['Monthly overview','Income targets','Income forecast'];assert(sections.every(t=>html.includes('<h3>'+t+'</h3>')));assert.equal((html.match(/class="planner-metric-edit"/g)||[]).length,3);
  assert(!html.includes('Last updated'));assert(!html.includes('planner-target-detail'));assert(!html.includes('The exact bank balance you enter manually'));assert.equal((html.match(/<small>/g)||[]).length,9);assert.equal((html.match(/<strong>/g)||[]).length,9);assert.equal(typeof nodes.get('#adjustFunds').onclick,'function');assert.equal(typeof nodes.get('#manageWorkSchedule').onclick,'function');
  const dialog={showModal(){this.open=true}};nodes.set('#plannerInfoDialog',dialog);
  api.openPlannerInfo('funds',api.monthTarget());assert.equal(dialog.open,true);
@@ -458,9 +459,9 @@ test('Info windows use current monthly and weekly workday counts, including sing
  context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;assert(!html.includes('workdays left'));assert.equal((html.match(/<strong>/g)||[]).length,9);
  for(const [,text] of Object.values(h))assert(text.length<350);
 });
-test('Mobile planner styles use content width, accessible info targets and two-column or narrow row layout',()=>{
- const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-mobile-v176">([\s\S]*?)<\/style>/)?.[1];
- assert(css);assert(css.includes('@container income-planner (max-width:650px)'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));assert(css.includes('nth-child(5){grid-column:1 / -1'));assert(css.includes('@container income-planner (max-width:320px)'));assert(css.includes('width:44px!important;height:44px!important'));assert(css.includes('white-space:pre-line'));
+test('Grouped planner uses stacked sections, centered controls, a narrow layout and full-width desktop columns',()=>{
+ const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-grouped-v184">([\s\S]*?)<\/style>/)?.[1];
+ assert(css);assert(html.includes('id="plannerSummary" class="planner-grouped-summary"'));assert(css.includes('grid-template-columns:minmax(0,1fr)!important'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));assert(css.includes('align-items:center'));assert(css.includes('@container income-planner (max-width:310px)'));assert(css.includes('width:32px!important;height:32px!important'));assert(css.includes('@container income-planner (min-width:1050px)'));assert(css.includes('grid-template-columns:repeat(3,minmax(0,1fr))!important'));assert(html.includes('white-space:pre-line'));assert(!css.includes('position:absolute'));
 });
 test('Dashboard monthly activity uses actual recorded cash dates, shared full payments and reimbursement receipts',()=>{
  const d=reset({bills:[
@@ -570,6 +571,12 @@ test('Maximum income card submits a named numeric field, saves, reloads and repo
  failStorage=false;submit(form,'300');assert(hidden);assert.equal(api.monthTarget().expectedShortage.shortage,370.09);
  form=open();submit(form,'0');assert(hidden);assert.equal(api.monthTarget().maxDaily,0);assert.equal(api.monthTarget().expectedShortage.shortage,670.09);
  form=open();submit(form,'');assert(hidden);assert.equal(api.monthTarget().maxDaily,null);assert.equal(api.monthTarget().expectedShortage,null);assert(!('maximumDailyIncome' in JSON.parse(storage.get('creditCardManagerDatabaseV2'))));
+ // The grouped layout must still open and submit all three existing editable settings.
+ nodes.get('#adjustFunds').onclick();assert(!hidden);form=nodes.get('#modalForm');assert(form.innerHTML.includes('name="amount" type="number" value="77.91"'));submit(form,'167.91');assert(hidden);assert.equal(api.availableFunds(),167.91);assert.equal(JSON.parse(storage.get('creditCardManagerDatabaseV2')).fundsBalance.manualAmount,167.91);
+ const scheduleNodes=new Map(),schedule={querySelector(k){if(!scheduleNodes.has(k))scheduleNodes.set(k,{});return scheduleNodes.get(k)},showModal(){this.open=true},close(){this.open=false}};
+ nodes.set('#workScheduleDialog',schedule);context.toast=()=>{};nodes.get('#manageWorkSchedule').onclick();assert(schedule.open);const count=schedule.querySelector('[data-schedule-regular-count]');assert.equal(count.value,'7');count.value='6';count.onchange();schedule.querySelector('form').onsubmit({preventDefault(){}});assert(!schedule.open);assert.equal(context.data.workWeek.length,6);assert.equal(JSON.parse(storage.get('creditCardManagerDatabaseV2')).workWeek.length,6);
+ const infoDialog={showModal(){this.open=true}};nodes.set('#plannerInfoDialog',infoDialog);for(const [key,title] of [['monthly','Monthly required'],['remaining','Remaining to cover'],['funds','Available funds'],['income','Income still needed'],['daily','Daily required income'],['weekly','Remaining this week'],['work','Work schedule'],['maximum','Maximum daily income'],['shortage','Expected shortage']]){infoDialog.open=false;nodes.get('#plannerSummary').onclick({target:{closest(){return {dataset:{plannerInfo:key}}}}});assert(infoDialog.open);assert.equal(nodes.get('#plannerInfoTitle').textContent,title)}
+
 });
 test('Deadline forecasts cross month and week boundaries, use full shared cash and exclude days off',()=>{
  const d=reset({bills:[bill('Shared rent',200,'2027-01-01',{shared:true,fullAmount:600})],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{'2026-12-31':false}},100);
