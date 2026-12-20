@@ -177,44 +177,21 @@ function periodCoverage(p,available=availableFunds(),reserved=reservedReimbursem
  const incomeNeeded=round(Math.max(0,billsGross+p.savingsLeft-usable));
  return {required,remaining,sharedAdvance,reserved,allocated,available,usable,billsGross,billsGap,incomeNeeded,savingsLeft:p.savingsLeft};
 }
-// Funding deadlines are one calendar day before due dates. Include at least
-// the coming seven days and the next month's first day, even at week/month end.
-function fundingDeadlines(p,w,available,reserved,now=today()){
- const end=[add(now,7),add(p.z,1),add(w.z,1)].sort().pop();
- const unpaid=[...billRows('0001-01-01',end).map(x=>paidRow(x,now)),...debtBills(now,end)].filter(x=>!x.paid);
- const missed=add(now,-1),dates=[...new Set(unpaid.map(x=>{const d=add(x.date,-1);return d<missed?missed:d}))].sort();
- const points=[];
- for(const deadline of dates){
-  const due=add(deadline,1),rows=unpaid.filter(x=>x.date<=due);
-  const coverage=periodCoverage({rows,overdue:[],savingsLeft:0,legacyTotal:0},available,reserved);
-  const workdays=deadline<now?0:remainingWorkdays(now,deadline),need=coverage.billsGap;
-  points.push({deadline,due,workdays,need,gross:coverage.billsGross,usable:coverage.usable,bills:unpaid.filter(x=>deadline===missed?x.date<=due:x.date===due).map(x=>x.b.name)});
- }
- return points;
-}
 function monthTarget(p=periodModel('monthly'),w=weekModel()){
  const now=today(),work=regularWorkdays().length,weekEnd=w.z,until=weekEnd<p.z?weekEnd:p.z;
  const monthDays=remainingWorkdays(now,p.z),weekDays=remainingWorkdays(now,weekEnd),monthWeekDays=remainingWorkdays(now,until);
  const available=availableFunds(),reserved=reservedReimbursements(),monthly=periodCoverage(p,available,reserved),weekly=periodCoverage(w,available,reserved);
  const pace=monthDays?Math.ceil(cents(monthly.incomeNeeded)/monthDays):null;
  const paceWeek=pace===null?(weekEnd>=p.z?monthly.incomeNeeded:0):dollars(Math.min(cents(monthly.incomeNeeded),pace*monthWeekDays));
- const baseWeek=Math.max(paceWeek,weekly.incomeNeeded),points=fundingDeadlines(p,w,available,reserved,now);
- let weekNeeded=baseWeek,rate=weekDays?Math.ceil(cents(baseWeek)/weekDays):(pace??0);
- for(const x of points){
-  if(x.need<=0)continue;
-  const r=Math.ceil(cents(x.need)/Math.max(1,x.workdays));
-  rate=Math.max(rate,r);
-  // If the deadline falls this week, its entire gap must be funded.
-  // Later deadlines contribute only the portion needed during this week.
-  const allocation=x.deadline<=weekEnd?cents(x.need):Math.min(cents(x.need),r*weekDays);
-  weekNeeded=Math.max(weekNeeded,dollars(allocation));
- }
- const daily=weekDays||rate>0?dollars(Math.max(rate,weekDays?Math.ceil(cents(weekNeeded)/weekDays):0)):pace===null?null:dollars(pace);
- const baselineDaily=weekDays?dollars(Math.ceil(cents(baseWeek)/weekDays)):pace===null?0:dollars(pace);
- const firstGap=points.find(x=>x.need>round(baselineDaily*x.workdays)+.005);
- const timingGap=firstGap?{due:firstGap.due,deadline:firstGap.deadline,amount:round(firstGap.need-baselineDaily*firstGap.workdays)}:null;
+ const weekNeeded=Math.max(paceWeek,weekly.incomeNeeded);
+ // Even with zero scheduled workdays, show the cash shortfall. Never silently
+ // return $0 or divide by zero when there are unpaid obligations.
+ const daily=weekDays?dollars(Math.ceil(cents(weekNeeded)/weekDays)):pace===null?null:dollars(pace);
+ const pending=[...w.rows.filter(x=>!x.paid),...w.overdue];
+ const dueDates=[...new Set(pending.map(x=>x.date<now?now:x.date))].sort();
+ let timingGap=null;
+ for(const due of dueDates){const through={...w,rows:w.rows.filter(x=>x.date<=due),overdue:w.overdue,savingsLeft:0,legacyTotal:0};const need=periodCoverage(through,available,reserved).billsGap,earnings=round((daily??0)*remainingWorkdays(now,due));if(need>earnings+.005){timingGap={due,amount:round(need-earnings)};break}}
  return {...monthly,timingGap,monthlyDaily:pace===null?null:dollars(pace),weekDays,monthDays,daily,weekNeeded,weekCoverage:weekly,paceWeek,work};
-
 }
 const tile=(name,amount)=>'<div class="bill-tile"><small>'+name+'</small><strong>'+money(amount)+'</strong></div>';
 const line=(name,amount,cls='')=>'<div class="finance-report-row"><span>'+name+'</span><strong class="'+cls+'">'+money(amount)+'</strong></div>';
@@ -227,8 +204,8 @@ function plannerExplanations(m){
  const days=(n,period)=>n+' workday'+(n===1?'':'s')+' left this '+period+'.';
  const week=days(m.weekDays,'week'),month=days(m.monthDays,'month');
  const cash=m.available===null?'No balance entered; targets use $0.':'Balance: '+money(m.available)+(m.reserved>0?' · Reserved: '+money(m.reserved)+' · Usable: '+money(m.usable):'')+'.'+(data.fundsBalance?.date?' Last updated '+data.fundsBalance.date+'.':'');
- const timing=m.timingGap?'\nFunds needed by '+m.timingGap.deadline+' for bills due '+m.timingGap.due+'.':'';
- const daily=m.weekDays?'Income needed per remaining workday, adjusted for upcoming funding deadlines.':m.monthDays?'No workdays left this week; showing the required income pace.':'No scheduled workdays remain this month.';
+ const timing=m.timingGap?'\nNeed '+money(m.timingGap.amount)+' earlier to cover bills due by '+m.timingGap.due+'.':'';
+ const daily=m.weekDays?'Income needed per remaining workday.':m.monthDays?'No workdays left this week; showing the monthly daily target.':'No scheduled workdays remain this month.';
  return {
   work:['Work schedule','Regular schedule: '+regularWorkdayLabel()+' · '+m.work+' workday'+(m.work===1?'':'s')+' per week.\n'+week+' '+month],
   monthly:['Monthly required','Total bills and savings for this month, including overdue bills.\nCovered: '+money(round(m.required-m.remaining))+' · Remaining: '+money(m.remaining)+'.'],
@@ -236,7 +213,7 @@ function plannerExplanations(m){
   funds:['Available funds','Your manually entered bank balance. Recording income, bills, reimbursements or savings does not change it.\n'+cash],
   income:['Income still needed','Additional income needed after usable funds, including the full cost of unpaid shared bills.\n'+month+(m.sharedAdvance>0?'\nOthers’ share: '+money(m.sharedAdvance)+'.':'')],
   daily:['Daily required income',daily+'\n'+week+(!m.weekDays&&m.monthDays?' '+month:'')],
-  weekly:['Remaining this week','Income needed this week, including bills that must be funded before their due date.\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing]
+  weekly:['Remaining this week','Income still needed this week, based on monthly pace and bills due.\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing]
  };
 }
 function openPlannerInfo(key,m){
