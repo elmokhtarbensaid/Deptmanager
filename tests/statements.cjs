@@ -160,7 +160,7 @@ test('All statement entry points are centralized and all inline scripts compile'
  for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(match[2].trim())new vm.Script(match[2]);
  assert.equal((html.match(/id="settings-account-controls-v189"/g)||[]).length,1);
  for(const kind of Object.keys(api.types))assert(html.includes('<option value="'+kind+'">'+api.types[kind]+'</option>'));
- assert(html.includes('id="financeStatementCard"'));assert(html.includes('value="all" hidden>All recorded dates'));
+ assert(html.includes('id="financeStatementCard"'));assert(html.includes('id="billMonthsEvery"'));assert(fs.readFileSync('app6.js','utf8').includes("allLabel:'All recorded dates'"));assert(!html.includes('id="financeStatementPeriod"'));assert(!html.includes('id="financeStatementMonthsSummary"'));assert.match(html,/id="financeStatementType" class="secondary multi-filter-button"/);
 });
 test('Nonconsecutive months and multiple bills filter independent due and payment dates',()=>{
  const options={type:'bills',months:['2027-01','2026-11','2026-11'],billIds:['prev','later','rental']};

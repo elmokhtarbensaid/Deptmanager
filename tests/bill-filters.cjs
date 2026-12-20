@@ -76,6 +76,18 @@ assert.deepEqual(json('otherMonths'),['2026-11','2027-01']);assert.deepEqual(jso
 run("openBillMonths({months:['2026-11'],allowAll:true,onApply:s=>globalThis.otherMonths=s})");node('billMonthsEvery').onclick();assert.equal(run('otherMonths'),null);
 assert.match(html,/id="txMonthFilter">All months/);assert.match(html,/id="txCardFilter">All cards/);
 assert.match(html,/id="financeStatementMonths"/);assert.match(html,/id="financeStatementBill">All bills/);
+// Statement picker switches modes without applying drafts or affecting other tabs.
+run("globalThis.otherRange=null;openBillMonths({months:['2026-12'],range:{from:'2026-12-01',to:'2026-12-31'},onApply:s=>globalThis.otherMonths=s,onRange:r=>globalThis.otherRange=r})");
+assert.equal(node('billMonthsRange').hidden,true);assert.equal(node('billMonthsRangeToggle').hidden,false);
+node('billMonthsRangeToggle').onclick();assert.equal(node('billMonthsRange').hidden,false);assert.equal(node('billMonthsGrid').hidden,true);
+node('billMonthsFrom').value='2026-12-25';node('billMonthsTo').value='2026-12-01';node('billMonthsTo').oninput();assert.equal(node('billMonthsApply').disabled,true);
+node('billMonthsApply').onclick();assert.equal(run('otherRange'),null);assert.equal(node('billMonthsDialog').open,true);
+node('billMonthsTo').value='2026-12-30';node('billMonthsTo').oninput();assert.equal(node('billMonthsApply').disabled,false);
+node('billMonthsCancel').onclick();assert.equal(run('otherRange'),null);
+run("openBillMonths({months:['2026-12'],range:{from:'2026-12-25',to:'2026-12-30'},rangeMode:true,onApply:s=>globalThis.otherMonths=s,onRange:r=>globalThis.otherRange=r})");
+assert.equal(node('billMonthsRange').hidden,false);node('billMonthsApply').onclick();assert.deepEqual(json('otherRange'),{from:'2026-12-25',to:'2026-12-30'});
+assert.deepEqual(json('billSelectedMonths'),oldMonths);
+run('openBillMonths()');assert.equal(node('billMonthsRangeToggle').hidden,true);assert.equal(node('billMonthsRange').hidden,true);assert.equal(node('billMonthsGrid').hidden,false);node('billMonthsCancel').onclick();
 // Actual transaction renderer: filtering does not alter the balance from skipped transactions.
 const txCode=js.slice(js.indexOf('function txSigned('),js.indexOf('function balance('))+js.slice(js.indexOf('function sortedTx('),js.indexOf('function sortedCards('))+js.slice(js.indexOf('let txSelectedYear='),js.indexOf('function showModal('));
 vm.runInContext(txCode,ctx);

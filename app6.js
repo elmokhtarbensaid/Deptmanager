@@ -255,8 +255,8 @@ function buildPdf(pages,logo=null){
 window.financeStatements={collect,buildReport,paginate,buildPdf,types,defaults,labels};
 function init(){
  const $=id=>document.getElementById(id),form=$('financeStatementForm');if(!form)return;
- const type=$('financeStatementType'),period=$('financeStatementPeriod'),monthButton=$('financeStatementMonths'),from=$('financeStatementFrom'),to=$('financeStatementTo'),bill=$('financeStatementBill'),card=$('financeStatementCard'),preview=$('financeStatementPreview'),status=$('financeStatementStatus'),actions=$('financeStatementActions'),generate=$('financeStatementGenerate');
- const now=billISO(new Date());let selectedMonths=Array.from({length:12},(_,i)=>now.slice(0,4)+'-'+String(i+1).padStart(2,'0'));const billSelections=new Map(),cardSelections=new Map();from.value=now.slice(0,4)+'-01-01';to.value=now.slice(0,4)+'-12-31';
+ const type=$('financeStatementType'),monthButton=$('financeStatementMonths'),bill=$('financeStatementBill'),card=$('financeStatementCard'),preview=$('financeStatementPreview'),status=$('financeStatementStatus'),actions=$('financeStatementActions'),generate=$('financeStatementGenerate');
+ const now=billISO(new Date());let selectedMonths=[now.slice(0,7)],periodMode='months',dateRange={from:now.slice(0,7)+'-01',to:now};const billSelections=new Map(),cardSelections=new Map();
  let snapshot=null,request=0,logoPromise;
  const open=()=>document.documentElement.dataset.appAccess==='open';
  function invalidate(){request++;snapshot=null;preview.replaceChildren();preview.classList.remove('statement-actual-size');$('financeStatementZoom').textContent='Actual size';preview.hidden=true;actions.hidden=true;status.textContent='';generate.disabled=false}
@@ -272,11 +272,11 @@ function init(){
  }
  function updateControls(){
    const balanceOnly=type.value==='cards',cardHistoryType=['debt','transactions'].includes(type.value);
-   const allOption=[...period.options].find(o=>o.value==='all');allOption.hidden=!cardHistoryType;allOption.disabled=!cardHistoryType;
-   if(!cardHistoryType&&period.value==='all')period.value='months';
-   $('financeStatementPeriodWrap').hidden=balanceOnly;$('financeStatementMonthsWrap').hidden=balanceOnly||period.value!=='months';$('financeStatementDateWrap').hidden=balanceOnly||period.value!=='custom';
-   from.required=to.required=!balanceOnly&&period.value==='custom'&&!cardHistoryType;from.disabled=to.disabled=balanceOnly||period.value!=='custom';updateBills();updateCards();
-   monthFilterButton(monthButton,selectedMonths);const monthSummary=$('financeStatementMonthsSummary');monthSummary.hidden=balanceOnly||period.value!=='months'||selectedMonths.length<=1;monthSummary.textContent=selectedMonths.map(m=>billMonthLabel(m,true)).join(', ');
+   if(!cardHistoryType&&(periodMode==='all'||periodMode==='custom'&&(!dateRange.from||!dateRange.to)))periodMode='months';
+   $('financeStatementPeriodWrap').hidden=balanceOnly;updateBills();updateCards();
+   if(periodMode==='custom'){monthButton.textContent=(dateRange.from||'First recorded date')+' – '+(dateRange.to||'Today');monthButton.title=monthButton.textContent}
+   else if(periodMode==='all'){monthButton.textContent='All recorded dates';monthButton.title=monthButton.textContent}
+   else monthFilterButton(monthButton,selectedMonths);
    $('financeStatementOptions').hidden=balanceOnly||type.value==='transactions';
    const bills=['business','personal','bills','all'].includes(type.value);
    const allowed={monthly:true,billSummary:bills,schedule:bills,payments:bills||['all','debt','savings'].includes(type.value),unpaid:bills,shared:bills,incomeDetail:['income','all'].includes(type.value),charts:true};
@@ -300,18 +300,21 @@ function init(){
  function renderPage(){if(!snapshot)return;preview.replaceChildren(draw(snapshot.pages[currentPage],snapshot.logo,currentPage,snapshot.pages.length));$('financeStatementPageLabel').textContent='Page '+(currentPage+1)+' of '+snapshot.pages.length;$('financeStatementPrev').disabled=currentPage===0;$('financeStatementNext').disabled=currentPage===snapshot.pages.length-1}
  $('financeStatementPrev').onclick=()=>{if(open()&&snapshot&&currentPage>0){currentPage--;renderPage()}};
  $('financeStatementNext').onclick=()=>{if(open()&&snapshot&&currentPage<snapshot.pages.length-1){currentPage++;renderPage()}};
+ const historyBounds=()=>{
+   const today=billISO(new Date()),selection=selectionFor(cardSelections);
+   const dates=(data.cards||[]).filter(c=>selection===null||selection.has(String(c.id))).flatMap(c=>(c.transactions||[]).map(t=>t.date)).filter(d=>billDateValid(d)&&d<=today).sort();
+   return {from:dates[0]||today,to:today};
+ };
  const options=()=>{
    const today=billISO(new Date()),kind=type.value,selectedCards=selectionFor(cardSelections),selectedBills=selectionFor(billSelections);
    const cardIds=selectedCards===null?null:[...selectedCards],billIds=selectedBills===null?null:[...selectedBills].map(id=>id.slice(5));
    if(kind==='cards')return {type:kind,cardIds,from:today,to:today};
-   const cardHistoryType=['debt','transactions'].includes(kind);
-   const dates=(data.cards||[]).filter(c=>cardIds===null||cardIds.includes(String(c.id))).flatMap(c=>(c.transactions||[]).map(t=>t.date)).filter(d=>billDateValid(d)&&d<=today).sort();
-   const first=dates[0]||today;
-   if(period.value==='months')return {type:kind,billIds,cardIds,months:selectedMonths};
-   return {type:kind,billIds,cardIds,from:period.value==='all'?first:from.value||(cardHistoryType?first:''),to:period.value==='all'?today:to.value||(cardHistoryType?today:'')};
+   const bounds=historyBounds();
+   if(periodMode==='months')return {type:kind,billIds,cardIds,months:selectedMonths};
+   return {type:kind,billIds,cardIds,from:periodMode==='all'?bounds.from:dateRange.from||bounds.from,to:periodMode==='all'?bounds.to:dateRange.to||bounds.to};
  };
  form.addEventListener('change',()=>{invalidate();updateControls()});
- monthButton.onclick=()=>openBillMonths({months:selectedMonths,onApply:months=>{selectedMonths=months;invalidate();updateControls()}});
+ monthButton.onclick=()=>openBillMonths({months:selectedMonths,range:dateRange,rangeMode:periodMode==='custom',rangeBounds:['debt','transactions'].includes(type.value)?historyBounds():null,allowAll:['debt','transactions'].includes(type.value),allLabel:'All recorded dates',onApply:months=>{if(months===null)periodMode='all';else{periodMode='months';selectedMonths=months}invalidate();updateControls()},onRange:value=>{dateRange=value;periodMode='custom';invalidate();updateControls()}});
  bill.onclick=()=>openBillFilter({groups:billGroups,selection:selectionFor(billSelections),noun:'bills',onApply:selection=>{billSelections.set(type.value,selection);invalidate();updateControls()}});
  card.onclick=()=>openBillFilter({groups:creditCardFilterGroups,selection:selectionFor(cardSelections),noun:'cards',onApply:selection=>{cardSelections.set(type.value,selection);invalidate();updateControls()}});
  document.querySelector('[data-tab=statements]')?.addEventListener('click',updateControls);

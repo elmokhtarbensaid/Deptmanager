@@ -447,11 +447,18 @@ function openBillMonths(config={}){
  const current=billISO(new Date()).slice(0,7),d=$('#billMonthsDialog'),grid=$('#billMonthsGrid'),yearInput=$('#billMonthsYear'),status=$('#billMonthsStatus'),apply=$('#billMonthsApply');
  const initial=config.onApply?config.months:billSelectedMonths;
  const draft=new Set(initial?.length?initial:[current]);let year=Number([...draft].sort().at(-1).slice(0,4));
- const all=$('#billMonthsEvery');if(all){all.hidden=!config.allowAll;all.onclick=()=>{d.close();config.onApply(null)}}
- const heading=$('#billMonthsTitle');if(heading)heading.textContent=config.onApply?'Select months':'Billing months';
+ const all=$('#billMonthsEvery');if(all){all.hidden=!config.allowAll;all.textContent=config.allLabel||'All months';all.onclick=()=>{d.close();config.onApply(null)}}
+ const rangeToggle=$('#billMonthsRangeToggle'),range=$('#billMonthsRange'),from=$('#billMonthsFrom'),to=$('#billMonthsTo'),yearRow=$('#billMonthsYearRow'),actions=$('#billMonthsActions');
+ let rangeMode=!!config.onRange&&!!config.rangeMode;
+ if(rangeToggle){rangeToggle.hidden=!config.onRange;rangeToggle.onclick=()=>{rangeMode=!rangeMode;refresh()}}
+ if(from&&to){from.value=config.range?.from??current+'-01';to.value=config.range?.to??billISO(new Date(+current.slice(0,4),+current.slice(5),0,12));from.oninput=to.oninput=from.onchange=to.onchange=()=>refreshStatus()}
+ const validRange=()=>{const start=from.value||config.rangeBounds?.from,end=to.value||config.rangeBounds?.to;return billDateValid(start)&&billDateValid(end)&&start<=end};
+
+ const heading=$('#billMonthsTitle');if(heading)heading.textContent=config.onRange?'Statement period':config.onApply?'Select months':'Billing months';
  const yearMonths=()=>Array.from({length:12},(_,i)=>year+'-'+String(i+1).padStart(2,'0'));
- const refreshStatus=()=>{const selected=billMonths([...draft]);status.textContent=selected.length?selected.map(m=>billMonthLabel(m,true)).join(', '):'Select at least one month.';apply.disabled=!selected.length;$('#billMonthsAll').textContent=yearMonths().every(m=>draft.has(m))?'Deselect year':'Select year'};
+ const refreshStatus=()=>{if(rangeMode){const valid=validRange();status.textContent=valid?'':'Choose a valid start and end date.';apply.disabled=!valid;return}const selected=billMonths([...draft]);status.textContent=selected.length?selected.map(m=>billMonthLabel(m,true)).join(', '):'Select at least one month.';apply.disabled=!selected.length;$('#billMonthsAll').textContent=yearMonths().every(m=>draft.has(m))?'Deselect year':'Select year'};
  const refresh=()=>{
+  if(range)range.hidden=!rangeMode;if(yearRow)yearRow.hidden=rangeMode;grid.hidden=rangeMode;if(actions)actions.hidden=rangeMode;if(rangeToggle)rangeToggle.textContent=rangeMode?'Select months':'Date range';
   yearInput.value=year;$('#billMonthsPrev').disabled=year<=1000;$('#billMonthsNext').disabled=year>=9999;
   grid.innerHTML=yearMonths().map(m=>'<label><input type="checkbox" value="'+m+'"'+(draft.has(m)?' checked':'')+'> '+new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'short'})+'</label>').join('');refreshStatus();
  };
@@ -463,7 +470,7 @@ function openBillMonths(config={}){
  $('#billMonthsCurrent').onclick=()=>{draft.clear();draft.add(current);year=Number(current.slice(0,4));refresh()};
  $('#billMonthsClear').onclick=()=>{draft.clear();refresh()};
  $('#billMonthsCancel').onclick=()=>d.close();
- apply.onclick=()=>{const selected=billMonths([...draft]);if(!selected.length)return;d.close();if(config.onApply)config.onApply(selected);else{billSelectedMonths=selected;renderBills(true)}};
+ apply.onclick=()=>{if(rangeMode){if(!validRange())return;const result={from:from.value,to:to.value};d.close();config.onRange(result);return}const selected=billMonths([...draft]);if(!selected.length)return;d.close();if(config.onApply)config.onApply(selected);else{billSelectedMonths=selected;renderBills(true)}};
  refresh();d.showModal();
 }
 function renderBills(scheduleOnly=false){
