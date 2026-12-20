@@ -132,12 +132,27 @@ function subscribe(){
 async function signIn(){appPrivacy.beginSignIn();try{await fb.signInWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Signed in."}catch(e){appPrivacy.failedSignIn();$("#authMessage").textContent=e.message}}
 async function signUp(){appPrivacy.beginSignIn();try{await fb.createUserWithEmailAndPassword(auth,$("#authEmail").value.trim(),$("#authPassword").value);$("#authMessage").textContent="Account created."}catch(e){appPrivacy.failedSignIn();$("#authMessage").textContent=e.message}}
 async function syncNow(){
-  if(cloudConflict){
-    if(!confirm("Local and cloud data differ. Reload the cloud version? This replaces your local records. Cancel and export JSON first if you need a copy."))return;
-    cloudConflict=false;await loadCloud({discardLocal:true});return;
-  }
-  if(!cloudReady){await loadCloud();if(!cloudReady||cloudConflict)return}
-  await saveCloud();
+  const button=$("#syncNowBtn");
+  if(button.disabled)return;
+  const feedback=(message,kind)=>notifyDebt("Cloud sync: "+message,kind);
+  const failure=()=>{const status=$("#status")?.textContent?.trim()||"";feedback(status.replace(/^Cloud sync(?::| FAILED:)?\s*/i,"")||"Unable to sync. Try again.","error")};
+  button.disabled=true;button.setAttribute("aria-busy","true");
+  feedback("Checking…","info");
+  try{
+    if(!user||!fb){feedback("Sign in to sync.","error");return}
+    if(cloudConflict){
+      if(!confirm("Local and cloud data differ. Reload the cloud version? This replaces your local records. Cancel and export JSON first if you need a copy.")){feedback("Canceled. Local records kept.","info");return}
+      cloudConflict=false;await loadCloud({discardLocal:true});
+      if(cloudReady&&!cloudConflict)feedback("Cloud records reloaded.","success");else failure();
+      return;
+    }
+    if(!cloudReady){await loadCloud();if(!cloudReady||cloudConflict){failure();return}}
+    const hadChanges=remoteRevision===0||localRevision>savedRevision;
+    if(!await saveCloud()){failure();return}
+    if(localRevision>savedRevision){feedback("Newer changes pending.","info");return}
+    feedback(hadChanges?"Synced successfully.":"No local changes to sync.","success");
+  }catch(error){feedback("Unable to sync. "+(error.message||String(error)),"error")}
+  finally{button.disabled=false;button.removeAttribute("aria-busy")}
 }
 function openFile(){const input=$("#jsonFileInput");input.click()}
 async function importJson(file){const previous=data,previousBlocked=databaseBlocked,previousRaw=blockedRaw,previousRevision=localRevision;try{
@@ -352,7 +367,7 @@ loadLocalOrStarter();
       clearTimeout(saveTimer);if(channel){channel();channel=null}
       user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged(next);$("#syncNowBtn").style.display=user?"inline-flex":"none";
       if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}
-      else{$("#accountBtn").textContent="Sign In / Sync";$("#accountStatus").textContent="Cloud sync: not signed in";setStatus("Cloud sync: not signed in",false)}
+      else{$("#accountBtn").textContent="Sign In / Create Account";$("#accountStatus").textContent="Cloud sync: not signed in";setStatus("Cloud sync: not signed in",false)}
     });
   }catch(error){console.error(error);appPrivacy.unavailable();setStatus("Firebase unavailable — local records remain available.",false)}
 })();

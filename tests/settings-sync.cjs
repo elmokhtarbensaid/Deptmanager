@@ -1,0 +1,20 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const code=fs.readFileSync('app3.js','utf8'),html=fs.readFileSync('index.html','utf8');
+const button={disabled:false,setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]}},status={textContent:''},notifications=[];
+const ctx={button,status,user:{uid:'test'},fb:{},cloudReady:true,cloudConflict:false,localRevision:1,savedRevision:1,remoteRevision:1,$:id=>id==='#syncNowBtn'?button:status,notifyDebt:(msg,kind)=>notifications.push([msg,kind]),confirm:()=>true,console};
+vm.createContext(ctx);vm.runInContext(code.slice(code.indexOf('async function syncNow(){'),code.indexOf('function openFile()')),ctx);
+const run=async(expected,kind)=>{notifications.length=0;await vm.runInContext('syncNow()',ctx);assert.deepEqual(notifications[0],['Cloud sync: Checking…','info']);assert.deepEqual(notifications.at(-1),['Cloud sync: '+expected,kind]);assert.equal(button.disabled,false);assert(!('aria-busy' in button))};
+(async()=>{
+ ctx.saveCloud=async()=>true;await run('No local changes to sync.','success');
+ ctx.localRevision=2;ctx.saveCloud=async()=>{assert(button.disabled);assert.equal(button['aria-busy'],'true');ctx.savedRevision=2;return true};await run('Synced successfully.','success');
+ ctx.localRevision=3;ctx.saveCloud=async()=>true;await run('Newer changes pending.','info');
+ ctx.saveCloud=async()=>{status.textContent='Cloud sync FAILED: offline';return false};await run('offline','error');
+ ctx.cloudConflict=true;ctx.confirm=()=>false;await run('Canceled. Local records kept.','info');assert(ctx.cloudConflict);
+ ctx.confirm=()=>true;ctx.loadCloud=async options=>{assert.equal(options.discardLocal,true);ctx.cloudReady=true;ctx.cloudConflict=false};await run('Cloud records reloaded.','success');
+ ctx.cloudReady=false;ctx.loadCloud=async()=>{status.textContent='Cloud sync FAILED: unavailable'};await run('unavailable','error');
+ ctx.cloudReady=true;ctx.saveCloud=async()=>{throw Error('test network error')};await run('Unable to sync. test network error','error');
+ ctx.user=null;await run('Sign in to sync.','error');
+ assert(html.includes('id="signInBtn"'));assert(html.includes("signout.id='settingsSignOutBtn'"));assert(html.includes("json.value==='import')document.getElementById('importJsonBtn').click()"));assert(html.includes("json.value==='export')document.getElementById('downloadBtn').click();json.value=''"));
+ assert(html.includes('id="settings-account-controls-v189"'));assert(html.includes('#syncNowBtn,#accountBtn,#settingsSignOutBtn,#signInBtn,#signUpBtn,#signOutBtn'));assert(html.includes('color:#f1b2b6!important'));assert(html.includes('settings-json-select{appearance:none'));
+ console.log('PASS manual sync feedback for clean, saved, pending, failure, canceled, reload, offline, exception and signed-out states; JSON and account controls preserved');
+})().catch(e=>{console.error(e);process.exitCode=1});
