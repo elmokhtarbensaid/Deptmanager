@@ -124,4 +124,12 @@ test('Save unchanged historical actual date and amount removes asterisk only for
   const snapshot=JSON.stringify(ctx.data);assert.throws(()=>vm.runInContext("saveBillOccurrence(data.bills[0],'2026-12-01',{amount:1200,full:1200,paymentDate:'2026-12-01',actualPaymentDate:'9999-12-01'})",ctx));assert.equal(JSON.stringify(ctx.data),snapshot);
  }finally{ctx.data=old}
 });
+test('Payment plan statement shows finite installments and exact recorded payment history',()=>{
+ const old=ctx.data;
+ try{
+  const b=bill('installment','Klarna','personal',140.02,'2026-12-24',{frequency:'monthly',amountType:'installment',paid:{'2026-12-24':true},actual:{'2026-12-24':140.02},cashPaidDates:{'2026-12-24':'2026-12-20'},cashPaidAmounts:{'2026-12-24':140.02},cashPaidSources:{'2026-12-24':'explicit'},installment:{balance:359.98,asOf:'2026-12-20',paidAtAnchor:14002,interestType:'included',apr:0}});
+  ctx.data={cards:[],bills:[b]};const before=JSON.stringify(ctx.data);
+  const m=model('personal','2026-12-01','2027-12-31');assert.equal(m.schedule.length,4);assert.equal(m.totals.due,50000);assert.equal(m.totals.grossPaid,14002);assert.equal(m.schedule.at(-1).own,7994);assert.equal(m.payments[0].date,'2026-12-20');assert.equal(JSON.stringify(ctx.data),before);
+ }finally{ctx.data=old}
+});
 console.log(n+' statement tests passed.');

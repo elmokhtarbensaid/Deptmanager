@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const js=fs.readFileSync('app1.js','utf8'),html=fs.readFileSync('index.html','utf8');
-const keys=['name','amount','shared','fullAmount','amountType','category','start','frequency'];
+const keys=['name','amount','shared','fullAmount','amountType','category','start','frequency','planBalance','planInterest','planApr'];
 const fields=Object.fromEntries(keys.map(k=>[k,{value:'',checked:false}]));fields.namedItem=k=>fields[k];
 const nodes=new Map(),node=q=>{if(!nodes.has(q))nodes.set(q,{});return nodes.get(q)};
 const f={elements:fields,querySelector:node},d={querySelector:()=>f,showModal(){this.open=true},close(){this.open=false}};
@@ -17,5 +17,10 @@ run('openBill(-1)');fields.name.value='Variable gas';fields.amountType.value='va
 assert.equal(saves,2);assert.equal(state.bills[1].amount,0);assert.equal(run("billRows('2026-12-20','2026-12-20').find(x=>x.b.name==='Variable gas').estimated"),true);
 run('openBill(-1)');fields.name.value='Variable with estimate';fields.amountType.value='variable';fields.amountType.onchange();fields.amount.value='70';submit();assert.equal(saves,3);assert.equal(state.bills[2].amount,70);
 run('openBill(-1)');fields.name.value='Fixed missing';fields.amount.value='';submit();assert.equal(saves,3);assert(d.open);assert.match(node('[data-bill-definition-status]').textContent,/valid due date and amount/);
+run('openBill(-1)');fields.name.value='Klarna';fields.amountType.value='installment';fields.amountType.onchange();fields.frequency.value='monthly';fields.start.value='2026-12-24';fields.amount.value='140.02';fields.planBalance.value='500';fields.planInterest.value='included';fields.planInterest.onchange();assert(fields.shared.disabled);assert(!fields.planBalance.disabled);assert(fields.planApr.disabled);submit();assert.equal(saves,4);assert.equal(state.bills[3].installment.balance,500);
+assert.deepEqual(Array.from(run("billRows('2026-12-24','2027-05-01',[data.bills[3]])"),x=>x.amount),[140.02,140.02,140.02,79.94]);
+run('openBill(3)');assert.equal(fields.planBalance.value,500);fields.planBalance.value='350';submit();assert.equal(saves,5);assert.equal(state.bills[3].installment.balance,350);
+run('openBill(3)');fields.planInterest.value='apr';fields.planInterest.onchange();assert(!fields.planApr.disabled);fields.planApr.value='12';submit();assert.equal(saves,6);assert.equal(state.bills[3].installment.interestType,'apr');
+run('openBill(3)');fields.amountType.value='fixed';fields.amountType.onchange();submit();assert.equal(saves,6);assert(d.open);assert.match(node('[data-bill-definition-status]').textContent,/cannot be converted/);
 assert.match(html,/<label>Due date<input name="start"/);assert.doesNotMatch(html,/name="includePlanner"/);
 console.log('PASS definition editor: next unpaid due date, recurring amount propagation, untouched paid dates and amounts, blank variable estimate, explicit estimate, fixed amount required');

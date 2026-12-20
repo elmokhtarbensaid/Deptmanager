@@ -36,6 +36,11 @@ test('Overdue confirmed credit card minimum stays visible and late payment is no
  ctx.data={minimumAmountOverrides:{'card|2026-12-16':141,'card|2027-01-16':100}};const r=vm.runInContext("payoffCurrentCycle({id:'card',dueDay:16,transactions:[]},new Date('2026-12-19T12:00:00'))",ctx);assert.equal(r.remaining,141);assert(r.overdue);
  const paid=vm.runInContext("payoffCurrentCycle({id:'card',dueDay:16,transactions:[{type:'payment',date:'2026-12-18',amount:150}]},new Date('2026-12-19T12:00:00'))",ctx);assert.equal(paid.remaining,91);assert.equal(paid.paid,9);
 });
+test('Installment metadata and an explicit zero daily income limit survive normalization',()=>{
+ const b={id:'p',name:'Payment plan',amount:100,start:'2026-12-20',frequency:'monthly',amountType:'installment',paid:{},installment:{balance:250,asOf:'2026-12-20',paidAtAnchor:0,interestType:'included',apr:0}};
+ ctx.data={cards:[],bills:[b],maximumDailyIncome:0};vm.runInContext('normalize()',ctx);assert.equal(ctx.data.maximumDailyIncome,0);assert.equal(JSON.stringify(ctx.data.bills[0].installment),JSON.stringify(b.installment));
+ ctx.data.bills[0].installment.balance=-1;const before=JSON.stringify(ctx.data);assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid payment plan/);assert.equal(JSON.stringify(ctx.data),before);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;

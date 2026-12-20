@@ -23,6 +23,10 @@ function validateFinancialData(state){
  if(!state||typeof state!=='object'||!Array.isArray(state.cards))throw Error('Database must contain a cards array.');
  for(const k of ['bills','cards','expenses','goals','incomes','oneTimeExpenses'])if(state[k]!=null&&!Array.isArray(state[k]))throw Error('Invalid '+k+' collection. Original records are protected.');
  for(const b of state.bills||[])if(!b||typeof b.name!=='string'||!Number.isFinite(Number(b.amount))||Number(b.amount)<0||!billDateValid(b.start)||!['daily','weekly','monthly','yearly','once'].includes(b.frequency))throw Error('Invalid bill record: '+(b?.name||'unnamed')+'. Original records are protected.');
+ for(const b of state.bills||[])if(b.amountType==='installment'||b.installment){
+  const p=b.installment;if(!p||b.amountType!=='installment'||b.frequency==='once'||!billDateValid(p.asOf)||!Number.isFinite(p.balance)||p.balance<0||!Number.isFinite(p.paidAtAnchor)||p.paidAtAnchor<0||!['none','included','apr'].includes(p.interestType)||!Number.isFinite(p.apr)||p.apr<0||p.apr>100)throw Error('Invalid payment plan: '+b.name+'. Original records are protected.');
+ }
+ if(state.maximumDailyIncome!=null&&(!Number.isFinite(state.maximumDailyIncome)||state.maximumDailyIncome<0))throw Error('Invalid maximum daily income. Original records are protected.');
  for(const c of state.cards){if(!c||typeof c!=='object'||c.transactions!=null&&!Array.isArray(c.transactions))throw Error('Invalid card transactions.');for(const t of c.transactions||[])if(!t||!billDateValid(t.date)||t.amount==null||!Number.isFinite(Number(t.amount))||Number(t.amount)<0)throw Error('Invalid credit card transaction; original record protected.')}
  for(const b of state.bills||[])for(const [key,paid] of Object.entries(b.paid||{}))if(paid&&!billDateValid(key))throw Error('Invalid paid occurrence date on '+b.name+'; original record protected.');
  return state;
