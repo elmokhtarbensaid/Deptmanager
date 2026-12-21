@@ -1,0 +1,15 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync('app1.js','utf8'),base=source.slice(0,source.indexOf('function sortedTx(')),tile=source.slice(source.indexOf('function creditCardTile('),source.indexOf('let txSelectedYear='));
+const ctx={Intl,statementMinimumKey:c=>c.id+'|2026-12-24'};vm.createContext(ctx);
+vm.runInContext(base+'\n'+tile+'\nthis.test={creditCardTile,setData:d=>data=d};',ctx);
+const {creditCardTile,setData}=ctx.test;
+const card={id:'example',name:'Example <Visa>',startingBalance:0,creditLimit:500,apr:26.99,dueDay:24,transactions:[]};
+const data={cards:[card],minimumAmountOverrides:{}};setData(data);
+let before=JSON.stringify(data),html=creditCardTile(card);
+assert.match(html,/Example &lt;Visa&gt;/);assert.match(html,/26\.99% APR/);assert.match(html,/Due 2026-12-24/);assert.match(html,/Min \$0\.00/);assert.match(html,/Available credit<\/span><strong class="low">\$500\.00/);assert.match(html,/Utilization<\/span><strong class="low">0%/);assert(!html.includes('data-minimum-toggle'));assert(!html.includes('Record payment'));assert.equal(JSON.stringify(data),before);
+card.startingBalance=450;data.minimumAmountOverrides['example|2026-12-24']=41;
+before=JSON.stringify(data);html=creditCardTile(card);
+assert.match(html,/Min \$41\.00/);assert.match(html,/Available credit<\/span><strong class="low">\$50\.00/);assert.match(html,/Utilization<\/span><strong class="high">90%/);assert.match(html,/width:90%/);assert.match(html,/data-minimum-toggle="example"/);assert.match(html,/editCard\(&quot;example&quot;\)/);assert.match(html,/deleteCard\(&quot;example&quot;\)/);assert.equal(JSON.stringify(data),before);
+card.startingBalance=600;assert.match(creditCardTile(card),/120%/);assert.match(creditCardTile(card),/width:100%/);
+card.creditLimit=0;assert.match(creditCardTile(card),/Utilization<\/span><strong class="neutral">—/);
+console.log('PASS credit card tiles, zero balance, over-limit utilization, existing minimum override and actions, no payment entry or record changes');

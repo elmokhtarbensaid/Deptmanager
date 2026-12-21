@@ -40,8 +40,21 @@ function render(){
   $('#stats').innerHTML=`<div class="stat stat-limit"><small>Credit limit</small><strong>${money(limits)}</strong></div><div class="stat stat-debt"><small>Total debt</small><strong class="debt-value">${money(total)}</strong></div><div class="stat stat-utilization"><small>Utilization</small><strong>${limits?util.toFixed(1)+'%':'—'}</strong><div class="stat-debt-track"><span style="width:${Math.max(0,Math.min(100,util))}%;background:${util>=70?'#bd8589':util>=30?'#b5a077':'#86ad98'}"></span></div></div><div class="stat stat-available"><small>Total available credit</small><strong class="available-value">${money(cards.reduce((s,c)=>s+Math.max(0,Number(c.creditLimit||0)-balance(c)),0))}</strong></div><div class="stat stat-min"><small>Monthly minimums</small><strong>${money(min)}</strong></div><div class="stat stat-interest"><small>Est. monthly interest</small><strong>${money(interest)}</strong></div>`;
 
   $('#dashboardCards').innerHTML=cards.length?cards.map(card=>{const b=balance(card),lim=Number(card.creditLimit)||0,pct=lim?Math.min(100,b/lim*100):0;return `<div class="account-card"><h3>${esc(card.name)}</h3><div class="muted">${esc(card.issuer||'')}</div><div class="balance">${money(b)}</div><div class="progress"><span style="width:${pct}%"></span></div><div class="mini"><span>${pct.toFixed(1)}% used</span><span>${Number(card.apr||0).toFixed(2)}% APR</span></div><div class="mini"><span>Min ${money(cardMinimum(card))}</span><span>Due day ${card.dueDay||'—'}</span></div></div>`}).join(''):'<div class="empty">No credit cards yet.</div>';
-  $('#cardsTable').innerHTML=cards.length?cards.map(c=>`<tr><td data-label="Card"><strong>${esc(c.name)}</strong><br><span class="muted">${esc(c.issuer||'')}</span></td><td data-label="Balance">${money(balance(c))}</td><td data-label="Limit">${money(c.creditLimit)}</td><td data-label="APR">${Number(c.apr||0).toFixed(2)}%</td><td data-label="Minimum">${money(cardMinimum(c))}</td><td data-label="Due">${c.dueDay||'—'}</td><td data-label="Actions" class="actions"><button class="secondary" onclick="editCard('${c.id}')">Edit</button><button class="danger" onclick="deleteCard('${c.id}')">Delete</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">No cards.</td></tr>';
+  $('#cardsTable').innerHTML=cards.length?cards.map(creditCardTile).join(''):'<div class="empty">No cards.</div>';
   renderTransactions(); renderBills(); window.renderPlanner?.(); if(typeof renderDashboardExtras==='function')renderDashboardExtras(); if(document.querySelector('#payoff.active')) queuePayoffRender();
+}
+function creditCardTile(c){
+ const b=balance(c),limit=Number(c.creditLimit)||0,available=Math.max(0,limit-b),util=limit>0?b/limit*100:null;
+ const color=util==null?'neutral':util>=70?'high':util>=30?'medium':'low';
+ const due=Number(c.dueDay)>=1&&Number(c.dueDay)<=31?statementMinimumKey(c).split('|').pop():'—';
+ const id=esc(JSON.stringify(String(c.id)));
+ const metric=(label,value,tone='')=>'<div class="credit-tile-metric"><span>'+label+'</span><strong class="'+tone+'">'+value+'</strong></div>';
+ return `<article class="credit-tile" aria-label="${esc(c.name)}">
+ <div class="credit-tile-header"><div class="credit-tile-identity"><strong>${esc(c.name)}</strong><div class="credit-tile-meta"><span>${Number(c.apr||0).toFixed(2)}% APR</span><span>Due ${esc(due)}</span><span>Min ${money(cardMinimum(c))}</span></div></div><div class="credit-tile-actions"><button type="button" class="secondary" onclick="editCard(${id})">Edit</button><button type="button" class="danger" onclick="deleteCard(${id})">Delete</button></div></div>
+ <div class="credit-tile-metrics">${metric('Balance',money(b),b<=0.005?'low':'')}${metric('Available credit',money(available),available>0?'low':'')}${metric('Utilization',util==null?'—':util.toFixed(1).replace(/\.0$/,'')+'%',color)}</div>
+ <div class="credit-tile-track" aria-hidden="true"><span class="${color}" style="width:${Math.max(0,Math.min(100,util||0))}%"></span></div>
+ ${b>0.005?'<div class="card-minimum-confirmation" data-card-id="'+esc(c.id)+'"><span class="card-minimum-label"></span><button type="button" class="card-minimum-toggle" data-minimum-toggle="'+esc(c.id)+'"></button></div>':''}
+ </article>`;
 }
 let txSelectedYear='',txPreviousFilters='',txSelectedMonths=null,txSelectedCards=null;
 const txMonthOpen=new Map();
