@@ -34,9 +34,9 @@ node('billFilterClear').onclick();assert.equal(node('billFilterApply').disabled,
 check(group('personal'),true);assert.equal(member('bill:home').checked,true);assert.equal(member('bill:duplicate').checked,true);assert.equal(member('bill:rental').checked,false);assert.equal(node('billFilterAll').indeterminate,true);
 check(member('bill:home'),false);assert.equal(group('personal').checked,false);assert.equal(group('personal').indeterminate,true);
 check(member('bill:rental'),true);assert.equal(group('business').checked,true);assert.equal(group('debt').checked,false);
-node('billManage').innerHTML='preserved';node('dashboardBills').innerHTML='preserved';
-node('billFilterApply').onclick();assert.equal(node('billFilterDialog').open,false);assert.equal(node('billFilter').textContent,'2 bills selected');assert.match(node('billList').innerHTML,/\$100\.00/);assert.match(node('billList').innerHTML,/\$425\.00/);assert.doesNotMatch(node('billList').innerHTML,/Home Rent|Credit Card Payment/);
-assert.equal(node('billManage').innerHTML,'preserved');assert.equal(node('dashboardBills').innerHTML,'preserved');
+node('dashboardBills').innerHTML='preserved';
+node('billFilterApply').onclick();assert.equal(node('billFilterDialog').open,false);assert.equal(node('billFilter').textContent,'2 bills selected');assert.match(node('billList').innerHTML,/name="full" type="number" value="100\.00"/);assert.match(node('billList').innerHTML,/name="full" type="number" value="425\.00"/);assert.doesNotMatch(node('billList').innerHTML,/Home Rent|Credit Card Payment/);
+assert.equal(node('dashboardBills').innerHTML,'preserved');
 run('openBillFilter()');assert.equal(group('personal').indeterminate,true);node('billFilterClear').onclick();node('billFilterCancel').onclick();assert.equal(node('billFilter').textContent,'2 bills selected');
 run('openBillFilter()');check(node('billFilterAll'),true);node('billFilterApply').onclick();assert.equal(run('billSelectedIds===null'),true);assert.equal(node('billFilter').textContent,'All bills');
 run('openBillFilter()');node('billFilterClear').onclick();check(group('debt'),true);node('billFilterApply').onclick();assert.match(node('billList').innerHTML,/Credit Card Payment/);assert.doesNotMatch(node('billList').innerHTML,/Limousine Car Rental|Home Rent/);
@@ -49,8 +49,8 @@ node('billMonthsNext').onclick();assert.equal(node('billMonthsYear').value,2027)
 node('billMonthsGrid').onchange({target:{value:'2027-01',checked:true}});
 node('billMonthsApply').onclick();assert.equal(node('billMonthsDialog').open,false);assert.equal(node('billMonth').textContent,'2 months selected');assert.match(node('billSelectedMonths').textContent,/Nov 2026, Jan 2027/);
 assert.match(node('billTotals').innerHTML,/\$2550\.00/);assert.match(node('billTotals').innerHTML,/\$425\.00/);assert.match(node('billTotals').innerHTML,/\$2125\.00/);assert.match(node('billTotals').innerHTML,/Full unpaid cash/);assert.doesNotMatch(node('billTotals').innerHTML,/Unpaid \(your share\)/);
-assert.doesNotMatch(node('billList').innerHTML,/2026-12-/);
-const editButton={dataset:{actual:'1'}};node('billList').querySelectorAll=s=>s==='[data-actual]'?[editButton]:[];run('renderBills(true)');editButton.onclick();assert.equal(edited.b,b);assert.equal(edited.occurrenceDate,'2026-12-29');assert.equal(edited.date,'2027-01-02');
+assert.doesNotMatch(node('billList').innerHTML,/name="due" type="date" value="2026-12-/);
+const editButton={dataset:{actual:'0'},closest:()=>null};node('billList').querySelectorAll=s=>s==='[data-actual]'?[editButton]:[];run('renderBills(true)');editButton.onclick();assert.equal(edited.b,b);assert.equal(edited.occurrenceDate,'2026-11-24');assert.equal(edited.date,'2026-11-24');assert.match(node('billList').innerHTML,/name="due" type="date" value="2027-01-02"/);
 run('openBillMonths()');node('billMonthsCurrent').onclick();node('billMonthsCancel').onclick();assert.equal(node('billMonth').textContent,'2 months selected');
 run('openBillMonths()');node('billMonthsAll').onclick();assert.equal(node('billMonthsAll').textContent,'Deselect year');node('billMonthsAll').onclick();assert.equal(node('billMonthsAll').textContent,'Select year');node('billMonthsCurrent').onclick();node('billMonthsApply').onclick();assert.equal(node('billMonth').textContent,'December 2026');
 run("billSelectedMonths=['2024-02'];renderBills(true)");assert.match(node('billList').innerHTML,/No bills match/);

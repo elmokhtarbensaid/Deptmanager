@@ -486,6 +486,54 @@ function openBillMonths(config={}){
  apply.onclick=()=>{if(rangeMode){if(!validRange())return;const result={from:from.value,to:to.value};d.close();config.onRange(result);return}const selected=billMonths([...draft]);if(!selected.length)return;d.close();if(config.onApply)config.onApply(selected);else{billSelectedMonths=selected;renderBills(true)}};
  refresh();d.showModal();
 }
+function billTile(x,i,today){
+ const b=x.b,key=billKey(x),debt=b.category==='debt',category=debt?'Debt payment':b.category==='business'?'Business':'Personal';
+ const shared=!debt&&billIsShared(b,key),full=debt?x.amount:billFullAmount(b,key);
+ const badge=(label,tone='')=>'<span class="bill-chip '+tone+'">'+esc(label)+'</span>';
+ const recurrence=b.frequency&&b.frequency!=='once'?'Repeats '+b.frequency:b.frequency==='once'?'One time':'';
+ const field=(label,name,value,type='number',extra='')=>'<label class="bill-inline-field">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(type==='number'?Number(value).toFixed(2):value)+'" '+(type==='number'?'min="0" step="0.01" ':'')+extra+' required></label>';
+ const header='<div class="bill-tile-header"><div class="bill-tile-title"><strong>'+esc(b.name)+'</strong>'+badge(category)+(x.estimated?badge('Estimated'):b.amountType==='variable'&&!x.paid?badge('Confirmed'):'')+(!x.paid&&x.date<today?badge('Overdue','overdue'):'')+(shared?badge('Shared'):'')+(recurrence?'<span class="bill-recurrence">'+esc(recurrence)+'</span>':'')+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+(!debt&&x.paid&&(b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null)?badge('Payment details to confirm'):'')+'</div>';
+ if(debt)return '<article class="bill-schedule-tile">'+header+'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button></div><div class="bill-debt-summary"><span>'+esc(x.date)+'</span><strong>'+money(x.amount)+'</strong></div></article>';
+ const menu='<details class="bill-tile-menu"><summary aria-label="Options for '+esc(b.name)+'">⋯</summary><div class="bill-tile-menu-items"><button type="button" data-settings="'+i+'">Bill settings</button>'+(x.paid?'<button type="button" data-actual="'+i+'">Correct payment</button><button type="button" data-undo="'+i+'">Undo payment</button>':'')+'<button type="button" data-delete-bill="'+i+'" class="danger">Delete bill</button></div></details>';
+ const extra=(shared?'<div class="bill-tile-extra">'+billSharedDetails(b,key)+'<button type="button" class="secondary" data-reimburse="'+i+'">Reimbursements</button></div>':'')+(b.installment?'<div class="bill-tile-extra"><small>'+ (b.installment.interestType==='apr'?'Estimated remaining balance: ':'Remaining balance: ')+money(billPlanBalance(b))+'</small></div>':'');
+ if(x.paid)return '<article class="bill-schedule-tile">'+header+menu+'</div><div class="bill-inline-layout paid">'+
+ '<div class="bill-paid-group"><div><small>Due date</small><strong>'+esc(x.date)+'</strong></div></div>'+
+ '<div class="bill-paid-group"><div><small>Paid on</small><strong>'+esc(billCashDate(b,key))+'</strong></div><div><small>Amount paid</small><strong>'+money(billCashAmount(b,key))+'</strong></div>'+(shared?'<div><small>My share paid</small><strong>'+money(x.amount)+'</strong></div>':'')+'</div></div>'+extra+'</article>';
+ const canFuture=b.frequency!=='once'&&billOccurrenceIndex(b,key)>=0;
+ const scopes=canFuture?'<div class="bill-inline-scopes"><label><input type="checkbox" name="futureDate"> Shift future due dates</label><label><input type="checkbox" name="futureAmount"> Update future amounts</label></div>':'';
+ return '<article class="bill-schedule-tile'+(shared?' shared':'')+'">'+header+menu+'</div><div class="bill-inline-layout">'+
+ '<form class="bill-inline-group" data-schedule-form="'+i+'"><div class="bill-inline-fields">'+field('Due date','due',x.date,'date')+field(shared?'Amount':'Scheduled amount','full',full)+(shared?field('My share','own',x.amount):'')+'<button type="submit" class="secondary">Save changes</button></div>'+scopes+'</form>'+
+ '<form class="bill-inline-group" data-payment-form="'+i+'"><div class="bill-inline-fields">'+field('Paid on','cashDate','','date','max="'+esc(today)+'"')+field('Amount paid','full',full)+(shared?field('My share paid','own',x.amount):'')+'<button type="submit" class="primary">Mark paid</button></div></form></div><p class="bill-inline-error" role="alert" hidden></p>'+extra+'</article>';
+}
+// Reuse the existing occurrence engine, including its paid-history and shared-bill protection.
+function commitInlineBill(x,values,markPaid=false){
+ const b=x.b,key=billKey(x);
+ if(!data.bills.includes(b)||b.paid?.[key])throw Error('This payment has changed. Refresh the list and try again.');
+ const readMoney=v=>{if(v==null||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<0)throw Error('Enter a valid non-negative amount.');return Number(v)};
+ if(markPaid&&(!billDateValid(values.cashDate)||values.cashDate>billISO(new Date())))throw Error('Enter the actual payment date on or before today.');
+ const full=readMoney(values.full),amount=billIsShared(b,key)?readMoney(values.own):full;
+ const previous=structuredClone(b);
+ try{
+  saveBillOccurrence(b,key,{amount,full,paymentDate:markPaid?billScheduledDate(b,key):values.due,futureAmount:!markPaid&&!!values.futureAmount,futureDate:!markPaid&&!!values.futureDate,markPaid,cashDate:markPaid?values.cashDate:undefined});
+  if(!autoSaveDatabase())throw Error('Could not save on this device. No changes were saved.');
+ }catch(error){for(const k of Object.keys(b))delete b[k];Object.assign(b,previous);throw error}
+}
+function deleteBillDefinition(b){
+ const i=data.bills.indexOf(b);if(i<0)return;
+ if(!confirm('Delete '+b.name+' and all its payment history?'))return;
+ data.bills.splice(i,1);
+ if(!autoSaveDatabase()){data.bills.splice(i,0,b);alert('Could not save. The bill was not deleted.');return}
+ render();toast('Bill deleted');
+}
+function openBillSettings(){
+ const d=$('#billSettingsDialog'),select=$('#billSettingsSelect'),bills=[...(data.bills||[])].sort((a,b)=>a.name.localeCompare(b.name));
+ select.innerHTML=bills.map((b,i)=>'<option value="'+i+'">'+esc(b.name)+' · '+esc(b.category==='business'?'Business':'Personal')+' · '+esc(b.start)+'</option>').join('');
+ const edit=$('#billSettingsEdit'),del=$('#billSettingsDelete');edit.disabled=del.disabled=!bills.length;
+ if(!bills.length)select.innerHTML='<option>No bills yet</option>';
+ edit.onclick=()=>{const index=data.bills.indexOf(bills[Number(select.value)]);if(index<0)return;d.close();openBill(index)};
+ del.onclick=()=>{const b=bills[Number(select.value)];if(!b)return;d.close();deleteBillDefinition(b)};
+ d.showModal();
+}
 function renderBills(scheduleOnly=false){
  const host=document.getElementById('billList');if(!host)return;
  const today=billISO(new Date()),m=document.getElementById('billMonth'),filter=$('#billFilter');
@@ -501,17 +549,30 @@ function renderBills(scheduleOnly=false){
  const total=rows.reduce((s,x)=>s+x.amount,0),paid=rows.filter(x=>x.paid).reduce((s,x)=>s+x.amount,0);
  const totals=[['Scheduled (your share)',total],['Paid (your share)',paid],['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x))),0)]];
  document.getElementById('billTotals').innerHTML=totals.map(([k,v])=>'<div class="bill-tile"><small>'+k+'</small><strong>'+money(v)+'</strong></div>').join('');
- const row=(x,action='')=>'<div class="bill-row"><div><strong>'+esc(x.b.name)+'</strong><small>'+esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt payment':x.b.category==='business'?'Business':'Personal')+(x.estimated?' · Estimated':x.b.amountType==='variable'&&x.amount!=null?' · Confirmed':'')+(x.paid?'':x.date<today?' · Overdue':'')+'</small>'+billSharedDetails(x.b,x.amount==null?null:billKey(x))+'</div><strong>'+money(x.amount??x.b.amount)+'</strong>'+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+action+'</div>';
- host.innerHTML=rows.map((x,i)=>row(x,x.b.category==='debt'?'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button>':'<button class="secondary" data-actual="'+i+'">Edit</button>'+(billIsShared(x.b,billKey(x))?'<button class="secondary" data-reimburse="'+i+'">Reimbursements</button>':'')+'<button class="secondary" data-pay="'+i+'">'+(x.paid?'Undo':'Mark paid')+'</button>')).join('')||'<p>No bills match the selected filters.</p>';
+ host.innerHTML=rows.map((x,i)=>billTile(x,i,today)).join('')||'<p>No bills match the selected filters.</p>';
  host.querySelectorAll('[data-debt-view]').forEach(e=>e.onclick=()=>document.querySelector('[data-tab="'+e.dataset.debtView+'"]').click());
- host.querySelectorAll('[data-actual]').forEach(e=>e.onclick=()=>editBillAmount(rows[+e.dataset.actual]));
+ const closeMenu=e=>{const menu=e.closest('details');if(menu)menu.open=false};
+ host.querySelectorAll('[data-settings]').forEach(e=>e.onclick=()=>{closeMenu(e);const index=data.bills.indexOf(rows[+e.dataset.settings].b);if(index>=0)openBill(index)});
+ host.querySelectorAll('[data-delete-bill]').forEach(e=>e.onclick=()=>{closeMenu(e);deleteBillDefinition(rows[+e.dataset.deleteBill].b)});
+ host.querySelectorAll('[data-actual]').forEach(e=>e.onclick=()=>{closeMenu(e);editBillAmount(rows[+e.dataset.actual])});
  host.querySelectorAll('[data-reimburse]').forEach(e=>e.onclick=()=>openBillReimbursements(rows[+e.dataset.reimburse]));
- host.querySelectorAll('[data-pay]').forEach(e=>e.onclick=()=>{const x=rows[+e.dataset.pay];if(!x.paid){editBillAmount(x,true);return}if(x.paid&&!confirm('Undo this payment? Its recorded payment date and payment amount will be removed. Marking it paid again requires a new payment date.'))return;try{billSetPaid(x.b,billKey(x),!x.paid);changed();toast('Bill status saved')}catch(e){alert(e.message)}});
- if(scheduleOnly===true)return;
- const manage=document.getElementById('billManage');manage.innerHTML=(data.bills||[]).map((b,i)=>row({b:{...b,...billCurrentRate(b)},date:b.frequency+' · '+b.start+(b.installment?' · '+(b.installment.interestType==='apr'?'Est. ':'')+'balance '+money(billPlanBalance(b)):'')},'<button class="secondary" data-edit="'+i+'">Edit</button><button class="secondary" data-delete="'+i+'">Delete</button>')).join('');
- manage.querySelectorAll('[data-edit]').forEach(e=>e.onclick=()=>openBill(+e.dataset.edit));
- manage.querySelectorAll('[data-delete]').forEach(e=>e.onclick=()=>{if(confirm('Delete bill and payment history?')){data.bills.splice(+e.dataset.delete,1);changed();toast('Bill deleted')}});
-
+ host.querySelectorAll('[data-undo]').forEach(e=>e.onclick=()=>{closeMenu(e);const x=rows[+e.dataset.undo];if(!confirm('Undo this payment? Its recorded payment date and payment amount will be removed. Marking it paid again requires a new payment date.'))return;const previous=structuredClone(x.b);try{billSetPaid(x.b,billKey(x),false);if(!autoSaveDatabase())throw Error('Could not save. No changes were saved.');render();toast('Bill status saved')}catch(error){for(const k of Object.keys(x.b))delete x.b[k];Object.assign(x.b,previous);alert(error.message)}});
+ const bind=(f,markPaid)=>{f.onsubmit=e=>{
+  e.preventDefault();const tile=f.closest('article'),status=tile.querySelector('.bill-inline-error'),x=rows[Number(markPaid?f.dataset.paymentForm:f.dataset.scheduleForm)],fields=f.elements;
+  status.hidden=true;status.textContent='';
+  if(!f.reportValidity())return;
+  const button=f.querySelector('[type=submit]');if(button.disabled)return;button.disabled=true;
+  try{
+   if(markPaid){
+    const schedule=tile.querySelector('[data-schedule-form]'),s=schedule.elements,full=billFullAmount(x.b,billKey(x));
+    if(s.due.value!==x.date||s.full.value===''||Number(s.full.value)!==full||s.own&&(s.own.value===''||Number(s.own.value)!==x.amount)||s.futureDate?.checked||s.futureAmount?.checked)throw Error('Save the scheduled changes, or restore the original values before recording payment.');
+   }
+   commitInlineBill(x,{full:fields.full.value,own:fields.own?.value,due:fields.due?.value,cashDate:fields.cashDate?.value,futureDate:fields.futureDate?.checked,futureAmount:fields.futureAmount?.checked},markPaid);
+   render();toast(markPaid?'Payment recorded on this device':'Schedule saved on this device');
+  }catch(error){status.textContent=error.message;status.hidden=false}finally{button.disabled=false}
+ }};
+ host.querySelectorAll('[data-schedule-form]').forEach(f=>bind(f,false));
+ host.querySelectorAll('[data-payment-form]').forEach(f=>bind(f,true));
 }
 function openBill(i=-1,preset={}){
  let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');
@@ -576,6 +637,7 @@ function openBill(i=-1,preset={}){
   }catch(ex){error(ex.message);return}
   const previous=structuredClone(data);if(b)data.bills[i]=item;else data.bills.push(item);if(preset.onSave)preset.onSave(item);
   if(!autoSaveDatabase()){data=previous;b=data.bills?.[i];error('Could not save on this device. No bill changes were saved. Try again.');return}
+  if(!b&&preset.reveal){billSelectedMonths=billMonths([...billSelectedMonths,item.start.slice(0,7)]);if(billSelectedIds!==null)billSelectedIds.add('bill:'+item.id);}
   d.close();render();toast('Bill saved on this device');
  };d.showModal();
 }
