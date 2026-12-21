@@ -158,7 +158,7 @@ test('Planner and dashboard display the same weekly target and overdue obligatio
 });
 test('Fallback payoff budget cannot omit a minimum due before the first planned payment',()=>{
  reset({cards:[{id:'c',name:'Card',balance:1000,cycle:{due:new MockDate('2026-12-19T12:00:00'),remaining:100,satisfied:false}}]});
- vals['#firstPaymentDate']='2026-12-21';assert.equal(api.periodCoverage(api.weekModel()).billsGross,100);assert.equal(api.monthTarget().weekCoverage.billsGross,300);vals['#firstPaymentDate']='2026-12-18';
+ vals['#firstPaymentDate']='2026-12-21';assert.equal(api.periodCoverage(api.weekModel()).billsGross,300);assert.equal(api.monthTarget().weekCoverage.billsGross,300);vals['#firstPaymentDate']='2026-12-18';
 });
 function editOccurrence(b,key,paymentDate,amount,options={}){
  api.saveBillOccurrence(b,key,{paymentDate,amount,full:amount,futureAmount:false,futureDate:false,...options});
@@ -492,7 +492,7 @@ test('Dashboard upcoming lists full shared cash, overdue and dated projected cre
  const d=reset({bills:[bill('Old',40,'2026-12-10'),bill('This week overdue',30,'2026-12-15'),bill('Shared',50,'2026-12-19',{shared:true,fullAmount:200}),bill('Next week',75,'2026-12-21'),bill('Outside range',99,'2026-12-25'),bill('Paid',90,'2026-12-19',{paid:{'2026-12-19':true},cashPaidDates:{'2026-12-19':now},cashPaidAmounts:{'2026-12-19':90}})],cards:[{id:'a',name:'Alpha',balance:300},{id:'b',name:'Beta',balance:400}]});
  context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:'2026-12-19',payment:100},{cardId:'b',date:'2026-12-19',payment:150}];
  const before=JSON.stringify(d),u=api.dashboardUpcoming(api.weekModel());
- assert.equal(u.overdue,70);assert.equal(u.dueThisWeek,450);
+ assert.equal(u.overdue,70);assert.equal(u.dueThisWeek,525);
  assert.deepEqual(Array.from(u.rows,r=>r.name),['Old','This week overdue','Shared','Alpha payment','Beta payment','Next week']);
  assert.equal(u.rows.reduce((s,r)=>s+r.amount,0),595);
  assert.equal(JSON.stringify(d),before);
@@ -579,7 +579,7 @@ test('Remaining editable settings submit and persist; all seven info buttons sti
 });
 test('The original current-week calculation covers full shared cash and honors days off across month boundaries',()=>{
  reset({bills:[bill('Shared rent',200,'2027-01-01',{shared:true,fullAmount:600})],workWeek:[0,1,2,3,4,5,6],workDateOverrides:{'2026-12-31':false}},100);
- now='2026-12-30';const m=api.monthTarget();assert.equal(m.incomeNeeded,0);assert.equal(m.weekCoverage.billsGross,600);assert.equal(m.weekCoverage.billsGap,500);assert.equal(m.weekNeeded,500);assert.equal(m.weekDays,4);assert.equal(m.daily,500);assert.equal(m.timingGap.deadline,'2026-12-31');
+ now='2026-12-30';const m=api.monthTarget();assert.equal(m.incomeNeeded,500);assert.equal(m.weekCoverage.billsGross,600);assert.equal(m.weekCoverage.billsGap,500);assert.equal(m.weekNeeded,500);assert.equal(m.weekDays,4);assert.equal(m.daily,500);assert.equal(m.timingGap.deadline,'2026-12-31');
 });
 test('The original weekly calculation still includes overdue bills and bills due today',()=>{
  reset({bills:[bill('Old',100,'2026-12-15'),bill('Today',150,'2026-12-18')]},25);
@@ -621,7 +621,7 @@ test('Cumulative deadlines respect workday overrides and do not count funds twic
  now='2026-12-21';const before=JSON.stringify(state),m=api.monthTarget();
  assert.equal(m.weekCoverage.billsGross,1200);assert.equal(m.weekNeeded,1200);assert.equal(m.weekDays,6);
  assert.equal(m.daily,300);assert.equal(m.timingGap.deadline,'2026-12-21');assert.equal(m.timingGap.need,300);
- assert.deepEqual(Array.from(api.weekModel().rows,r=>r.date),['2026-12-22','2026-12-24','2026-12-27']);
+ assert.deepEqual(Array.from(api.weekModel().rows,r=>r.date),['2026-12-22','2026-12-24','2026-12-27','2026-12-28']);
  assert.equal(JSON.stringify(state),before);
 });
 test('Monday shared bill cash and projected debt are funded Sunday, early-paid bills excluded',()=>{
@@ -634,5 +634,25 @@ test('No scheduled workday before a funding deadline is reported explicitly',()=
  reset({bills:[bill('Tomorrow',300,'2026-12-22')],workDateOverrides:{'2026-12-21':false}},50);
  now='2026-12-21';const m=api.monthTarget();assert.equal(m.timingGap.workdays,0);assert.equal(m.timingGap.deadline,'2026-12-21');assert.equal(m.daily,250);
  assert.match(api.plannerExplanations(m).daily[1],/no workdays remain before this deadline/);
+});
+test('Every planner period includes exactly the first due date after its end, without moving due dates',()=>{
+ const state=reset({bills:[bill('Today',25,'2026-12-21'),bill('Tomorrow',100,'2026-12-22'),bill('Day after',200,'2026-12-23'),bill('Next Monday',300,'2026-12-28'),bill('Next Tuesday',400,'2026-12-29'),bill('January rent',1200,'2027-01-01'),bill('January 2',600,'2027-01-02')],incomes:[{date:'2026-12-21',amount:50},{date:'2026-12-22',amount:100}],goals:[]},100);
+ now='2026-12-21';const before=JSON.stringify(state);
+ const daily=api.periodModel('daily'),weekly=api.weekModel(),monthly=api.periodModel('monthly'),yearly=api.periodModel('yearly');
+ assert.equal(daily.billEnd,'2026-12-22');assert.equal(daily.categories.personal,125);assert.equal(daily.income,50);
+ assert.equal(weekly.billEnd,'2026-12-28');assert.equal(weekly.categories.personal,625);
+ assert.equal(monthly.billEnd,'2027-01-01');assert.equal(monthly.categories.personal,2225);
+ assert.equal(yearly.billEnd,'2027-01-01');assert.equal(yearly.categories.personal,2225);
+ const m=api.monthTarget();assert.equal(m.required,2225);assert.equal(m.remaining,2225);assert.equal(m.incomeNeeded,2125);assert.equal(m.monthDays,11);
+ assert.equal(m.weekCoverage.billsGross,625);assert.equal(m.weekDays,7);
+ assert.equal(api.billRows('2026-12-01','2026-12-31').some(r=>r.b.name==='January rent'),false);
+ nodes.get('#plannerPeriod').value='monthly';context.window.renderPlanner();assert.match(nodes.get('#expensesList').innerHTML,/January rent/);assert.match(nodes.get('#expensesList').innerHTML,/Fund by 2026-12-31/);assert.doesNotMatch(nodes.get('#expensesList').innerHTML,/January 2/);assert.match(nodes.get('#plannerPeriodRange').textContent,/Bills through 2027-01-01/);
+ nodes.get('#plannerPeriod').value='weekly';assert.equal(JSON.stringify(state),before);
+});
+test('First-of-next-month early payment counts toward required but not unpaid, and next-month credit plan is included once',()=>{
+ const state=reset({bills:[bill('January rent',1000,'2027-01-01',{paid:{'2027-01-01':true},cashPaidDates:{'2027-01-01':'2026-12-18'},cashPaidAmounts:{'2027-01-01':1000}}),bill('Shared Jan 1',100,'2027-01-01',{shared:true,fullAmount:400,reimbursements:{'2027-01-01':[{date:'2026-12-18',amount:300}]}})],cards:[{id:'a',name:'Card',balance:1000}]},350);
+ context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:'2027-01-01',payment:150},{cardId:'a',date:'2027-01-02',payment:200}];
+ const before=JSON.stringify(state),m=api.monthTarget();assert.equal(m.required,1250);assert.equal(m.remaining,250);assert.equal(m.billsGross,550);assert.equal(m.incomeNeeded,200);
+ assert.equal(api.periodModel('monthly').categories.debt,150);assert.equal(JSON.stringify(state),before);
 });
 console.log(tests+' finance calculation tests passed.');

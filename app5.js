@@ -40,7 +40,7 @@ window.debtBills=debtBills;
 function legacy(){return [...(data.expenses||[]).map(e=>({e,kind:'recurring'})),...(data.oneTimeExpenses||[]).map(e=>({e,kind:'once'}))]}
 function match({e,kind}){return (data.bills||[]).find(b=>String(b.name).trim().toLowerCase()===String(e.name).trim().toLowerCase()&&[b.amount,b.recurringRateBase?.amount,...Object.values(b.recurringRates||{}).map(r=>r.amount)].some(v=>v!=null&&Math.abs(num(v)-num(e.amount))<.005)&&b.frequency===(kind==='once'?'once':e.frequency)&&(kind!=='once'||b.start===e.date))}
 function periodDays(a,z){return Math.round((date(z)-date(a))/86400000)+1}
-function legacyAmount(a,z){const start=a>today()?a:today();const days=Math.max(0,periodDays(start,z));return sum(legacy().filter(x=>!match(x)),({e,kind})=>kind==='once'?(inRange(e.date,a,z)?e.amount:0):num(e.amount)*(e.frequency==='daily'?days:e.frequency==='weekly'?days/7:days/30.4375))}
+function legacyAmount(a,z,billEnd=z){const start=a>today()?a:today();const days=Math.max(0,periodDays(start,z));return sum(legacy().filter(x=>!match(x)),({e,kind})=>kind==='once'?(inRange(e.date,a,billEnd)?e.amount:0):num(e.amount)*(e.frequency==='daily'?days:e.frequency==='weekly'?days/7:days/30.4375))}
 // All views share these date, cash and obligation rules. A bill's own share
 // is a budget expense; its full amount is the cash leaving the account.
 function paidOn(b,d){return billCashDate(b,d)}
@@ -88,15 +88,17 @@ function goalPortion(g,a,z,now=today()){
  return goalPeriodRemaining(g,a,z,now);
 }
 function periodModel(type){
- const now=today(),[a,z]=bounds(type);
- const due=billRows(a,z).map(x=>paidRow(x,now)),debt=debtBills(a,z);
+ const now=today(),[a,z]=bounds(type),billEnd=add(z,1);
+ // Planning periods include tomorrow's first due date at their end. Dates
+ // for actual income, savings and workdays retain the ordinary boundaries.
+ const due=billRows(a,billEnd).map(x=>paidRow(x,now)),debt=debtBills(a,billEnd);
  const rows=[...due,...debt].sort((x,y)=>x.date.localeCompare(y.date));
  const overdue=billRows('0001-01-01',add(a,-1)).map(x=>paidRow(x,now)).filter(x=>!x.paid);
- const legacyTotal=legacyAmount(a,z),income=sum((data.incomes||[]).filter(x=>inRange(x.date,a,z)&&x.date<=now));
+ const legacyTotal=legacyAmount(a,z,billEnd),income=sum((data.incomes||[]).filter(x=>inRange(x.date,a,z)&&x.date<=now));
  const contributed=sum((data.goals||[]).flatMap(g=>g.contributions||[]).filter(c=>inRange(c.date,a,z)&&c.date<=now));
  const savingsLeft=sum(data.goals||[],g=>goalPortion(g,a,z,now)),goal=round(contributed+savingsLeft);
  const categories={personal:sum(rows.filter(x=>category(x.b)==='personal'&&x.b.category!=='debt')),business:sum(rows.filter(x=>category(x.b)==='business')),debt:sum(debt)};
- return {a,z,rows,overdue,legacyTotal,goal,contributed,savingsLeft,income,categories};
+ return {a,z,billEnd,rows,overdue,legacyTotal,goal,contributed,savingsLeft,income,categories};
 }
 function weekModel(){
  const p=periodModel('weekly'),now=today();
@@ -181,18 +183,15 @@ function monthTarget(p=periodModel('monthly'),w=weekModel()){
  const now=today(),work=regularWorkdays().length,weekEnd=w.z,until=weekEnd<p.z?weekEnd:p.z;
  const monthDays=remainingWorkdays(now,p.z),weekDays=remainingWorkdays(now,weekEnd),monthWeekDays=remainingWorkdays(now,until);
  const available=availableFunds(),reserved=reservedReimbursements(),monthly=periodCoverage(p,available,reserved);
- // Only obligations whose funding deadline falls in this week are included.
- // Monday's due dates belong to Sunday's funding deadline, but are still
- // displayed and stored as Monday bills in every schedule and statement.
- const nextDay=add(weekEnd,1);
- const fundingRows=[...w.rows.filter(x=>x.b.category!=='debt'),...billRows(nextDay,nextDay).map(x=>paidRow(x,now)).filter(x=>!x.paid),...debtBills(w.a,nextDay)];
- const fundingWeek={...w,rows:fundingRows},weekly=periodCoverage(fundingWeek,available,reserved);
+ // Both models already cover the first due date of the next period.
+ // Reuse them directly; extending the weekly horizon again would double count.
+ const weekly=periodCoverage(w,available,reserved);
  const pace=monthDays?Math.ceil(cents(monthly.incomeNeeded)/monthDays):null;
  const paceWeek=pace===null?(weekEnd>=p.z?monthly.incomeNeeded:0):dollars(Math.min(cents(monthly.incomeNeeded),pace*monthWeekDays));
  const weekNeeded=Math.max(paceWeek,weekly.incomeNeeded);
  const baselineRate=weekDays?Math.ceil(cents(weekNeeded)/weekDays):pace??0;
  let rate=baselineRate,timingGap=null,priority=null;
- const pending=[...fundingRows.filter(x=>!x.paid),...w.overdue];
+ const pending=[...w.rows.filter(x=>!x.paid),...w.overdue];
  // Cumulative cash requirements count each bill once and keep received
  // reimbursements reserved for the corresponding bill.
  const deadlineOf=x=>add(x.date,-1),deadlineKey=x=>deadlineOf(x)<now?add(now,-1):deadlineOf(x);
@@ -229,10 +228,10 @@ function plannerExplanations(m){
  const daily=m.weekDays?'Income needed per workday. Bills must be funded one day before the due date.':m.monthDays?'No workdays left this week; showing the monthly daily target or immediate cash need.':'No scheduled workdays remain this month.';
  return {
   work:['Work schedule','Regular schedule: '+regularWorkdayLabel()+' · '+m.work+' workday'+(m.work===1?'':'s')+' per week.\n'+week+' '+month],
-  monthly:['Monthly required','Total bills and savings for this month, including overdue bills.\nCovered: '+money(round(m.required-m.remaining))+' · Remaining: '+money(m.remaining)+'.'],
-  remaining:['Remaining to cover','Unpaid bills (your share), planned card payments and remaining savings before using available funds.'],
+  monthly:['Monthly required','Bills due this month and on the first of next month, plus overdue bills and this month’s savings.\nCovered: '+money(round(m.required-m.remaining))+' · Remaining: '+money(m.remaining)+'.'],
+  remaining:['Remaining to cover','Unpaid bills (your share), planned card payments through the first of next month, and remaining savings before using available funds.'],
   funds:['Available funds','Your manually entered bank balance. Recording income, bills, reimbursements or savings does not change it.\n'+cash],
-  income:['Income still needed','Additional income needed after usable funds, including the full cost of unpaid shared bills.\n'+month+(m.sharedAdvance>0?'\nOthers’ share: '+money(m.sharedAdvance)+'.':'')],
+  income:['Income still needed','Additional income needed through the first of next month, after usable funds and including full unpaid shared bills.\n'+month+(m.sharedAdvance>0?'\nOthers’ share: '+money(m.sharedAdvance)+'.':'')],
   daily:['Daily required income',daily+'\n'+week+(!m.weekDays&&m.monthDays?' '+month:'')+timingFor(m.priority||m.timingGap)],
   weekly:['Remaining this week','Income still needed this week, including bills due next Monday (funded Sunday).\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing]
  };
@@ -290,7 +289,7 @@ function renderFinanceDashboard(m,w){
  const creditBody='<div class="finance-dash-metrics four">'+moneyMetric('Credit limit',limit)+moneyMetric('Total debt',debt,'finance-dash-red')+moneyMetric('Available credit',credit,'finance-dash-green')+moneyMetric('Monthly minimums',sum(cards,c=>cardMinimum(c)))+'</div><div class="finance-dash-util"><span>Credit utilization</span><strong>'+ (limit?util.toFixed(1)+'%':'—')+'</strong></div>'+progress(util,util>=70?'danger':util>=30?'warn':'')+link('cards','View credit cards');
  const paymentMeta=r=>r.category+(r.overdue?' · Overdue':'')+(r.estimated?' · Estimated':'');
  const paymentList=up.rows.length?'<table class="finance-dash-payments"><thead><tr><th scope="col">Bill</th><th scope="col">Due date</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead><tbody>'+up.rows.map(r=>'<tr><td><strong>'+esc(r.name)+'</strong></td><td>'+esc(dateLabel(r.date))+'</td><td>'+esc(paymentMeta(r))+'</td><td class="'+(r.overdue?'finance-dash-red':'')+'"><strong>'+money(r.amount)+'</strong></td></tr>').join('')+'</tbody></table><div class="finance-dash-payment-list">'+up.rows.map(r=>row(r.name,r.amount,dateLabel(r.date)+' · '+paymentMeta(r),r.overdue?'finance-dash-red':'')).join('')+'</div>':'<p>No unpaid payments due in the next 7 days.</p>';
- const upcomingBody='<div class="finance-dash-metrics two">'+moneyMetric('Due this week',up.dueThisWeek)+moneyMetric('Overdue bills',up.overdue,up.overdue>0?'finance-dash-red':'')+'</div><h4>Upcoming payments · Next 7 days</h4>'+paymentList+link('bills','View bills');
+ const upcomingBody='<div class="finance-dash-metrics two">'+moneyMetric('Bills to fund this week',up.dueThisWeek)+moneyMetric('Overdue bills',up.overdue,up.overdue>0?'finance-dash-red':'')+'</div><h4>Upcoming payments · Next 7 days</h4>'+paymentList+link('bills','View bills');
  const current=window.dashboardPlan?.key===dashboardPlanKey()?window.dashboardPlan.current:null;
  const planBody=current?(()=>{
   const pct=current.budget>0?100*current.actual/current.budget:null,frequency=current.frequency||q('#payoffFrequency').value;
@@ -329,8 +328,8 @@ function plannerRender(){
  q('#plannerSummary').onclick=e=>{const b=e.target.closest('[data-planner-info]');if(b)openPlannerInfo(b.dataset.plannerInfo,m)};
  const note=q('.planner-target-note');if(note){note.textContent='';note.hidden=true}
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
- q('#plannerPeriodRange').textContent=range;
- const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
+ q('#plannerPeriodRange').textContent=range+' · Bills through '+p.billEnd;
+ const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+(x.date>p.z?' · Fund by '+p.z:'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
  q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal remaining',p.savingsLeft)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<h4>Overdue before this period · '+money(sum(p.overdue))+'</h4>'+p.overdue.map(billItem).join(''):'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)&&e.date<=today()).sort((x,y)=>y.e.date.localeCompare(x.e.date));
