@@ -197,3 +197,27 @@ test('Selected months are compact in the header, not a dedicated section or page
  assert(!long.sections.some(s=>s.title==='Selected months'));const pages=api.paginate(long);assert(pages[0].some(o=>o.s?.startsWith('Included months:')));assert(pages.every(p=>p.every(o=>o.top<792)));
 });
 console.log(n+' statement tests passed.');
+
+// Private ride quote and customer document regression coverage.
+ctx.money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+const rides=ctx.window.rideQuotes;
+const rate={base:5,mile:2.5,minute:.5,minimum:20};
+const quote=rides.calculate(rate,12,25,3);
+assert.equal(quote.total,50.5);
+assert.equal(quote.distance,30);
+assert.equal(quote.duration,12.5);
+assert.equal(rides.calculate(rate,1,2,5).total,25);
+assert.equal(rides.calculate(rate,1,2,5).minimumAdjustment,11.5);
+assert.equal(rides.calculate(rate,-1,20),null);
+assert.equal(rides.calculate(null,1,20),null);
+const ride={id:'R-TEST',business:'Example Transportation',customer:'Test Customer',pickup:'123 Main (North) Street',dropoff:'456 Airport Road',date:'2026-12-22',miles:12,minutes:25,quote,paidOn:null};
+assert.equal(rides.documentTitle(ride),'Ride confirmation');
+assert.match(rides.message(ride),/Not paid/);
+assert.match(rides.message(ride),/\$50\.50/);
+let bytes=rides.pdf(ride);assert.match(Buffer.from(bytes).toString(),/%PDF-1.4/);
+const paid={...ride,paidOn:'2026-12-22'};
+assert.equal(rides.documentTitle(paid),'Ride receipt');
+assert.match(rides.message(paid),/Paid on 2026-12-22/);
+bytes=rides.pdf(paid);assert.match(Buffer.from(bytes).toString(),/Ride receipt/);
+assert.match(Buffer.from(bytes).toString(),/Paid on 2026-12-22/);
+console.log('PASS Private ride quote math, minimum fare, invalid inputs, payment status and PDF generation');
