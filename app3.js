@@ -26,6 +26,12 @@ function validateFinancialData(state){
  for(const b of state.bills||[])if(b.amountType==='installment'||b.installment){
   const p=b.installment;if(!p||b.amountType!=='installment'||b.frequency==='once'||!billDateValid(p.asOf)||!Number.isFinite(p.balance)||p.balance<0||!Number.isFinite(p.paidAtAnchor)||p.paidAtAnchor<0||!['none','included','apr'].includes(p.interestType)||!Number.isFinite(p.apr)||p.apr<0||p.apr>100)throw Error('Invalid payment plan: '+b.name+'. Original records are protected.');
  }
+ const fareValue=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+ if(state.rideRates!=null&&(!['base','mile','minute','minimum'].every(k=>fareValue(state.rideRates[k]))||typeof state.rideRates.business!=='string'))throw Error('Invalid private ride rates.');
+ if(state.privateRides!=null&&!Array.isArray(state.privateRides))throw Error('Invalid private rides collection.');
+ for(const r of state.privateRides||[]){
+  if(!r||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||!r.dropoff.trim()||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total<=0||Math.abs(r.quote.total-['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+r.quote[k],0))>0.005)throw Error('Invalid private ride record. Original records are protected.');
+ }
  if(state.maximumDailyIncome!=null&&(!Number.isFinite(state.maximumDailyIncome)||state.maximumDailyIncome<0))throw Error('Invalid maximum daily income. Original records are protected.');
  for(const c of state.cards){if(!c||typeof c!=='object'||c.transactions!=null&&!Array.isArray(c.transactions))throw Error('Invalid card transactions.');for(const t of c.transactions||[])if(!t||!billDateValid(t.date)||t.amount==null||!Number.isFinite(Number(t.amount))||Number(t.amount)<0)throw Error('Invalid credit card transaction; original record protected.')}
  for(const b of state.bills||[])for(const [key,paid] of Object.entries(b.paid||{}))if(paid&&!billDateValid(key))throw Error('Invalid paid occurrence date on '+b.name+'; original record protected.');
