@@ -297,3 +297,20 @@ assert.match(Buffer.from(rides.pdf(companyReceipt)).toString(),/Driver: Jordan E
 assert.doesNotMatch(Buffer.from(rides.pdf(driverReceipt)).toString(),/Example Transportation/);
 assert.match(rides.message(authorized),/^Example Transportation\nRide receipt/);
 console.log('PASS Driver and company receipt identities, PDF and legacy names');
+
+// Synthetic JPEG image to verify the PDF image resource and private-only placement.
+const temporaryPhoto={hex:Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAKABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD12iiigD//2Q==','base64').toString('hex'),width:16,height:10,capturedAt:'2026-12-22T18:31:00.000Z'};
+const beforePhoto=JSON.stringify(authorized);
+const photoEvidence=Buffer.from(rides.disputePdf(authorized,temporaryPhoto)).toString();
+assert.match(photoEvidence,/\/Subtype \/Image/);
+assert.match(photoEvidence,/\/Logo Do/);
+assert.match(photoEvidence,/IDENTITY VERIFICATION PHOTO/);
+assert.match(photoEvidence,/2026-12-22 18:31:00 UTC/);
+assert.doesNotMatch(Buffer.from(rides.pdf(authorized)).toString(),/\/Subtype \/Image|IDENTITY VERIFICATION PHOTO/);
+assert.doesNotMatch(Buffer.from(rides.disputePdf(authorized)).toString(),/\/Subtype \/Image|IDENTITY VERIFICATION PHOTO/);
+assert.equal(JSON.stringify(authorized),beforePhoto);
+assert.throws(()=>rides.disputePdf({...authorized,completedAt:null},temporaryPhoto),/Invalid temporary ID photo/);
+assert.throws(()=>rides.disputePdf({...authorized,paidOn:null},temporaryPhoto),/Invalid temporary ID photo/);
+assert.throws(()=>rides.disputePdf({...authorized,quote:cash},temporaryPhoto),/Invalid temporary ID photo/);
+assert.throws(()=>rides.disputePdf(authorized,{...temporaryPhoto,hex:'bad'}),/Invalid temporary ID photo/);
+console.log('PASS Optional temporary ID image is confined to completed paid card evidence PDF; ride and customer receipt unchanged');
