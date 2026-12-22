@@ -351,3 +351,143 @@ function init(){
 }
 if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init()}
 })();
+
+// Private ride estimates are separate from payment records; saved fares are immutable snapshots.
+(()=>{
+ const rateKeys=['base','mile','minute','minimum'];
+ const amount=x=>Math.round((x+Number.EPSILON)*100)/100;
+ const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+ function calculate(r,miles,minutes,extras=0){
+  if(!r||!rateKeys.every(k=>valid(r[k]))||![miles,minutes,extras].every(valid))return null;
+  const base=amount(r.base),distance=amount(miles*r.mile),duration=amount(minutes*r.minute),extra=amount(extras);
+  const subtotal=amount(base+distance+duration),minimumAdjustment=amount(Math.max(0,r.minimum-subtotal));
+  const total=amount(subtotal+minimumAdjustment+extra);
+  return Number.isFinite(total)?{base,distance,duration,extra,minimumAdjustment,total}:null;
+ }
+ function documentTitle(r){return r.paidOn?'Ride receipt':'Ride confirmation'}
+ function documentRows(r){
+  const q=r.quote;
+  return [
+   ['Reference',r.id],['Ride date',r.date],...(r.customer?[['Customer',r.customer]]:[]),
+   ['Pickup',r.pickup],['Drop-off',r.dropoff],
+   ['Distance',r.miles+' miles'],['Travel time',r.minutes+' minutes'],
+   ['Base fare',money(q.base)],['Distance charge',money(q.distance)],['Time charge',money(q.duration)],
+   ...(q.minimumAdjustment?[['Minimum fare adjustment',money(q.minimumAdjustment)]]:[]),
+   ...(q.extra?[['Extra charges',money(q.extra)]]:[]),
+   ['Total fare',money(q.total)],['Payment status',r.paidOn?'Paid on '+r.paidOn:'Not paid']
+  ];
+ }
+ function message(r){return [r.business||'Private ride',documentTitle(r),...documentRows(r).map(([k,v])=>k+': '+v)].join('\n')}
+ function pdf(r){
+  const ops=[], ink='#202b35', muted='#52616b', teal='#285d66', edge='#d7e0e3';
+  const text=(s,x,top,size=11,bold=false,color=ink,align='left')=>ops.push({type:'text',s:String(s),x,top,size,bold,color,align});
+  const rule=y=>ops.push({type:'line',x:36,x2:576,top:y,color:edge});
+  // Wrap conservatively, even for exceptionally long unbroken street names.
+  const wrap=(s,n)=>{const lines=[];let line='';for(const ch of String(s)){if(ch==='\n'||line.length>=n){lines.push(line);line=''}if(ch!=='\n')line+=ch}if(line||!lines.length)lines.push(line);return lines};
+  let y=37;
+  for(const l of wrap(r.business||'Private ride',49)){text(l,36,y,13,true,teal);y+=17}
+  text(documentTitle(r),36,y,24,true);y+=36;rule(y);y+=14;
+  for(const [k,v] of documentRows(r)){
+   const lines=wrap(v,55);text(k,36,y,10,true,muted);lines.forEach((s,i)=>text(s,206,y+i*13,10,k==='Total fare'||k==='Payment status'));y+=Math.max(22,lines.length*13+8);rule(y-3);
+  }
+  return window.financeStatements.buildPdf([ops]);
+ }
+ window.rideQuotes={calculate,documentTitle,documentRows,message,pdf};
+ if(typeof document==='undefined')return;
+ const el=id=>document.getElementById(id),panel=el('rides');
+ if(!panel)return;
+ const rates=el('rideRateForm'), quoteForm=el('rideQuoteForm'), booking=el('rideBooking'), form=el('rideBookingForm'), list=el('rideList');
+ let accepted=null, lastData=null,lastRateKey=null,lastHistoryKey=null;
+ const canWrite=()=>typeof databaseReady!=='undefined'&&databaseReady&&!databaseBlocked;
+ const getRates=()=>data.rideRates;
+ function clearBooking(){accepted=null;booking.hidden=true;form.reset()}
+ function currentQuote(){
+  const fields=['rideMiles','rideMinutes','rideExtras'].map(id=>el(id));
+  if(fields[0].value===''||fields[1].value===''||fields.some(f=>!f.validity.valid))return null;
+  const [miles,minutes,extras]=fields.map(f=>Number(f.value||0));
+  if(miles===0&&minutes===0)return null;
+  const r=getRates(),q=calculate(r,miles,minutes,extras);
+  return q&&q.total>0?{miles,minutes,quote:q,business:r.business||''}:null;
+ }
+ function updateQuote(){
+  const r=getRates(), v=currentQuote();
+  el('rideAccept').disabled=!v||!canWrite();
+  el('rideQuoteResult').querySelector('strong').textContent=v?money(v.quote.total):'—';
+  const q=v?.quote;
+  el('rideBreakdown').textContent=!r?'Set your rates to calculate a fare.':!q?'Enter distance and travel time.':[
+   'Base '+money(q.base),'Distance '+money(q.distance),'Time '+money(q.duration),...(q.minimumAdjustment?['Minimum adjustment '+money(q.minimumAdjustment)]:[]),...(q.extra?['Extras '+money(q.extra)]:[])
+  ].join(' · ');
+ }
+ function updateHistory(){
+  const records=Array.isArray(data.privateRides)?data.privateRides:[];
+  const key=JSON.stringify(records);if(key===lastHistoryKey)return;lastHistoryKey=key;
+  list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(r.miles)+' mi · '+esc(r.minutes)+' min · <span class="ride-status '+(r.paidOn?'paid':'')+'">'+(r.paidOn?'Paid':'Not paid')+'</span></p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p><p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p><div class="ride-actions" data-id="'+esc(r.id)+'">'+(!r.paidOn?'<button class="primary" type="button" data-ride="pay">Mark paid</button>':'')+'<button class="secondary" type="button" data-ride="pdf">PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button><button class="secondary" type="button" data-ride="delete">Delete</button></div></article>').join(''):'<p class="muted">No rides saved yet.</p>';
+ }
+ function refresh(){
+  if(lastData!==data){lastData=data;lastRateKey=null;lastHistoryKey=null;clearBooking();quoteForm.reset()}
+  const r=getRates(),key=JSON.stringify(r||null);
+  if(key!==lastRateKey){
+   lastRateKey=key;
+   for(const k of rateKeys)rates.elements[k].value=r?.[k]??'';
+   rates.elements.business.value=r?.business||'';
+   el('rideRateDetails').open=!r;
+  }
+  updateQuote();updateHistory();
+ }
+ function savePatch(patch){
+  if(!canWrite())return false;
+  const old=Object.fromEntries(Object.keys(patch).map(k=>[k,data[k]]));
+  Object.assign(data,patch);
+  if(changed())return true;
+  Object.assign(data,old);refresh();return false;
+ }
+ rates.addEventListener('submit',e=>{
+  e.preventDefault();if(!canWrite()||!rates.reportValidity())return;
+  const r=Object.fromEntries(rateKeys.map(k=>[k,Number(rates.elements[k].value)]));
+  if(!rateKeys.every(k=>valid(r[k])))return;
+  r.business=rates.elements.business.value.trim();
+  if(savePatch({rideRates:r})){clearBooking();el('rideRateDetails').open=false}
+ });
+ quoteForm.addEventListener('input',()=>{clearBooking();updateQuote()});
+ quoteForm.addEventListener('submit',e=>{
+  e.preventDefault();const q=currentQuote();if(!q||!canWrite())return;
+  accepted=q;form.reset();form.elements.date.value=billISO(new Date());booking.hidden=false;
+  el('rideAcceptedAmount').innerHTML='<span>Agreed fare</span><strong>'+money(q.quote.total)+'</strong>';
+  booking.scrollIntoView({block:'nearest',behavior:'smooth'});form.elements.pickup.focus({preventScroll:true});
+ });
+ el('rideCancel').onclick=clearBooking;
+ form.addEventListener('submit',e=>{
+  e.preventDefault();if(!accepted||!canWrite()||!form.reportValidity())return;
+  const values=Object.fromEntries(['pickup','dropoff','date','customer','email','phone'].map(k=>[k,form.elements[k].value.trim()]));
+  if(!values.pickup||!values.dropoff||!billDateValid(values.date)){notifyDebt('Enter valid ride details.','error');return}
+  const id='R-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
+  const r={...accepted,...values,id,paidOn:form.elements.paid.checked?billISO(new Date()):null};
+  if(savePatch({privateRides:[...(data.privateRides||[]),r]})){clearBooking();quoteForm.reset();updateQuote()}
+ });
+ function download(r){
+  const blob=new Blob([pdf(r)],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=(r.paidOn?'Receipt-':'Ride-')+r.id+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }
+ async function share(r){
+  const file=new File([pdf(r)],(r.paidOn?'Receipt-':'Ride-')+r.id+'.pdf',{type:'application/pdf'});
+  if(navigator.share&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:documentTitle(r)})}catch(e){if(e.name!=='AbortError')download(r)}}else download(r);
+ }
+ list.addEventListener('click',e=>{
+  const b=e.target.closest('[data-ride]');if(!b)return;
+  const r=(data.privateRides||[]).find(r=>r.id===b.parentElement.dataset.id);if(!r)return;
+  const action=b.dataset.ride;
+  if(action==='pay'&&canWrite()&&confirm('Confirm that '+money(r.quote.total)+' has been received?')){
+   savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,paidOn:billISO(new Date())}:x)});
+  }else if(action==='delete'&&canWrite()&&confirm('Delete this saved ride?')){
+   savePatch({privateRides:data.privateRides.filter(x=>x.id!==r.id)});
+  }else if(action==='pdf')download(r);
+  else if(action==='share')share(r);
+  else if(action==='email'){
+   location.href='mailto:'+encodeURIComponent(r.email||'')+'?subject='+encodeURIComponent(documentTitle(r)+' '+r.id)+'&body='+encodeURIComponent(message(r));
+  }else if(action==='sms'){
+   const phone=(r.phone||'').replace(/[^+\d]/g,'');
+   location.href='sms:'+phone+(isIOS?'&':'?')+'body='+encodeURIComponent(message(r));
+  }
+ });
+ window.renderPrivateRides=refresh;refresh();
+})();
