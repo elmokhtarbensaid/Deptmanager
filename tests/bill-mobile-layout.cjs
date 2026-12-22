@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const html=fs.readFileSync('index.html','utf8');
+const css=html.match(/<style id="bill-inline-responsive-v205">([\s\S]*?)<\/style>/)[1];
+assert.match(css,/@layer billEditorModern/);
+assert.match(css,/\.bill-inline-field input\{[^}]*inline-size:100%!important[^}]*min-inline-size:0!important[^}]*max-inline-size:100%!important[^}]*max-height:38px!important/);
+assert.match(css,/input\[type=date\]\{[^}]*-webkit-appearance:none!important[^}]*overflow:hidden!important/);
+assert.match(css,/::-webkit-date-and-time-value\{[^}]*min-width:0!important[^}]*max-width:100%!important[^}]*text-align:left!important/);
+assert.match(css,/@container \(max-width:470px\)\{[\s\S]*?grid-template-columns:minmax\(0,1.15fr\) minmax\(0,1fr\)!important/);
+assert.match(css,/height:44px!important;min-height:44px!important;max-height:44px!important/);
+assert.match(css,/@container \(max-width:360px\)\{[\s\S]*?\.bill-inline-field:first-child\{grid-column:1\/-1\}/);
+assert.match(css,/\.shared \.bill-inline-field:first-child\{grid-column:1\/-1\}/);
+console.log('PASS responsive field sizing, WebKit date constraints, shared/narrow bill fallback');
