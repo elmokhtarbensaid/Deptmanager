@@ -272,19 +272,23 @@ assert.match(rides.message(driverReceipt),/^Driver: Jordan Example\nRide receipt
 assert.match(rides.message({...driverReceipt,identityMode:'company'}),/^Example Transportation\nDriver: Jordan Example\nRide receipt/);
 console.log('PASS simplified receipts, legacy metadata retained but never displayed, driver/company identities');
 const tiers={base:0,mile:3,minute:0,minimum:0,mileageBrackets:{firstLimit:10,secondLimit:30,secondRate:2,thirdRate:1.5}};
-for(const [m,c] of [[0,0],[5,15],[10,30],[10.01,30.02],[20,50],[30,70],[30.01,70.02],[40,85]])assert.equal(rides.calculate(tiers,m,0).distance,c);
-let prior=0;for(let i=0;i<4000;i++){const q=rides.calculate(tiers,i/100,0);assert(q.distance>=prior);prior=q.distance;}
+for(const [m,c] of [[0,0],[5,15],[10,30],[10.01,20.02],[20,40],[30,60],[30.02,45.03],[40,60]])assert.equal(rides.calculate(tiers,m,0).distance,c);
+assert.equal(rides.mileageRate(tiers,10),3);assert.equal(rides.mileageRate(tiers,10.01),2);assert.equal(rides.mileageRate(tiers,30),2);assert.equal(rides.mileageRate(tiers,30.01),1.5);assert(rides.calculate(tiers,10.01,0).distance<rides.calculate(tiers,10,0).distance);
 assert.equal(rides.calculate({...tiers,mileageBrackets:{...tiers.mileageBrackets,secondRate:4}},10,0),null);
 assert.equal(rides.calculate({...tiers,mileageBrackets:{...tiers.mileageBrackets,secondLimit:10}},10,0),null);
 assert.equal(rides.calculate({...tiers,mileageBrackets:{...tiers.mileageBrackets,secondRate:3,thirdRate:3}},40,0).distance,120);
 const original={...ride,miles:10,minutes:10,pricingRates:rides.pricingSnapshot(tiers),quote:rides.applyPayment(rides.calculate(tiers,10,10),'credit','',3.5)};
 const revised=rides.reviseRide(original,{pickup:original.pickup,dropoff:'New destination',miles:40,minutes:35,extras:0},{...rate,mile:99});
-assert.equal(revised.quote.distance,85);assert.equal(revised.quote.processingFee,2.98);assert.equal(revised.quote.total,87.98);
+assert.equal(revised.quote.distance,60);assert.equal(revised.quote.processingFee,2.1);assert.equal(revised.quote.total,62.1);
 assert.equal(revised.dropoff,'New destination');assert.equal(original.miles,10);assert.equal(revised.miles,40);
-assert.match(rides.message(revised),/New destination/);assert.match(rides.message(revised),/\$87\.98/);assert.equal(rides.reviseRide(authorized,{pickup:'A',dropoff:'B',miles:40,minutes:35,extras:0},tiers),null);
-const legacy=rides.reviseRide(ride,{pickup:'A',dropoff:'B',miles:40,minutes:35,extras:0},tiers);assert.equal(legacy.quote.distance,85);
+assert.match(rides.message(revised),/New destination/);assert.match(rides.message(revised),/\$62\.10/);assert.equal(rides.reviseRide(authorized,{pickup:'A',dropoff:'B',miles:40,minutes:35,extras:0},tiers),null);
+const legacy=rides.reviseRide(ride,{pickup:'A',dropoff:'B',miles:40,minutes:35,extras:0},tiers);assert.equal(legacy.quote.distance,60);
 const same=rides.reviseRide(ride,{pickup:'A',dropoff:'B',miles:ride.miles,minutes:ride.minutes,extras:ride.quote.extra},tiers);assert.equal(same.quote.total,ride.quote.total);
 for(const file of ['app6.js','index.html','prepare-hosting.mjs','service-worker.js']){
  const source=fs.readFileSync(file,'utf8');assert.doesNotMatch(source,/getUserMedia|data-id-photo|data-id-capture|Tesseract|ocr-v7|identity verification photo|rideBookingCardPayment|rideBookingAuthorization|data-card-pay-id|data-authorization-id|Dispute Evidence PDF/i);
 }
-console.log('PASS three progressive mileage brackets, boundaries, immutable pricing snapshot, changed destination with recalculated fare, legacy pricing and no payment recording UI');
+console.log('PASS whole-trip mileage brackets, boundaries, immutable pricing snapshot, changed destination with recalculated fare, legacy pricing and no payment recording UI');
+
+const older={...original,miles:40,quote:rides.applyPayment({...rides.calculate(tiers,40,10),distance:85,total:85},'credit','',3.5)};
+assert.equal(rides.reviseRide(older,{pickup:older.pickup,dropoff:older.dropoff,miles:40,minutes:10,extras:0},tiers).quote.distance,60);
+assert.equal(older.quote.distance,85);
