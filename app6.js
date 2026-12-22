@@ -387,6 +387,12 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(q.method==='custom'&&(q.customFee||0)>0)return [['Transaction Processing Fee'+(q.customFeeType==='percent'?' ('+q.customFeeValue+'%)':''),money(q.customFee)]];
   return [];
  }
+ const idChecks={not_checked:'Not checked',matched:'Name matched ID',mismatch:'Name did not match',unavailable:'ID not available'};
+ function cardPaymentRecord(name='',last4='',idCheck='not_checked'){
+  name=String(name).trim();last4=String(last4).trim();
+  if(name.length>100||/\d{6,}/.test(name.replace(/[ -]/g,''))||last4&&!/^\d{4}$/.test(last4)||!Object.hasOwn(idChecks,idCheck))return null;
+  return {name,last4,idCheck};
+ }
  function documentTitle(r){return r.paidOn?'Ride receipt':'Ride confirmation'}
  function documentRows(r){
   const q=r.quote;
@@ -415,7 +421,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   }
   return window.financeStatements.buildPdf([ops]);
  }
- window.rideQuotes={calculate,applyPayment,methodName,documentTitle,documentRows,message,pdf};
+ window.rideQuotes={calculate,applyPayment,methodName,cardPaymentRecord,documentTitle,documentRows,message,pdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -430,7 +436,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   fee.max=type.value==='percent'?'100':'100000';
  }
  function syncQuoteMethod(){syncCustom(el('ridePaymentMethod'),el('rideCustomMethodWrap'),el('rideCustomMethod'));syncFeeControls(el('ridePaymentMethod'),el('rideCustomFeeTypeWrap'),el('rideCustomFeeType'),el('rideCustomFeeWrap'),el('rideCustomFee'));}
- function clearBooking(){accepted=null;booking.hidden=true;form.reset()}
+ function clearBooking(){accepted=null;booking.hidden=true;form.reset();syncBookingPayment()}
  function currentQuote(){
   const fields=['rideMiles','rideMinutes','rideExtras'].map(id=>el(id));
   if(fields[0].value===''||fields[1].value===''||fields.some(f=>!f.validity.valid))return null;
@@ -452,6 +458,28 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    'Base '+money(q.base),'Distance '+money(q.distance),'Time '+money(q.duration),...(q.minimumAdjustment?['Minimum adjustment '+money(q.minimumAdjustment)]:[]),...(q.extra?['Extras '+money(q.extra)]:[]),...adjustmentRows(q).map(([label,value])=>label+' '+value)
   ].join(' · ');
  }
+ function cardPaymentFields(){
+  return '<h4>Card payment details (optional)</h4><div class="ride-grid"><label>Cardholder name<input name="cardholder" maxlength="100" autocomplete="off"></label><label>Last 4 digits<input name="last4" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" autocomplete="off"></label><label>ID check<select name="idCheck">'+Object.entries(idChecks).map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select></label></div><p class="muted">Verify ID only when permitted by your payment provider. Record only the last four digits. Never enter a full card number, CVV, or ID number. These details stay out of customer receipts.</p>';
+ }
+ function readCardPayment(f){
+  const record=cardPaymentRecord(f.elements.cardholder.value,f.elements.last4.value,f.elements.idCheck.value);
+  if(!record)notifyDebt('Enter a cardholder name and exactly four card digits, or leave the fields blank.','error');
+  return record;
+ }
+ function syncBookingPayment(){
+  const wrap=el('rideBookingCardPayment'),active=Boolean(accepted?.quote.method==='credit'&&form.elements.paid.checked);
+  wrap.hidden=!active;
+  for(const input of wrap.querySelectorAll('input,select'))input.disabled=!active;
+ }
+ function cardPaymentEditor(r){
+  return '<form class="ride-card-payment" data-card-pay-id="'+esc(r.id)+'" hidden><h4>Confirm '+money(r.quote.total)+' received by credit card</h4>'+cardPaymentFields()+'<div class="ride-actions"><button type="button" class="secondary" data-card-pay-cancel>Cancel</button><button type="submit" class="primary">Confirm payment</button></div></form>';
+ }
+ function privateCardDetails(r){
+  const c=r.cardPayment;if(!c)return '';
+  return '<details class="ride-card-details"><summary>Private card payment details</summary><p>Cardholder: '+esc(c.name||'Not recorded')+'</p><p>Card: '+esc(c.last4?'•••• '+c.last4:'Not recorded')+'</p><p>ID check: '+esc(idChecks[c.idCheck]||'Not checked')+'</p></details>';
+ }
+ el('rideBookingCardPayment').innerHTML=cardPaymentFields();
+ form.elements.paid.addEventListener('change',syncBookingPayment);
  function methodEditor(r){
   const q=r.quote,opts=[['','Select method'],['cash','Cash'],['credit','Credit card'],['custom','Other / custom']];
   return '<form class="ride-method-editor" data-method-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Payment method<select name="method" required>'+opts.map(([v,label])=>'<option value="'+v+'"'+(q.method===v?' selected':'')+'>'+label+'</option>').join('')+'</select></label><label data-custom-method hidden>Payment method name<input name="customMethod" maxlength="60" value="'+esc(q.customMethod||'')+'" placeholder="e.g. Zelle, debit card"></label><label data-custom-fee-type hidden>Transaction Processing Fee type<select name="customFeeType"><option value="fixed"'+(q.customFeeType==='percent'?'':' selected')+'>Fixed amount ($)</option><option value="percent"'+(q.customFeeType==='percent'?' selected':'')+'>Percentage (%)</option></select></label><label data-custom-fee hidden>Transaction Processing Fee<input name="customFeeValue" type="number" inputmode="decimal" min="0" max="100000" step=".01" value="'+esc(q.customFeeValue??0)+'"></label></div><p class="muted" data-method-total aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-method-cancel>Cancel</button><button type="submit" class="primary">Save payment method</button></div></form>';
@@ -472,7 +500,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  function updateHistory(){
   const records=Array.isArray(data.privateRides)?data.privateRides:[];
   const key=JSON.stringify(records);if(key===lastHistoryKey)return;lastHistoryKey=key;
-  list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(r.miles)+' mi · '+esc(r.minutes)+' min · <span class="ride-status '+(r.paidOn?'paid':'')+'">'+(r.paidOn?'Paid':'Not paid')+'</span> · '+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p><p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p><div class="ride-actions" data-id="'+esc(r.id)+'">'+(!r.paidOn?'<button class="primary" type="button" data-ride="pay">Mark paid</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'')+'<button class="secondary" type="button" data-ride="pdf">PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button><button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(!r.paidOn?methodEditor(r):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
+  list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(r.miles)+' mi · '+esc(r.minutes)+' min · <span class="ride-status '+(r.paidOn?'paid':'')+'">'+(r.paidOn?'Paid':'Not paid')+'</span> · '+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p><p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>'+privateCardDetails(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+(!r.paidOn?'<button class="primary" type="button" data-ride="pay">Mark paid</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'')+'<button class="secondary" type="button" data-ride="pdf">PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button><button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(!r.paidOn?methodEditor(r)+(r.quote.method==='credit'?cardPaymentEditor(r):''):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
  }
  function refresh(){
   if(lastData!==data){lastData=data;lastRateKey=null;lastHistoryKey=null;clearBooking();quoteForm.reset()}
@@ -506,7 +534,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  quoteForm.addEventListener('change',()=>{clearBooking();updateQuote()});
  quoteForm.addEventListener('submit',e=>{
   e.preventDefault();const q=currentQuote();if(!q||!canWrite())return;
-  accepted=q;form.reset();form.elements.date.value=billISO(new Date());booking.hidden=false;
+  accepted=q;form.reset();syncBookingPayment();form.elements.date.value=billISO(new Date());booking.hidden=false;
   el('rideAcceptedAmount').innerHTML='<span>Agreed fare · '+esc(methodName(q.quote))+'</span><strong>'+money(q.quote.total)+'</strong>';
   booking.scrollIntoView({block:'nearest',behavior:'smooth'});form.elements.pickup.focus({preventScroll:true});
  });
@@ -516,7 +544,10 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const values=Object.fromEntries(['pickup','dropoff','date','customer','email','phone'].map(k=>[k,form.elements[k].value.trim()]));
   if(!values.pickup||!values.dropoff||!billDateValid(values.date)){notifyDebt('Enter valid ride details.','error');return}
   const id='R-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
-  const r={...accepted,...values,id,paidOn:form.elements.paid.checked?billISO(new Date()):null};
+  const paid=form.elements.paid.checked;
+  const cardPayment=paid&&accepted.quote.method==='credit'?readCardPayment(form):null;
+  if(paid&&accepted.quote.method==='credit'&&!cardPayment)return;
+  const r={...accepted,...values,id,paidOn:paid?billISO(new Date()):null,...(cardPayment?{cardPayment}:{})};
   if(savePatch({privateRides:[...(data.privateRides||[]),r]})){clearBooking();quoteForm.reset();updateQuote()}
  });
  function download(r){
@@ -535,6 +566,15 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  list.addEventListener('input',onMethodChange);
  list.addEventListener('change',onMethodChange);
  list.addEventListener('submit',e=>{
+  const payment=e.target.closest('[data-card-pay-id]');
+  if(payment){
+   e.preventDefault();
+   const r=(data.privateRides||[]).find(r=>r.id===payment.dataset.cardPayId);
+   if(!r||r.paidOn||r.quote.method!=='credit'||!canWrite()||!payment.reportValidity())return;
+   const cardPayment=readCardPayment(payment);if(!cardPayment)return;
+   if(savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,paidOn:billISO(new Date()),cardPayment}:x)}))payment.hidden=true;
+   return;
+  }
   const editor=e.target.closest('[data-method-id]');if(!editor)return;e.preventDefault();
   const r=(data.privateRides||[]).find(r=>r.id===editor.dataset.methodId);
   if(!r||r.paidOn||!canWrite()||!editor.reportValidity())return;
@@ -542,6 +582,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,quote}:x)}))editor.hidden=true;
  });
  list.addEventListener('click',e=>{
+  if(e.target.closest('[data-card-pay-cancel]')){const f=e.target.closest('[data-card-pay-id]');f.reset();f.hidden=true;return}
   if(e.target.closest('[data-method-cancel]')){e.target.closest('[data-method-id]').hidden=true;return}
 
   const b=e.target.closest('[data-ride]');if(!b)return;
@@ -550,6 +591,10 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if((action==='method'||action==='pay'&&!r.quote.method)&&!r.paidOn&&canWrite()){
    const editor=b.closest('.ride-record').querySelector('[data-method-id]');
    editor.hidden=false;updateMethodEditor(editor,r);editor.elements.method.focus();return;
+  }
+  if(action==='pay'&&!r.paidOn&&r.quote.method==='credit'&&canWrite()){
+   const editor=b.closest('.ride-record').querySelector('[data-card-pay-id]');
+   editor.hidden=false;editor.elements.cardholder.focus();return;
   }
   if(action==='pay'&&!r.paidOn&&canWrite()&&confirm('Confirm that '+money(r.quote.total)+' has been received via '+methodName(r.quote)+'?')){
    savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,paidOn:billISO(new Date())}:x)});

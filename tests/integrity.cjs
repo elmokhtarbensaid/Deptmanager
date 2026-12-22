@@ -60,6 +60,14 @@ test('Custom fee snapshots validate and older custom payment records are unchang
  ride.quote.customFee=2.03;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid custom payment fee/);
  ride.quote.customFee=2;ride.quote.customFeeType='fixed';ride.quote.customFeeValue=2;ride.quote.total=52.5;vm.runInContext('normalize()',ctx);
 });
+test('Card payment verification remains private ride metadata and rejects unexpected sensitive fields',()=>{
+ const ride={id:'R-CARD',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',paidOn:'2026-12-22',miles:12,minutes:25,quote:{base:5,distance:30,duration:12.5,extra:3,minimumAdjustment:0,method:'credit',customMethod:'',processingRate:3.5,processingFee:1.77,cashRounding:0,total:52.27},cardPayment:{name:'Alex Example',last4:'0123',idCheck:'matched'}};
+ ctx.data={cards:[],privateRides:[ride]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ride.cardPayment.last4='1234567812345678';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride card payment details/);
+ ride.cardPayment.last4='0123';ride.cardPayment.cvv='123';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride card payment details/);
+ delete ride.cardPayment.cvv;ride.paidOn=null;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride card payment details/);
+ ride.paidOn='2026-12-22';delete ride.cardPayment;vm.runInContext('normalize()',ctx);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;

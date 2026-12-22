@@ -31,6 +31,10 @@ function validateFinancialData(state){
  if(state.privateRides!=null&&!Array.isArray(state.privateRides))throw Error('Invalid private rides collection.');
  for(const r of state.privateRides||[]){
   if(!r||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||!r.dropoff.trim()||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total<=0)throw Error('Invalid private ride record. Original records are protected.');
+  if(r.cardPayment!=null){
+   const c=r.cardPayment;
+   if(!r.paidOn||r.quote.method!=='credit'||typeof c!=='object'||Array.isArray(c)||Object.keys(c).sort().join(',')!=='idCheck,last4,name'||typeof c.name!=='string'||c.name.length>100||/\d{6,}/.test(c.name.replace(/[ -]/g,''))||typeof c.last4!=='string'||c.last4&&!/^\d{4}$/.test(c.last4)||!['not_checked','matched','mismatch','unavailable'].includes(c.idCheck))throw Error('Invalid ride card payment details. Original records are protected.');
+  }
   const q=r.quote,subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0);
   let adjustment=0;
   if(q.method!=null){
