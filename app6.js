@@ -367,20 +367,24 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  const DEFAULT_CARD_RATE=3.5;
  const methodNames={cash:'Cash',credit:'Credit card',custom:'Other'};
  const methodName=q=>q?.method==='custom'?q.customMethod:methodNames[q?.method]||'Not specified';
- function applyPayment(q,method,customMethod='',cardRate=DEFAULT_CARD_RATE){
+ function applyPayment(q,method,customMethod='',cardRate=DEFAULT_CARD_RATE,customFeeType='fixed',customFeeValue=0){
   if(!q||!Object.hasOwn(methodNames,method)||!['base','distance','duration','extra','minimumAdjustment'].every(k=>valid(q[k])))return null;
   customMethod=String(customMethod).trim();
   if(method==='custom'&&(!customMethod||customMethod.length>60))return null;
   if(method==='credit'&&(!valid(cardRate)||cardRate>10))return null;
   const subtotalCents=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0);
+  if(method==='custom'&&(!['fixed','percent'].includes(customFeeType)||!valid(customFeeValue)||customFeeValue>(customFeeType==='percent'?100:100000)))return null;
+  const type=method==='custom'?customFeeType:'fixed',value=method==='custom'?amount(customFeeValue):0;
+  const customFee=method==='custom'?(type==='percent'?Math.round(subtotalCents*Math.round(value*100)/10000):Math.round(value*100)):0;
   const rate=method==='credit'?amount(cardRate):0;
   const fee=method==='credit'?Math.round(subtotalCents*Math.round(rate*100)/10000):0;
   const rounding=method==='cash'?(100-subtotalCents%100)%100:0;
-  return {...q,method,customMethod:method==='custom'?customMethod:'',processingRate:rate,processingFee:fee/100,cashRounding:rounding/100,total:(subtotalCents+fee+rounding)/100};
+  return {...q,method,customMethod:method==='custom'?customMethod:'',processingRate:rate,processingFee:fee/100,cashRounding:rounding/100,customFeeType:type,customFeeValue:value,customFee:customFee/100,total:(subtotalCents+fee+rounding+customFee)/100};
  }
  function adjustmentRows(q){
   if(q.method==='credit')return [['Credit card processing fee ('+q.processingRate+'%)',money(q.processingFee)]];
   if(q.method==='cash'&&q.cashRounding>0)return [['Cash rounding',money(q.cashRounding)]];
+  if(q.method==='custom'&&(q.customFee||0)>0)return [['Custom payment fee'+(q.customFeeType==='percent'?' ('+q.customFeeValue+'%)':''),money(q.customFee)]];
   return [];
  }
  function documentTitle(r){return r.paidOn?'Ride receipt':'Ride confirmation'}
@@ -421,7 +425,11 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  const getRates=()=>data.rideRates;
  const cardRate=()=>getRates()?.cardFeeRate??DEFAULT_CARD_RATE;
  function syncCustom(select,wrap,input){const custom=select.value==='custom';wrap.hidden=!custom;input.required=custom;input.disabled=!custom;}
- function syncQuoteMethod(){syncCustom(el('ridePaymentMethod'),el('rideCustomMethodWrap'),el('rideCustomMethod'));}
+ function syncFeeControls(select,typeWrap,type,feeWrap,fee){
+  const custom=select.value==='custom';typeWrap.hidden=feeWrap.hidden=!custom;type.disabled=fee.disabled=!custom;
+  fee.max=type.value==='percent'?'100':'100000';
+ }
+ function syncQuoteMethod(){syncCustom(el('ridePaymentMethod'),el('rideCustomMethodWrap'),el('rideCustomMethod'));syncFeeControls(el('ridePaymentMethod'),el('rideCustomFeeTypeWrap'),el('rideCustomFeeType'),el('rideCustomFeeWrap'),el('rideCustomFee'));}
  function clearBooking(){accepted=null;booking.hidden=true;form.reset()}
  function currentQuote(){
   const fields=['rideMiles','rideMinutes','rideExtras'].map(id=>el(id));
@@ -429,7 +437,9 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const [miles,minutes,extras]=fields.map(f=>Number(f.value||0));
   if(miles===0&&minutes===0)return null;
   const r=getRates(),base=calculate(r,miles,minutes,extras);
-  const q=applyPayment(base,el('ridePaymentMethod').value,el('rideCustomMethod').value,cardRate());
+  const fee=el('rideCustomFee');
+  if(el('ridePaymentMethod').value==='custom'&&!fee.validity.valid)return null;
+  const q=applyPayment(base,el('ridePaymentMethod').value,el('rideCustomMethod').value,cardRate(),el('rideCustomFeeType').value,Number(fee.value||0));
   return q&&q.total>0?{miles,minutes,quote:q,business:r.business||''}:null;
  }
  function updateQuote(){
@@ -444,15 +454,18 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  }
  function methodEditor(r){
   const q=r.quote,opts=[['','Select method'],['cash','Cash'],['credit','Credit card'],['custom','Other / custom']];
-  return '<form class="ride-method-editor" data-method-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Payment method<select name="method" required>'+opts.map(([v,label])=>'<option value="'+v+'"'+(q.method===v?' selected':'')+'>'+label+'</option>').join('')+'</select></label><label data-custom-method hidden>Payment method name<input name="customMethod" maxlength="60" value="'+esc(q.customMethod||'')+'" placeholder="e.g. Zelle, debit card"></label></div><p class="muted" data-method-total aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-method-cancel>Cancel</button><button type="submit" class="primary">Save payment method</button></div></form>';
+  return '<form class="ride-method-editor" data-method-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Payment method<select name="method" required>'+opts.map(([v,label])=>'<option value="'+v+'"'+(q.method===v?' selected':'')+'>'+label+'</option>').join('')+'</select></label><label data-custom-method hidden>Payment method name<input name="customMethod" maxlength="60" value="'+esc(q.customMethod||'')+'" placeholder="e.g. Zelle, debit card"></label><label data-custom-fee-type hidden>Custom fee type<select name="customFeeType"><option value="fixed"'+(q.customFeeType==='percent'?'':' selected')+'>Fixed amount ($)</option><option value="percent"'+(q.customFeeType==='percent'?' selected':'')+'>Percentage (%)</option></select></label><label data-custom-fee hidden>Custom fee<input name="customFeeValue" type="number" inputmode="decimal" min="0" max="100000" step=".01" value="'+esc(q.customFeeValue??0)+'"></label></div><p class="muted" data-method-total aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-method-cancel>Cancel</button><button type="submit" class="primary">Save payment method</button></div></form>';
  }
  function editedQuote(editor,r){
   const method=editor.elements.method.value;
   const rate=r.quote.method==='credit'?r.quote.processingRate:cardRate();
-  return applyPayment(r.quote,method,editor.elements.customMethod.value,rate);
+  const fee=editor.elements.customFeeValue;
+  if(method==='custom'&&!fee.validity.valid)return null;
+  return applyPayment(r.quote,method,editor.elements.customMethod.value,rate,editor.elements.customFeeType.value,Number(fee.value||0));
  }
  function updateMethodEditor(editor,r){
   syncCustom(editor.elements.method,editor.querySelector('[data-custom-method]'),editor.elements.customMethod);
+  syncFeeControls(editor.elements.method,editor.querySelector('[data-custom-fee-type]'),editor.elements.customFeeType,editor.querySelector('[data-custom-fee]'),editor.elements.customFeeValue);
   const q=editedQuote(editor,r);
   editor.querySelector('[data-method-total]').textContent=q?'New total: '+money(q.total)+(adjustmentRows(q).length?' · '+adjustmentRows(q).map(([name,value])=>name+' '+value).join(' · '):''):'Select a payment method.';
  }
