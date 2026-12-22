@@ -452,6 +452,13 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   return [r.business||'Private transportation'];
  }
  function message(r){return [...receiptIdentity(r),documentTitle(r),...documentRows(r).map(([k,v])=>k+': '+v)].join('\n')}
+ // Match the centered 8:5 landscape preview without stretching the camera frame.
+ function idPhotoFrame(w,h){
+  if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return null;
+  const sw=Math.min(w,h*8/5),sh=sw*5/8;
+  const unit=Math.max(1,Math.min(200,Math.floor(sw/8),Math.floor(sh/5)));
+  return {sx:(w-sw)/2,sy:(h-sh)/2,sw,sh,width:unit*8,height:unit*5};
+ }
  function receiptLayout(r,evidence=false,photo=null){
   const pages=[],ink='#172b38', muted='#526775',teal='#175c63',edge='#dbe4e7',pale='#f0f6f6',white='#ffffff';
   let ops,y;
@@ -514,7 +521,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(photo&&(!r.paidOn||r.quote.method!=='credit'||!r.completedAt||!Number.isInteger(photo.width)||!Number.isInteger(photo.height)||photo.width<1||photo.height<1||photo.width>1600||photo.height>1600||typeof photo.hex!=='string'||photo.hex.length>6000000||!/^ffd8[0-9a-f]+ffd9$/.test(photo.hex)||photo.hex.length%2||!Number.isFinite(Date.parse(photo.capturedAt))))throw Error('Invalid temporary ID photo.');
   return window.financeStatements.buildPdf(receiptLayout(r,true,photo),photo);
  }
- window.rideQuotes={calculate,applyPayment,methodName,undoPayment,cardPaymentRecord,authorizationRecord,authorizationMatches,decodeSignature,receiptLayout,documentTitle,documentRows,message,pdf,disputePdf};
+ window.rideQuotes={calculate,applyPayment,methodName,undoPayment,idPhotoFrame,cardPaymentRecord,authorizationRecord,authorizationMatches,decodeSignature,receiptLayout,documentTitle,documentRows,message,pdf,disputePdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -574,20 +581,21 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const p={f,video:f.querySelector('[data-id-video]'),canvas:f.querySelector('[data-id-preview]'),stream:null,capturedAt:null};
   activePhoto=p;f.querySelector('[data-id-start]').disabled=true;f.querySelector('[data-id-discard]').hidden=false;photoStatus(f,'Waiting for camera permission...');
   try{
-   const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1200}}});
+   const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1000},aspectRatio:{ideal:1.6}}});
    if(activePhoto!==p||!photoAllowed(f)||!f.elements.photoConsent.checked){stream.getTracks().forEach(t=>t.stop());if(activePhoto===p)discardPhoto(f);return}
    p.stream=stream;p.video.srcObject=stream;p.video.hidden=false;await p.video.play();
    if(activePhoto!==p)return;
-   f.querySelector('[data-id-capture]').hidden=false;f.querySelector('[data-id-capture]').disabled=false;photoStatus(f,'Frame the redacted ID, then capture.');
+   f.querySelector('[data-id-capture]').hidden=false;f.querySelector('[data-id-capture]').disabled=false;photoStatus(f,'Fit the redacted ID inside the landscape frame, then capture.');
   }catch{if(activePhoto===p)discardPhoto(f,'Camera could not be opened. You can retry or confirm without a photo.')}
  }
  function capturePhoto(f){
   const p=activePhoto;if(!p||p.f!==f||!p.stream||!photoAllowed(f)||!f.elements.photoConsent.checked)return;
   const v=p.video;if(!v.videoWidth||!v.videoHeight||v.readyState<2){photoStatus(f,'Camera is not ready. Try again.');return}
   try{
-   const scale=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
-   p.canvas.width=Math.max(1,Math.round(v.videoWidth*scale));p.canvas.height=Math.max(1,Math.round(v.videoHeight*scale));
-   p.canvas.getContext('2d').drawImage(v,0,0,p.canvas.width,p.canvas.height);
+   const frame=idPhotoFrame(v.videoWidth,v.videoHeight);
+   if(!frame)throw Error('Invalid camera frame.');
+   p.canvas.width=frame.width;p.canvas.height=frame.height;
+   p.canvas.getContext('2d').drawImage(v,frame.sx,frame.sy,frame.sw,frame.sh,0,0,frame.width,frame.height);
    p.capturedAt=new Date().toISOString();stopPhotoStream(p);
    p.canvas.hidden=false;f.querySelector('[data-id-capture]').hidden=true;f.querySelector('[data-id-review]').hidden=false;f.elements.photoReviewed.checked=false;
    photoStatus(f,'Review the image. Discard it and retake if any other personal details are visible.');
