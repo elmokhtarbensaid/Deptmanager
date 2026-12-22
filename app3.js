@@ -33,7 +33,21 @@ function validateFinancialData(state){
   if(!r||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||!r.dropoff.trim()||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total<=0)throw Error('Invalid private ride record. Original records are protected.');
   if(r.cardPayment!=null){
    const c=r.cardPayment;
-   if(!r.paidOn||r.quote.method!=='credit'||typeof c!=='object'||Array.isArray(c)||Object.keys(c).sort().join(',')!=='idCheck,last4,name'||typeof c.name!=='string'||c.name.length>100||/\d{6,}/.test(c.name.replace(/[ -]/g,''))||typeof c.last4!=='string'||c.last4&&!/^\d{4}$/.test(c.last4)||!['not_checked','matched','mismatch','unavailable'].includes(c.idCheck))throw Error('Invalid ride card payment details. Original records are protected.');
+   if(!r.paidOn||r.quote.method!=='credit'||typeof c!=='object'||Array.isArray(c)||!['idCheck,last4,name','entryMethod,idCheck,last4,name'].includes(Object.keys(c).sort().join(','))||c.entryMethod!=null&&!['tap','chip'].includes(c.entryMethod)||typeof c.name!=='string'||c.name.length>100||/\d{6,}/.test(c.name.replace(/[ -]/g,''))||typeof c.last4!=='string'||c.last4&&!/^\d{4}$/.test(c.last4)||!['not_checked','matched','mismatch','unavailable'].includes(c.idCheck))throw Error('Invalid ride card payment details. Original records are protected.');
+  }
+  const validTimestamp=t=>typeof t==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(t)&&Number.isFinite(Date.parse(t));
+  if(r.completedAt!=null&&!validTimestamp(r.completedAt))throw Error('Invalid ride completion timestamp. Original records are protected.');
+  if(r.authorizations!=null){
+   if(!Array.isArray(r.authorizations)||r.authorizations.length>5)throw Error('Invalid ride authorizations. Original records are protected.');
+   for(const a of r.authorizations){
+    if(!a||Object.keys(a).sort().join(',')!=='amount,method,methodLabel,signature,signedAt,signer,text'||typeof a.signer!=='string'||!a.signer.trim()||a.signer.length>100||/\d{6,}/.test(a.signer.replace(/[ -]/g,''))||!validTimestamp(a.signedAt)||!fareValue(a.amount)||a.amount<=0||!['cash','credit','custom'].includes(a.method)||typeof a.methodLabel!=='string'||!a.methodLabel.trim()||a.methodLabel.length>60||a.text!=='I confirm that I requested this transportation service, agree to the fare and payment method shown, and authorize the stated payment.'||typeof a.signature!=='string'||a.signature.length>3584)throw Error('Invalid ride authorization. Original records are protected.');
+    let count=0,first=null,distinct=false;
+    for(const stroke of a.signature.split('.')){
+     if(!/^(?:[0-9a-f]{6})+$/.test(stroke))throw Error('Invalid ride signature. Original records are protected.');
+     for(let i=0;i<stroke.length;i+=6){const point=stroke.slice(i,i+6);if(parseInt(point.slice(0,3),16)>1000||parseInt(point.slice(3),16)>1000||++count>512)throw Error('Invalid ride signature. Original records are protected.');if(first===null)first=point;else if(point!==first)distinct=true}
+    }
+    if(!distinct)throw Error('Invalid ride signature. Original records are protected.');
+   }
   }
   const q=r.quote,subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0);
   let adjustment=0;
