@@ -41,7 +41,7 @@ function render(){
 
   $('#dashboardCards').innerHTML=cards.length?cards.map(card=>{const b=balance(card),lim=Number(card.creditLimit)||0,pct=lim?Math.min(100,b/lim*100):0;return `<div class="account-card"><h3>${esc(card.name)}</h3><div class="muted">${esc(card.issuer||'')}</div><div class="balance">${money(b)}</div><div class="progress"><span style="width:${pct}%"></span></div><div class="mini"><span>${pct.toFixed(1)}% used</span><span>${Number(card.apr||0).toFixed(2)}% APR</span></div><div class="mini"><span>Min ${money(cardMinimum(card))}</span><span>Due day ${card.dueDay||'—'}</span></div></div>`}).join(''):'<div class="empty">No credit cards yet.</div>';
   $('#cardsTable').innerHTML=cards.length?cards.map(creditCardTile).join(''):'<div class="empty">No cards.</div>';
-  renderTransactions(); renderBills(); window.renderPlanner?.(); if(typeof renderDashboardExtras==='function')renderDashboardExtras(); if(document.querySelector('#payoff.active')) queuePayoffRender();
+  renderTransactions(); renderBills(); window.renderPlanner?.(); window.renderPrivateRides?.(); if(typeof renderDashboardExtras==='function')renderDashboardExtras(); if(document.querySelector('#payoff.active')) queuePayoffRender();
 }
 function creditCardTile(c){
  const b=balance(c),limit=Number(c.creditLimit)||0,available=Math.max(0,limit-b),util=limit>0?b/limit*100:null;
