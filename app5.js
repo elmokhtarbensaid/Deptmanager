@@ -339,7 +339,13 @@ function plannerRender(){
  renderFinanceDashboard(m,w);
 }
 window.renderPlanner=plannerRender;
-function modal(title,html,save,amount=''){q('#modalTitle').textContent=title;q('#modalForm').innerHTML=(amount?'<div class="popup-amount-hero">'+amount+'</div>':'')+(html?'<div class="popup-editor-body">'+html+'</div>':'')+'<div class="form-actions popup-editor-footer"><button type="button" class="secondary" data-close-modal>Cancel</button><button class="primary">Save</button></div>';q('#modal').classList.remove('hidden');q('#modalForm').onsubmit=e=>{e.preventDefault();save(new FormData(e.target));closeModal();changed()}}
+function modal(title,html,save,amount=''){
+ const form=q('#modalForm');q('#modalTitle').textContent=title;
+ form.innerHTML=(amount?'<div class="popup-amount-hero">'+amount+'</div>':'')+(html?'<div class="popup-editor-body">'+html+'</div>':'')+'<div class="form-actions popup-editor-footer"><button type="button" class="secondary" data-close-modal>Cancel</button><button type="submit" class="primary">Save</button></div>';
+ form.querySelector('[data-close-modal]').onclick=()=>closeModal();
+ form.onsubmit=e=>{e.preventDefault();save(new FormData(e.target));closeModal();changed()};
+ q('#modal').classList.remove('hidden');
+}
 const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(String(value))+'" '+extra+'></label>';
 const plannerPopupAmount=(label,name,value='',extra='')=>'<label class="popup-money-field">'+esc(label)+'<span class="popup-money"><span aria-hidden="true">$</span><input name="'+name+'" type="number" value="'+esc(String(value))+'" inputmode="decimal" placeholder="0.00" '+extra+'></span></label>';
 function adjustFunds(){
