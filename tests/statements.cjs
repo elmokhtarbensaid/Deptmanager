@@ -332,3 +332,20 @@ assert.equal(rides.undoPayment({...paid,quote:cash}).paidOn,null);
 assert.equal(rides.undoPayment({...paid,quote:custom}).paidOn,null);
 assert.equal(rides.undoPayment({...undone,paidOn:'2026-12-23',cardPayment:tap}).paidOn,null);
 console.log('PASS Undo recorded ride payments for all methods, preserve ride and authorization, discard old payment metadata and leave originals unchanged');
+
+for(const [w,h] of [[1920,1080],[1080,1920],[1600,1000],[640,480],[480,640],[3000,2000]]){
+ const f=rides.idPhotoFrame(w,h);
+ assert.equal(f.width/f.height,1.6);
+ assert.equal(f.sw/f.sh,1.6);
+ assert(f.width<=1600&&f.height<=1000);
+ assert(f.sx>=0&&f.sy>=0&&f.sx+f.sw<=w+1e-7&&f.sy+f.sh<=h+1e-7);
+ assert(Math.abs(f.sx*2+f.sw-w)<1e-7&&Math.abs(f.sy*2+f.sh-h)<1e-7);
+}
+assert.equal(rides.idPhotoFrame(0,100),null);
+const photoPage=rides.receiptLayout(authorized,true,temporaryPhoto).at(-1);
+const photoImage=photoPage.find(o=>o.type==='logo');
+assert(photoImage.w>photoImage.h);
+assert.equal(photoImage.w/photoImage.h,temporaryPhoto.width/temporaryPhoto.height);
+assert(photoImage.x>=40&&photoImage.x+photoImage.w<=572&&photoImage.top+photoImage.h<=744);
+assert.match(fs.readFileSync('index.html','utf8'),/\.ride-id-photo :is\(video,canvas\)\{[^}]*aspect-ratio:8 \/ 5;object-fit:cover;object-position:center/);
+console.log('PASS Landscape ID preview, centered crop from portrait or landscape camera, and correctly proportioned evidence PDF');
