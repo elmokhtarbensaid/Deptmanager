@@ -75,6 +75,13 @@ test('Ride authorization and completion snapshots are preserved and manual entry
  ride.cardPayment.entryMethod='chip';ride.authorizations[0].signature='064064';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride signature/);
  ride.authorizations[0].signature='0640640c80c8';ride.completedAt='invalid';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride completion/);
 });
+test('Mileage rates and saved pricing snapshots survive normalization; rising rates and invalid boundaries are rejected',()=>{
+ const r={base:5,mile:3,minute:.5,minimum:20,business:'Example',mileageBrackets:{firstLimit:10,secondLimit:30,secondRate:2,thirdRate:1.5}};
+ const ride={id:'R-NEW',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',miles:40,minutes:0,pricingRates:{base:5,mile:3,minute:.5,minimum:20,mileageBrackets:{...r.mileageBrackets}},quote:{base:5,distance:85,duration:0,extra:0,minimumAdjustment:0,total:90}};
+ ctx.data={cards:[],rideRates:r,privateRides:[ride]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ctx.data.rideRates.mileageBrackets.secondRate=4;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid private ride mileage brackets/);
+ ctx.data.rideRates.mileageBrackets.secondRate=2;ctx.data.privateRides[0].pricingRates.mileageBrackets.secondLimit=10;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid saved ride pricing rates/);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
@@ -88,11 +95,3 @@ test('Ride authorization and completion snapshots are preserved and manual entry
  vm.runInContext("localRevision=2;data={cards:[{name:'STALE'}]}",ctx);assert.equal(await vm.runInContext('saveCloud()',ctx),false);assert.equal(JSON.parse(current.payload).cards[0].name,'OTHER DEVICE');console.log('PASS conflicting dirty writer cannot overwrite newer revision');n++;
  console.log(n+' integrity regression tests passed.')
 })().catch(e=>{console.error(e);process.exitCode=1});
-
-test('Mileage rates and saved pricing snapshots survive normalization; rising rates and invalid boundaries are rejected',()=>{
- const r={base:5,mile:3,minute:.5,minimum:20,business:'Example',mileageBrackets:{firstLimit:10,secondLimit:30,secondRate:2,thirdRate:1.5}};
- const ride={id:'R-NEW',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',miles:40,minutes:0,pricingRates:{base:5,mile:3,minute:.5,minimum:20,mileageBrackets:{...r.mileageBrackets}},quote:{base:5,distance:85,duration:0,extra:0,minimumAdjustment:0,total:90}};
- ctx.data={cards:[],rideRates:r,privateRides:[ride]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
- ctx.data.rideRates.mileageBrackets.secondRate=4;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid private ride mileage brackets/);
- ctx.data.rideRates.mileageBrackets.secondRate=2;ctx.data.privateRides[0].pricingRates.mileageBrackets.secondLimit=10;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid saved ride pricing rates/);
-});
