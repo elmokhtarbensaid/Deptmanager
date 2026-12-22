@@ -38,7 +38,11 @@ function validateFinancialData(state){
    const fee=q.method==='credit'?Math.round(subtotal*Math.round(q.processingRate*100)/10000):0;
    const rounding=q.method==='cash'?(100-subtotal%100)%100:0;
    if(Math.round(q.processingFee*100)!==fee||Math.round(q.cashRounding*100)!==rounding||q.method!=='credit'&&q.processingRate!==0)throw Error('Invalid ride payment adjustment. Original records are protected.');
-   adjustment=fee+rounding;
+   const type=q.customFeeType??'fixed',value=q.customFeeValue??0,customFee=q.customFee??0;
+   if(!['fixed','percent'].includes(type)||!fareValue(value)||value>(type==='percent'?100:100000)||!fareValue(customFee)||q.method!=='custom'&&value!==0)throw Error('Invalid custom payment fee. Original records are protected.');
+   const custom=q.method==='custom'?(type==='percent'?Math.round(subtotal*Math.round(value*100)/10000):Math.round(value*100)):0;
+   if(Math.round(customFee*100)!==custom)throw Error('Invalid custom payment fee. Original records are protected.');
+   adjustment=fee+rounding+custom;
   }
   if(Math.round(q.total*100)!==subtotal+adjustment)throw Error('Invalid ride total. Original records are protected.');
  }
