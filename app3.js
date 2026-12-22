@@ -29,9 +29,16 @@ function validateFinancialData(state){
  const validReceiptIdentity=r=>r.identityMode==null||(['driver','company'].includes(r.identityMode)&&typeof r.driver==='string'&&!!r.driver.trim()&&r.driver.length<=100&&(r.identityMode==='driver'||typeof r.business==='string'&&!!r.business.trim()&&r.business.length<=100));
  const fareValue=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
  if(state.rideRates!=null&&(!validReceiptIdentity(state.rideRates)||!['base','mile','minute','minimum'].every(k=>fareValue(state.rideRates[k]))||typeof state.rideRates.business!=='string'||state.rideRates.cardFeeRate!=null&&(!fareValue(state.rideRates.cardFeeRate)||state.rideRates.cardFeeRate>10)))throw Error('Invalid private ride rates.');
+ const validPricing=r=>{
+  if(!r||!['base','mile','minute','minimum'].every(k=>fareValue(r[k])))return false;
+  const b=r.mileageBrackets;
+  return b==null||typeof b==='object'&&!Array.isArray(b)&&['firstLimit','secondLimit','secondRate','thirdRate'].every(k=>fareValue(b[k]))&&b.firstLimit>0&&b.secondLimit>b.firstLimit&&b.secondLimit<=10000&&b.secondRate<=r.mile&&b.thirdRate<=b.secondRate;
+ };
+ if(state.rideRates!=null&&!validPricing(state.rideRates))throw Error('Invalid private ride mileage brackets. Original records are protected.');
  if(state.privateRides!=null&&!Array.isArray(state.privateRides))throw Error('Invalid private rides collection.');
  for(const r of state.privateRides||[]){
   if(!r||!validReceiptIdentity(r)||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||!r.dropoff.trim()||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total<=0)throw Error('Invalid private ride record. Original records are protected.');
+  if(r.pricingRates!=null&&!validPricing(r.pricingRates))throw Error('Invalid saved ride pricing rates. Original records are protected.');
   if(r.cardPayment!=null){
    const c=r.cardPayment;
    if(!r.paidOn||r.quote.method!=='credit'||typeof c!=='object'||Array.isArray(c)||!['idCheck,last4,name','entryMethod,idCheck,last4,name'].includes(Object.keys(c).sort().join(','))||c.entryMethod!=null&&!['tap','chip'].includes(c.entryMethod)||typeof c.name!=='string'||c.name.length>100||/\d{6,}/.test(c.name.replace(/[ -]/g,''))||typeof c.last4!=='string'||c.last4&&!/^\d{4}$/.test(c.last4)||!['not_checked','matched','mismatch','unavailable'].includes(c.idCheck))throw Error('Invalid ride card payment details. Original records are protected.');
