@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const app=fs.readFileSync('app1.js','utf8'),planner=fs.readFileSync('app5.js','utf8'),html=fs.readFileSync('index.html','utf8');
+const card={id:'c',name:'Example',startingBalance:120,creditLimit:500,apr:20,dueDay:15,closingDay:18,statementMinimumCycle:true};
+const data={minimumAmountOverrides:{'c|2027-01-15':25,'c|2027-02-15':30}};
+const historyButton={dataset:{minimumMonth:'2027-02'}},form={elements:{minimumMonth:{value:'2027-01'},statementMinimum:{focus(){}},dueDay:{value:'15'}},querySelectorAll:()=>[historyButton]};
+const ctx=vm.createContext({data,esc:String,money:n=>'$'+n,payoffDueDate:(y,m,d)=>new Date(y,m,d,12),$:()=>form,sortedCards:()=>[card],billISO:d=>d.toISOString().slice(0,10),card});
+const extract=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b));
+vm.runInContext(extract('function statementMinimumKey','function addCard')+extract('function txForm','function addTx'),ctx);
+const markup=vm.runInContext('cardForm(card)',ctx);
+assert.match(markup,/popup-amount-hero.*Starting balance.*name="startingBalance".*value="120"/);
+for(const name of ['name','issuer','creditLimit','apr','dueDay','closingDay','statementMinimum','minimumMonth'])assert.match(markup,new RegExp('name="'+name+'"'));
+assert.match(markup,/data-minimum-month="2027-02"/);
+vm.runInContext('bindMinimumMonth(card)',ctx);historyButton.onclick();assert.equal(form.elements.statementMinimum.value,30);
+ctx.input=new Map([['minimumMonth','2027-02'],['statementMinimum','35']]);vm.runInContext('saveStatementMinimum(card,input)',ctx);
+assert.equal(data.minimumAmountOverrides['c|2027-01-15'],25);assert.equal(data.minimumAmountOverrides['c|2027-02-15'],35);
+assert.match(vm.runInContext('txForm({amount:55,type:"payment"},"c")',ctx),/popup-amount-hero.*name="amount".*value="55".*name="cardId".*name="date".*name="type".*name="description"/);
+for(const name of ['billAmountDialog','billReimbursementDialog']){const d=html.match(new RegExp('<dialog id="'+name+'"[\\s\\S]*?</dialog>'))[0];assert.match(d,/popup-native-hero/);assert.match(d,/popup-editor-footer/)}
+for(const title of ['Scheduled Bills','Paid Bills'])assert.ok(app.includes(title));
+assert.match(html,/#bills #billList>\.bill-group-section\{[^}]*border:1px solid/);
+assert.match(planner,/function modal\(title,html,save,amount=/);
+console.log('Popup design and bill group checks passed');
