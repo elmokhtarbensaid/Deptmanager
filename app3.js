@@ -222,12 +222,14 @@ const appPrivacy=(()=>{
   const lockDialog=$('#appUnlockDialog'),setupDialog=$('#appUnlockSettingsDialog'),loginDialog=$('#authDialog');
   const lockInput=$('#appUnlockCode'),lockError=$('#appUnlockError'),lockSubmit=$('#appUnlockSubmit');
   const setupError=$('#appUnlockSettingsError'),settingsBtn=$('#appLockSettingsBtn'),lockNowBtn=$('#appLockNowBtn');
+  const delayField=$('#appLockDelay'),delayWrap=$('#appLockDelayWrap'),delayStatus=$('#appLockDelayStatus');
   const protectedRoots=['header.topbar','#mainNav','main','#modal','#safeTopCover'];
   let awaySince=null,awayTimer=null;
   let state='pending',activeUid=null,authSeen=false,offline=false,epoch=0,busy=false,signInAttempt=false;
   const read=(key)=>{try{return localStorage.getItem(key)}catch{return null}};
   const write=(key,value)=>{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)};
   const record=(uid=activeUid)=>{if(!uid)return null;const raw=read(keyPrefix+uid);if(raw===null)return null;try{const r=JSON.parse(raw);return r&&/^[0-9a-f]{32}$/.test(r.salt)&&/^[0-9a-f]{64}$/.test(r.hash)&&r.version===1?r:{invalid:true}}catch{return {invalid:true}}};
+  function delayMinutes(){const n=record()?.delayMinutes;return Number.isInteger(n)&&n>=0&&n<=120?n:5}
   const validCode=code=>/^\d{4,8}$/.test(code);
   const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
   const unhex=s=>new Uint8Array(s.match(/../g).map(b=>parseInt(b,16)));
@@ -253,7 +255,8 @@ const appPrivacy=(()=>{
     settingsBtn.disabled=!activeUid||offline;
     settingsBtn.textContent=enabled?'Manage code':'Set code';
     lockNowBtn.hidden=!enabled;
-    $('#appLockStatus').textContent=enabled?'Enabled · locks after 5 minutes away or on reopening':'Not enabled on this device';
+    delayWrap.hidden=!enabled;delayField.disabled=!enabled||state!=='open';delayField.value=String(delayMinutes());
+    $('#appLockStatus').textContent=enabled?'Enabled · '+(delayMinutes()===0?'locks immediately when away':'locks after '+delayMinutes()+' min away')+' or on reopening':'Not enabled on this device';
   }
   function requireLogin(message=''){
     activeUid=null;setState('login');$('#signOutBtn').style.display='none';
@@ -334,7 +337,7 @@ const appPrivacy=(()=>{
     try{
       const salt=hex(crypto.getRandomValues(new Uint8Array(16))),hash=await digest(code,salt);
       if(state!=='open'||activeUid!==uid||epoch!==startEpoch||!setupDialog.open)return;
-      write(keyPrefix+uid,JSON.stringify({version:1,salt,hash,failures:0,retryAt:0}));
+      write(keyPrefix+uid,JSON.stringify({version:1,salt,hash,failures:0,retryAt:0,delayMinutes:delayMinutes()}));
       $('#appUnlockNew').value='';$('#appUnlockConfirm').value='';close(setupDialog);refreshSettings();
     }catch{setupError.textContent='Could not save your code on this device.'}finally{submit.disabled=false}
   };
@@ -345,6 +348,12 @@ const appPrivacy=(()=>{
   };
   $('#appUnlockCancel').onclick=()=>close(setupDialog);
   setupDialog.addEventListener('close',()=>{$('#appUnlockNew').value='';$('#appUnlockConfirm').value=''});
+  delayField.addEventListener('change',()=>{
+    const r=record(),n=Number(delayField.value);
+    if(state!=='open'||!r||r.invalid)return;
+    if(delayField.value.trim()===''||!Number.isInteger(n)||n<0||n>120){delayStatus.textContent='Enter 0–120 whole minutes.';delayField.value=String(delayMinutes());return}
+    try{write(keyPrefix+activeUid,JSON.stringify({...r,delayMinutes:n}));refreshSettings();delayStatus.textContent='Saved on this device.';if(awaySince!==null)checkAway()}catch{delayStatus.textContent='Unable to save. Try again.';delayField.value=String(delayMinutes())}
+  });
   lockNowBtn.onclick=lock;
   lockDialog.addEventListener('cancel',e=>e.preventDefault());
   loginDialog.addEventListener('cancel',e=>{if(state==='login')e.preventDefault()});
@@ -354,18 +363,20 @@ const appPrivacy=(()=>{
   function checkAway(){
     if(!eligible()||awaySince===null){clearAway();return}
     const elapsed=Date.now()-awaySince;
-    if(elapsed>=300000||elapsed<0){clearAway();lock();return}
+    const limit=delayMinutes()*60000;
+    if(elapsed>=limit||elapsed<0){clearAway();lock();return}
     if(awayTimer!==null)clearTimeout(awayTimer);
-    awayTimer=setTimeout(checkAway,300000-elapsed);
+    awayTimer=setTimeout(checkAway,limit-elapsed);
   }
   function beginAway(){if(!eligible())return;if(awaySince===null)awaySince=Date.now();checkAway()}
   function returnFromAway(){if(awaySince!==null)checkAway();clearAway()}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')beginAway();else returnFromAway()});
   window.addEventListener('blur',beginAway);
   window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
-  // Navigation/closing is separate from ordinary backgrounding; a new document also starts locked.
-  window.addEventListener('pagehide',()=>{clearAway();if(eligible())lock()});
-  window.addEventListener('pageshow',e=>{if(e.persisted&&eligible())lock()});
+  // iPadOS may emit pagehide during app switching. Do not treat it as proof of closing.
+  // A genuinely new document still requires the code through authChanged/unavailable.
+  window.addEventListener('pagehide',beginAway);
+  window.addEventListener('pageshow',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
   setState('pending');
   return {authChanged,unavailable,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
 })();
