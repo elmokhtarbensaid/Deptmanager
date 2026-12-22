@@ -12,7 +12,8 @@ const storage=new Map(),nodes=new Map(),get=selector=>{if(!nodes.has(selector))n
 const document={documentElement:{dataset:{}},visibilityState:'visible',listeners:{},querySelectorAll:s=>[get(s)],addEventListener(name,fn){this.listeners[name]=fn}};
 const window={listeners:{},addEventListener(name,fn){this.listeners[name]=fn}};
 const localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
-const ctx={console,crypto:webcrypto,TextEncoder,Uint8Array,document,window,localStorage,$:get,confirm:()=>true,auth:{},fb:{signOut:async()=>api.authChanged(null)}};
+let now=Date.now(),timerId=0;const timers=new Map();class TestDate extends Date{static now(){return now}}
+const ctx={console,crypto:webcrypto,TextEncoder,Uint8Array,document,window,localStorage,location:{hostname:'example.test',origin:'https://example.test'},Date:TestDate,setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timers.delete(id),$:get,confirm:()=>true,auth:{},fb:{signOut:async()=>api.authChanged(null)}};
 const api=vm.runInNewContext(block+'\nappPrivacy',{...ctx}),uid='test-account',account={uid};
 const key='financeAppUnlockV1:'+uid,financialKey='creditCardManagerDatabaseV2',preventDefault=()=>{};
 const state=s=>assert.equal(document.documentElement.dataset.appAccess,s);
@@ -30,9 +31,12 @@ const setup=async (a,b)=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNe
  await submit('999999');state('lock');assert.match(get('#appUnlockError').textContent,/Incorrect/);assert.equal(JSON.parse(storage.get(key)).failures,1);
  await submit('012345');state('open');assert.equal(JSON.parse(storage.get(key)).failures,0);assert(!get('main').inert);
  // In-app settings and background lock.
- document.visibilityState='hidden';document.listeners.visibilitychange();state('lock');
- document.visibilityState='visible';await submit('012345');state('open');
- window.listeners.pageshow({persisted:true});state('lock');
+ document.visibilityState='hidden';document.listeners.visibilitychange();state('open');
+ window.listeners.pagehide();now+=45000;document.visibilityState='visible';window.listeners.pageshow({persisted:true});state('open');
+ document.visibilityState='hidden';document.listeners.visibilitychange();now+=300000;document.visibilityState='visible';document.listeners.visibilitychange();state('lock');
+ await submit('012345');state('open');
+ get('#appLockDelay').value='1';get('#appLockDelay').listeners.change();assert.equal(JSON.parse(storage.get(key)).delayMinutes,1);
+ document.visibilityState='hidden';document.listeners.visibilitychange();now+=60000;document.visibilityState='visible';document.listeners.visibilitychange();state('lock');
  // Repeated bad guesses get a cooldown, even after state changes.
  for(let i=0;i<5;i++)await submit('999999');
  state('lock');assert(JSON.parse(storage.get(key)).retryAt>Date.now());await submit('012345');state('lock');assert.match(get('#appUnlockError').textContent,/Too many/);
