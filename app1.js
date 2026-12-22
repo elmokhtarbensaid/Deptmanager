@@ -525,15 +525,6 @@ function deleteBillDefinition(b){
  if(!autoSaveDatabase()){data.bills.splice(i,0,b);alert('Could not save. The bill was not deleted.');return}
  render();toast('Bill deleted');
 }
-function openBillSettings(){
- const d=$('#billSettingsDialog'),select=$('#billSettingsSelect'),bills=[...(data.bills||[])].sort((a,b)=>a.name.localeCompare(b.name));
- select.innerHTML=bills.map((b,i)=>'<option value="'+i+'">'+esc(b.name)+' · '+esc(b.category==='business'?'Business':'Personal')+' · '+esc(b.start)+'</option>').join('');
- const edit=$('#billSettingsEdit'),del=$('#billSettingsDelete');edit.disabled=del.disabled=!bills.length;
- if(!bills.length)select.innerHTML='<option>No bills yet</option>';
- edit.onclick=()=>{const index=data.bills.indexOf(bills[Number(select.value)]);if(index<0)return;d.close();openBill(index)};
- del.onclick=()=>{const b=bills[Number(select.value)];if(!b)return;d.close();deleteBillDefinition(b)};
- d.showModal();
-}
 function renderBills(scheduleOnly=false){
  const host=document.getElementById('billList');if(!host)return;
  const today=billISO(new Date()),m=document.getElementById('billMonth'),filter=$('#billFilter');
@@ -549,7 +540,14 @@ function renderBills(scheduleOnly=false){
  const total=rows.reduce((s,x)=>s+x.amount,0),paid=rows.filter(x=>x.paid).reduce((s,x)=>s+x.amount,0);
  const totals=[['Scheduled (your share)',total],['Paid (your share)',paid],['Full unpaid cash',rows.filter(x=>!x.paid).reduce((s,x)=>s+(x.b.category==='debt'?x.amount:billFullAmount(x.b,billKey(x))),0)]];
  document.getElementById('billTotals').innerHTML=totals.map(([k,v])=>'<div class="bill-tile"><small>'+k+'</small><strong>'+money(v)+'</strong></div>').join('');
- host.innerHTML=rows.map((x,i)=>billTile(x,i,today)).join('')||'<p>No bills match the selected filters.</p>';
+ // Preserve collapsible state across schedule edits, filter changes and re-renders.
+ const expanded=new Map([...host.querySelectorAll('[data-bill-group-section]')].map(el=>[el.dataset.billGroupSection,el.open]));
+ const group=(key,label,isPaid)=>{
+  const entries=rows.map((x,i)=>({x,i})).filter(({x})=>!!x.paid===isPaid);
+  const content=entries.map(({x,i})=>billTile(x,i,today)).join('')||'<p class="bill-group-empty">No '+(isPaid?'paid':'scheduled')+' bills match the selected filters.</p>';
+  return '<details class="bill-group-section" data-bill-group-section="'+key+'"'+(expanded.get(key)!==false?' open':'')+'><summary><strong>'+label+'</strong><span class="bill-group-count">'+entries.length+'</span></summary><div class="bill-group-body">'+content+'</div></details>';
+ };
+ host.innerHTML=group('scheduled','Scheduled bills',false)+group('paid','Paid bills',true);
  host.querySelectorAll('[data-debt-view]').forEach(e=>e.onclick=()=>document.querySelector('[data-tab="'+e.dataset.debtView+'"]').click());
  const closeMenu=e=>{const menu=e.closest('details');if(menu)menu.open=false};
  host.querySelectorAll('[data-settings]').forEach(e=>e.onclick=()=>{closeMenu(e);const index=data.bills.indexOf(rows[+e.dataset.settings].b);if(index>=0)openBill(index)});

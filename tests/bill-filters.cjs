@@ -23,6 +23,18 @@ assert.equal(run("billScheduleRows(['2024-02'],new Set(['debt'])).length"),1);as
 assert.equal(run("billScheduleRows(['2026-12'],new Set()).length"),0);
 run('renderBills(true)');assert.equal(node('billFilter').textContent,'All bills');assert.match(node('billMonth').textContent,/December 2026/);assert.equal(node('billSelectedMonths').hidden,true);
 assert.match(node('billList').innerHTML,/Home Rent/);assert.match(node('billList').innerHTML,/Credit Card Payment/);
+// The two sections use the existing row indices; a collapse persists across renders.
+let markup=node('billList').innerHTML;
+assert.match(markup,/data-bill-group-section="scheduled" open/);assert.match(markup,/data-bill-group-section="paid" open/);
+const scheduledMarkup=markup.slice(markup.indexOf('data-bill-group-section="scheduled"'),markup.indexOf('data-bill-group-section="paid"'));
+const paidMarkup=markup.slice(markup.indexOf('data-bill-group-section="paid"'));
+assert.match(scheduledMarkup,/Home Rent/);assert.doesNotMatch(scheduledMarkup,/Credit Card Payment/);
+assert.match(paidMarkup,/Credit Card Payment/);assert.doesNotMatch(paidMarkup,/data-payment-form/);
+node('billList').querySelectorAll=selector=>selector==='[data-bill-group-section]'?[{dataset:{billGroupSection:'scheduled'},open:false},{dataset:{billGroupSection:'paid'},open:true}]:[];
+run('renderBills(true)');markup=node('billList').innerHTML;
+assert.match(markup,/data-bill-group-section="scheduled">/);assert.match(markup,/data-bill-group-section="paid" open/);
+node('billList').querySelectorAll=()=>[];
+
 const inputs=new Map();
 node('billFilterGroups').querySelectorAll=selector=>{
  const attr=selector.slice(1,-1),prop=attr==='data-bill-group'?'billGroup':'billOption';
@@ -53,7 +65,7 @@ assert.doesNotMatch(node('billList').innerHTML,/name="due" type="date" value="20
 const editButton={dataset:{actual:'0'},closest:()=>null};node('billList').querySelectorAll=s=>s==='[data-actual]'?[editButton]:[];run('renderBills(true)');editButton.onclick();assert.equal(edited.b,b);assert.equal(edited.occurrenceDate,'2026-11-24');assert.equal(edited.date,'2026-11-24');assert.match(node('billList').innerHTML,/name="due" type="date" value="2027-01-02"/);
 run('openBillMonths()');node('billMonthsCurrent').onclick();node('billMonthsCancel').onclick();assert.equal(node('billMonth').textContent,'2 months selected');
 run('openBillMonths()');node('billMonthsAll').onclick();assert.equal(node('billMonthsAll').textContent,'Deselect year');node('billMonthsAll').onclick();assert.equal(node('billMonthsAll').textContent,'Select year');node('billMonthsCurrent').onclick();node('billMonthsApply').onclick();assert.equal(node('billMonth').textContent,'December 2026');
-run("billSelectedMonths=['2024-02'];renderBills(true)");assert.match(node('billList').innerHTML,/No bills match/);
+run("billSelectedMonths=['2024-02'];renderBills(true)");assert.match(node('billList').innerHTML,/No scheduled bills match/);
 const shared={id:'shared',name:'Phone',category:'personal',start:'2026-12-11',frequency:'once',amount:150,fullAmount:400,shared:true,paid:{}};
 state.bills.push(shared);run("billSelectedMonths=['2026-12'];billSelectedIds=new Set(['bill:shared']);renderBills(true)");
 assert.match(node('billTotals').innerHTML,/Full unpaid cash<\/small><strong>\$400\.00/);
