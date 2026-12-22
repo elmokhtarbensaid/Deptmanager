@@ -223,6 +223,8 @@ const appPrivacy=(()=>{
   const lockInput=$('#appUnlockCode'),lockError=$('#appUnlockError'),lockSubmit=$('#appUnlockSubmit');
   const setupError=$('#appUnlockSettingsError'),settingsBtn=$('#appLockSettingsBtn'),lockNowBtn=$('#appLockNowBtn');
   const delayField=$('#appLockDelay'),delayWrap=$('#appLockDelayWrap'),delayStatus=$('#appLockDelayStatus');
+  const bioWrap=$('#appBiometricWrap'),bioSetup=$('#appBiometricSetup'),bioStatus=$('#appBiometricStatus'),bioUnlock=$('#appUnlockBiometric');
+  let bioAvailable=false,bioEnrolling=false,bioController=null;
   const protectedRoots=['header.topbar','#mainNav','main','#modal','#safeTopCover'];
   let awaySince=null,awayTimer=null;
   let state='pending',activeUid=null,authSeen=false,offline=false,epoch=0,busy=false,signInAttempt=false;
@@ -241,6 +243,7 @@ const appPrivacy=(()=>{
   function show(dialog){if(!dialog.open)dialog.showModal()}
   function close(dialog){if(dialog.open)dialog.close()}
   function setState(next){
+    if(bioController){bioController.abort();bioController=null}bioEnrolling=false;
     clearAway();state=next;epoch++;busy=false;lockSubmit.disabled=false;document.documentElement.dataset.appAccess=next;
     for(const selector of protectedRoots)document.querySelectorAll(selector).forEach(el=>{el.inert=next!=='open'});
     $('#closeAuthBtn').hidden=next==='login';
@@ -255,6 +258,10 @@ const appPrivacy=(()=>{
     settingsBtn.disabled=!activeUid||offline;
     settingsBtn.textContent=enabled?'Manage code':'Set code';
     lockNowBtn.hidden=!enabled;
+    const biometric=record()?.biometric;
+    bioWrap.hidden=!enabled;bioSetup.disabled=state!=='open'||(!bioAvailable&&!biometric)||bioEnrolling;
+    bioSetup.textContent=biometric?'Disable biometric unlock':'Enable biometric unlock';
+    bioUnlock.hidden=!biometric||!bioAvailable;bioUnlock.disabled=busy;
     delayWrap.hidden=!enabled;delayField.disabled=!enabled||state!=='open';delayField.value=String(delayMinutes());
     $('#appLockStatus').textContent=enabled?'Enabled · '+(delayMinutes()===0?'locks immediately when away':'locks after '+delayMinutes()+' min away')+' or on reopening':'Not enabled on this device';
   }
@@ -302,7 +309,7 @@ const appPrivacy=(()=>{
     if(!r||r.invalid){lockError.textContent='Unlock code unavailable. Sign in again to reset it.';return}
     const wait=delayMessage(r);if(wait){lockError.textContent=wait;return}
     if(!validCode(code)){lockError.textContent='Enter your 4–8 digit code.';return}
-    busy=true;lockSubmit.disabled=true;lockError.textContent='';
+    busy=true;lockSubmit.disabled=true;bioUnlock.disabled=true;lockError.textContent='';
     try{
       const actual=await digest(code,r.salt);
       if(state!=='lock'||activeUid!==uid||epoch!==attemptEpoch)return;
@@ -314,7 +321,7 @@ const appPrivacy=(()=>{
         lockError.textContent=retryAt?delayMessage({retryAt}):'Incorrect code. Try again.';lockInput.focus();
       }
     }catch{lockError.textContent='Unable to verify code. Try again or sign in.'}
-    finally{if(epoch===attemptEpoch){busy=false;lockSubmit.disabled=false}}
+    finally{if(epoch===attemptEpoch){busy=false;lockSubmit.disabled=false;bioUnlock.disabled=false}}
   };
   $('#appUnlockSignIn').onclick=async()=>{
     if(state!=='lock'||offline||!fb||!auth)return;
@@ -337,7 +344,7 @@ const appPrivacy=(()=>{
     try{
       const salt=hex(crypto.getRandomValues(new Uint8Array(16))),hash=await digest(code,salt);
       if(state!=='open'||activeUid!==uid||epoch!==startEpoch||!setupDialog.open)return;
-      write(keyPrefix+uid,JSON.stringify({version:1,salt,hash,failures:0,retryAt:0,delayMinutes:delayMinutes()}));
+      write(keyPrefix+uid,JSON.stringify({version:1,salt,hash,failures:0,retryAt:0,delayMinutes:delayMinutes(),...(record()?.biometric?{biometric:record().biometric}:{})}));
       $('#appUnlockNew').value='';$('#appUnlockConfirm').value='';close(setupDialog);refreshSettings();
     }catch{setupError.textContent='Could not save your code on this device.'}finally{submit.disabled=false}
   };
@@ -354,6 +361,91 @@ const appPrivacy=(()=>{
     if(delayField.value.trim()===''||!Number.isInteger(n)||n<0||n>120){delayStatus.textContent='Enter 0–120 whole minutes.';delayField.value=String(delayMinutes());return}
     try{write(keyPrefix+activeUid,JSON.stringify({...r,delayMinutes:n}));refreshSettings();delayStatus.textContent='Saved on this device.';if(awaySince!==null)checkAway()}catch{delayStatus.textContent='Unable to save. Try again.';delayField.value=String(delayMinutes())}
   });
+
+  // Local WebAuthn verification: fresh challenge, origin/RP binding, UV and signed assertion.
+  const rpId=location.hostname,encoder=new TextEncoder();
+  const bytes=v=>new Uint8Array(v);
+  const random=()=>crypto.getRandomValues(new Uint8Array(32));
+  const b64=v=>btoa(String.fromCharCode(...bytes(v))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  const from64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  async function sha(v){return bytes(await crypto.subtle.digest('SHA-256',v))}
+  function same(a,b){return equal(hex(bytes(a)),hex(bytes(b)))}
+  function checkClient(response,challenge,type){
+    const data=JSON.parse(new TextDecoder().decode(response.clientDataJSON));
+    if(data.type!==type||data.origin!==location.origin||data.crossOrigin===true||!same(from64(data.challenge),challenge))throw Error('Invalid authentication context');
+  }
+  async function checkAuthData(data){
+    const a=bytes(data);
+    if(a.length<37||!same(a.slice(0,32),await sha(encoder.encode(rpId)))||(a[32]&5)!==5)throw Error('Device verification required');
+    return a;
+  }
+  function derToRaw(sig){
+    const a=bytes(sig);let i=0;
+    if(a[i++]!==0x30||a[i++]!==a.length-2)throw Error('Invalid signature');
+    const out=new Uint8Array(64);
+    for(let j=0;j<2;j++){
+      if(a[i++]!==2)throw Error('Invalid signature');
+      const n=a[i++];if(!n||n>33||i+n>a.length)throw Error('Invalid signature');
+      let v=a.slice(i,i+n);i+=n;
+      if(v.length===33){if(v[0]!==0)throw Error('Invalid signature');v=v.slice(1)}
+      out.set(v,j*32+32-v.length);
+    }
+    if(i!==a.length)throw Error('Invalid signature');return out;
+  }
+  async function verifyAssertion(credential,challenge,saved){
+    if(!credential||credential.type!=='public-key'||!same(credential.rawId,from64(saved.id)))throw Error('Wrong credential');
+    const r=credential.response;checkClient(r,challenge,'webauthn.get');
+    const a=await checkAuthData(r.authenticatorData),hash=await sha(r.clientDataJSON),signed=new Uint8Array(a.length+hash.length);
+    signed.set(a);signed.set(hash,a.length);
+    const key=await crypto.subtle.importKey('spki',from64(saved.key),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,derToRaw(r.signature),signed))throw Error('Invalid signature');
+  }
+  async function detectBiometric(){
+    try{bioAvailable=!!(window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch{bioAvailable=false}
+    refreshSettings();if(!bioAvailable)bioStatus.textContent='Device verification is unavailable here.';
+  }
+  bioSetup.onclick=async()=>{
+    const r=record(),uid=activeUid,start=epoch;
+    if(state!=='open'||!r||r.invalid||bioEnrolling)return;
+    if(r.biometric){
+      if(!confirm('Disable biometric unlock on this app? Your unlock code will still work.'))return;
+      try{const next={...r};delete next.biometric;write(keyPrefix+uid,JSON.stringify(next));refreshSettings();bioStatus.textContent='Biometric unlock disabled.'}catch{bioStatus.textContent='Unable to save.'}return;
+    }
+    if(!bioAvailable)return;
+    bioEnrolling=true;bioSetup.disabled=true;bioStatus.textContent='Follow your device prompt.';
+    const controller=new AbortController();bioController=controller;
+    try{
+      const challenge=random(),userId=random();
+      const credential=await navigator.credentials.create({signal:controller.signal,publicKey:{challenge,rp:{id:rpId,name:'Personal Finance Manager'},user:{id:userId,name:'Personal Finance Manager',displayName:'Personal Finance Manager unlock'},pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'preferred',userVerification:'required'},attestation:'none',timeout:60000}});
+      if(state!=='open'||activeUid!==uid||epoch!==start)return;
+      if(!credential||credential.type!=='public-key'||credential.authenticatorAttachment==='cross-platform')throw Error('Platform credential required');
+      const response=credential.response;checkClient(response,challenge,'webauthn.create');
+      if(typeof response.getPublicKey!=='function'||typeof response.getAuthenticatorData!=='function'||response.getPublicKeyAlgorithm()!==-7)throw Error('Unsupported browser');
+      await checkAuthData(response.getAuthenticatorData());
+      const key=response.getPublicKey();if(!key)throw Error('Missing public key');
+      await crypto.subtle.importKey('spki',key,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+      if(state!=='open'||activeUid!==uid||epoch!==start)return;
+      const current=record();if(!current||current.invalid)return;
+      write(keyPrefix+uid,JSON.stringify({...current,biometric:{id:b64(credential.rawId),key:b64(key)}}));
+      bioStatus.textContent='Biometric unlock enabled.';
+    }catch(e){if(epoch===start)bioStatus.textContent='Setup not completed. Your code still works.'}
+    finally{if(epoch===start){bioController=null;bioEnrolling=false;refreshSettings();if(document.hidden)beginAway();else returnFromAway()}}
+  };
+  bioUnlock.onclick=async()=>{
+    const r=record(),uid=activeUid,start=epoch;
+    if(state!=='lock'||busy||!r?.biometric||!bioAvailable)return;
+    busy=true;lockSubmit.disabled=true;bioUnlock.disabled=true;lockError.textContent='';
+    const controller=new AbortController();bioController=controller;
+    try{
+      const challenge=random(),credential=await navigator.credentials.get({signal:controller.signal,publicKey:{challenge,rpId,allowCredentials:[{type:'public-key',id:from64(r.biometric.id),transports:['internal']}],userVerification:'required',timeout:60000}});
+      await verifyAssertion(credential,challenge,r.biometric);
+      if(state!=='lock'||activeUid!==uid||epoch!==start)return;
+      const current=record();if(!current||current.invalid||current.biometric?.id!==r.biometric.id||current.biometric?.key!==r.biometric.key)return;
+      write(keyPrefix+uid,JSON.stringify({...current,failures:0,retryAt:0}));open();
+    }catch(e){if(epoch===start)lockError.textContent='Device verification not completed. Try again or enter your unlock code.'}
+    finally{if(epoch===start){bioController=null;busy=false;lockSubmit.disabled=false;bioUnlock.disabled=false}}
+  };
+
   lockNowBtn.onclick=lock;
   lockDialog.addEventListener('cancel',e=>e.preventDefault());
   loginDialog.addEventListener('cancel',e=>{if(state==='login')e.preventDefault()});
@@ -371,13 +463,13 @@ const appPrivacy=(()=>{
   function beginAway(){if(!eligible())return;if(awaySince===null)awaySince=Date.now();checkAway()}
   function returnFromAway(){if(awaySince!==null)checkAway();clearAway()}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')beginAway();else returnFromAway()});
-  window.addEventListener('blur',beginAway);
+  window.addEventListener('blur',()=>{if(!bioEnrolling)beginAway()});
   window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
   // iPadOS may emit pagehide during app switching. Do not treat it as proof of closing.
   // A genuinely new document still requires the code through authChanged/unavailable.
   window.addEventListener('pagehide',beginAway);
   window.addEventListener('pageshow',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
-  setState('pending');
+  setState('pending');detectBiometric();
   return {authChanged,unavailable,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
 })();
 
