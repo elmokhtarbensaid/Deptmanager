@@ -349,3 +349,21 @@ assert.equal(photoImage.w/photoImage.h,temporaryPhoto.width/temporaryPhoto.heigh
 assert(photoImage.x>=40&&photoImage.x+photoImage.w<=572&&photoImage.top+photoImage.h<=744);
 assert.match(fs.readFileSync('index.html','utf8'),/\.ride-id-photo :is\(video,canvas\)\{[^}]*aspect-ratio:8 \/ 5;object-fit:cover;object-position:center/);
 console.log('PASS Landscape ID preview, centered crop from portrait or landscape camera, and correctly proportioned evidence PDF');
+
+// OCR is an allowlist, never a best-effort sensitive-text blacklist.
+const word=(text,x0,y0,x1,y1,confidence=99)=>({text,bbox:{x0,y0,x1,y1},confidence});
+const blocks=words=>[{paragraphs:[{lines:[{words}]}]}];
+const idWords=[word('JANE',10,30,45,45),word('SMITH',50,30,95,45),word('1234',10,55,50,70),word('ADDRESS',10,80,95,95)];
+assert.equal(rides.idNameBoxes(blocks(idWords),'Jane Smith',200,120).length,2);
+assert.equal(JSON.stringify(rides.idNameBoxes(blocks(idWords),'Jane Smith',200,120)),JSON.stringify([{x:10,y:30,w:35,h:15},{x:50,y:30,w:45,h:15}]));
+assert.equal(rides.idNameBoxes(blocks(idWords),'Jane Doe',200,120).length,0);
+assert.equal(rides.idNameBoxes(blocks([...idWords,word('JANE',20,90,60,105)]),'Jane Smith',200,120).length,0);
+assert.equal(rides.idNameBoxes(blocks([word('JANE',10,30,45,45,60),idWords[1]]),'Jane Smith',200,120).length,0);
+assert.equal(rides.idNameBoxes(blocks([word('JANE',10,30,199,45),idWords[1]]),'Jane Smith',200,120).length,0);
+assert.equal(rides.idNameBoxes(blocks([word('JANE',-1,30,45,45),idWords[1]]),'Jane Smith',200,120).length,0);
+assert.equal(rides.idNameBoxes(null,'Jane Smith',200,120).length,0);
+assert.equal(rides.idNameBoxes(blocks(idWords),'Jane 1234',200,120).length,0);
+assert.equal(JSON.stringify(rides.idSelectionBox({x:70,y:50},{x:20,y:10},200,120)),JSON.stringify({x:20,y:10,w:50,h:40}));
+assert.equal(JSON.stringify(rides.idSelectionBox({x:-10,y:-10},{x:250,y:200},200,120)),JSON.stringify({x:0,y:0,w:200,h:120}));
+assert.equal(rides.idSelectionBox({x:10,y:10},{x:11,y:11},200,120),null);
+console.log('PASS Privacy-first OCR allows only unique exact confident names; missing, ambiguous and invalid detections reveal nothing; manual selection clips correctly');
