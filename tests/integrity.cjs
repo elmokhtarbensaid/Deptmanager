@@ -68,6 +68,13 @@ test('Card payment verification remains private ride metadata and rejects unexpe
  delete ride.cardPayment.cvv;ride.paidOn=null;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride card payment details/);
  ride.paidOn='2026-12-22';delete ride.cardPayment;vm.runInContext('normalize()',ctx);
 });
+test('Ride authorization and completion snapshots are preserved and manual entry is rejected',()=>{
+ const ride={id:'R-CARD',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',paidOn:'2026-12-22',miles:12,minutes:25,quote:{base:5,distance:30,duration:12.5,extra:3,minimumAdjustment:0,method:'credit',customMethod:'',processingRate:3.5,processingFee:1.77,cashRounding:0,total:52.27},cardPayment:{name:'Alex Example',last4:'0123',idCheck:'matched',entryMethod:'tap'},completedAt:'2026-12-22T18:30:00.000Z',authorizations:[{signer:'Alex Example',signature:'0640640c80c8',signedAt:'2026-12-22T18:00:00.000Z',amount:52.27,method:'credit',methodLabel:'Credit card',text:'I confirm that I requested this transportation service, agree to the fare and payment method shown, and authorize the stated payment.'}]};
+ ctx.data={cards:[],privateRides:[ride]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ride.cardPayment.entryMethod='manual';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride card payment details/);
+ ride.cardPayment.entryMethod='chip';ride.authorizations[0].signature='064064';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride signature/);
+ ride.authorizations[0].signature='0640640c80c8';ride.completedAt='invalid';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride completion/);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
