@@ -366,7 +366,7 @@ const appPrivacy=(()=>{
   const rpId=location.hostname,encoder=new TextEncoder();
   const bytes=v=>new Uint8Array(v);
   const random=()=>crypto.getRandomValues(new Uint8Array(32));
-  const b64=v=>btoa(String.fromCharCode(...bytes(v))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  const b64=v=>btoa(String.fromCharCode(...bytes(v))).split('+').join('-').split('/').join('_').replace(/=+$/,'');
   const from64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
   async function sha(v){return bytes(await crypto.subtle.digest('SHA-256',v))}
   function same(a,b){return equal(hex(bytes(a)),hex(bytes(b)))}
