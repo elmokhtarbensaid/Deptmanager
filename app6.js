@@ -447,7 +447,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   return [r.business||'Private transportation'];
  }
  function message(r){return [...receiptIdentity(r),documentTitle(r),...documentRows(r).map(([k,v])=>k+': '+v)].join('\n')}
- function receiptLayout(r,evidence=false){
+ function receiptLayout(r,evidence=false,photo=null){
   const pages=[],ink='#172b38', muted='#526775',teal='#175c63',edge='#dbe4e7',pale='#f0f6f6',white='#ffffff';
   let ops,y;
   const text=(s,x,top,size=11,bold=false,color=ink,align='left')=>ops.push({type:'text',s:String(s),x,top,size,bold,color,align});
@@ -491,18 +491,30 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
     ensure(115);text('CUSTOMER SIGNATURE',40,y,10,true,teal);y+=16;rect(40,y,532,82,pale);
     for(const stroke of decodeSignature(a.signature)||[]){if(stroke.length>1)ops.push({type:'path',points:stroke.map(([x,h])=>[50+x*0.51,y+7+h*0.068]),color:ink})}y+=94;
    }
+   if(photo){
+    newPage();section('Identity verification photo');
+    row('Captured at',localTimeLabel(photo.capturedAt));
+    row('Consent','Customer consent recorded by driver');
+    paragraphs('Redacted identity image supplied at payment confirmation. Private evidence only.');
+    const scale=Math.min(532/photo.width,Math.max(50,720-y)/photo.height);
+    const w=photo.width*scale,h=photo.height*scale;
+    ops.push({type:'logo',x:40+(532-w)/2,top:y,w,h});y+=h;
+   }
   }
   for(let i=0;i<pages.length;i++){ops=pages[i];line(756);text(evidence?'PRIVATE • NOT A CUSTOMER RECEIPT':receiptIdentity(r)[0].slice(0,75),40,765,8,false,muted);text('Page '+(i+1)+' / '+pages.length,572,765,8,false,muted,'right')}
   return pages;
  }
  function pdf(r){return window.financeStatements.buildPdf(receiptLayout(r))}
- function disputePdf(r){return window.financeStatements.buildPdf(receiptLayout(r,true))}
+ function disputePdf(r,photo=null){
+  if(photo&&(!r.paidOn||r.quote.method!=='credit'||!r.completedAt||!Number.isInteger(photo.width)||!Number.isInteger(photo.height)||photo.width<1||photo.height<1||photo.width>1600||photo.height>1600||typeof photo.hex!=='string'||photo.hex.length>6000000||!/^ffd8[0-9a-f]+ffd9$/.test(photo.hex)||photo.hex.length%2||!Number.isFinite(Date.parse(photo.capturedAt))))throw Error('Invalid temporary ID photo.');
+  return window.financeStatements.buildPdf(receiptLayout(r,true,photo),photo);
+ }
  window.rideQuotes={calculate,applyPayment,methodName,cardPaymentRecord,authorizationRecord,authorizationMatches,decodeSignature,receiptLayout,documentTitle,documentRows,message,pdf,disputePdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
  const rates=el('rideRateForm'), quoteForm=el('rideQuoteForm'), booking=el('rideBooking'), form=el('rideBookingForm'), list=el('rideList');
- let accepted=null, lastData=null,lastRateKey=null,lastHistoryKey=null;
+ let accepted=null, lastData=null,lastRateKey=null,lastHistoryKey=null,activePhoto=null;
  const canWrite=()=>typeof databaseReady!=='undefined'&&databaseReady&&!databaseBlocked;
  const getRates=()=>data.rideRates;
  const cardRate=()=>getRates()?.cardFeeRate??DEFAULT_CARD_RATE;
@@ -512,7 +524,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   fee.max=type.value==='percent'?'100':'100000';
  }
  function syncQuoteMethod(){syncCustom(el('ridePaymentMethod'),el('rideCustomMethodWrap'),el('rideCustomMethod'));syncFeeControls(el('ridePaymentMethod'),el('rideCustomFeeTypeWrap'),el('rideCustomFeeType'),el('rideCustomFeeWrap'),el('rideCustomFee'));}
- function clearBooking(){accepted=null;booking.hidden=true;form.reset();syncBookingPayment();bookingPad.clear()}
+ function clearBooking(){discardPhoto(form);accepted=null;booking.hidden=true;form.reset();syncBookingPayment();bookingPad.clear()}
  function currentQuote(){
   const fields=['rideMiles','rideMinutes','rideExtras'].map(id=>el(id));
   if(fields[0].value===''||fields[1].value===''||fields.some(f=>!f.validity.valid))return null;
@@ -535,8 +547,71 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   ].join(' · ');
  }
  function cardPaymentFields(){
-  return '<h4>Card payment details</h4><div class="ride-grid"><label>Payment entry method<select name="entryMethod" required><option value="">Select method</option><option value="tap">Tap / contactless</option><option value="chip">Chip / insert</option></select></label><label>Cardholder name<input name="cardholder" maxlength="100" autocomplete="off"></label><label>Last 4 digits<input name="last4" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" autocomplete="off"></label><label>ID check<select name="idCheck">'+Object.entries(idChecks).map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select></label></div><p class="muted">Verify ID only when permitted by your payment provider. Record only the last four digits. Never enter a full card number, CVV, or ID number. Only the masked last four digits appear on customer receipts.</p>';
+  return '<h4>Card payment details</h4><div class="ride-grid"><label>Payment entry method<select name="entryMethod" required><option value="">Select method</option><option value="tap">Tap / contactless</option><option value="chip">Chip / insert</option></select></label><label>Cardholder name<input name="cardholder" maxlength="100" autocomplete="off"></label><label>Last 4 digits<input name="last4" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" autocomplete="off"></label><label>ID check<select name="idCheck">'+Object.entries(idChecks).map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select></label></div><p class="muted">Verify ID only when permitted by your payment provider. Record only the last four digits. Never enter a full card number, CVV, or ID number. Only the masked last four digits appear on customer receipts.</p>'+photoFields();
  }
+ function photoFields(){
+  return '<label class="ride-check"><input type="checkbox" name="completeNow"> Confirm ride is completed</label><div class="ride-id-photo" data-id-photo><h4>ID photo for dispute evidence (optional)</h4><p class="muted">Cover all ID details except the name and photo before capture. Do not photograph a payment card. The image exists only temporarily in this app and will be included only in the evidence PDF, not your receipt or cloud data.</p><label class="ride-check"><input type="checkbox" name="photoConsent"> Customer consents to this photo for dispute evidence, where permitted.</label><div class="ride-actions"><button type="button" class="secondary" data-id-start>Open camera</button><button type="button" class="primary" data-id-capture hidden disabled>Capture photo</button><button type="button" class="secondary" data-id-discard hidden>Discard / cancel camera</button></div><video data-id-video autoplay playsinline muted hidden aria-label="Live ID camera"></video><canvas data-id-preview hidden aria-label="Review temporary ID photo"></canvas><label class="ride-check" data-id-review hidden><input type="checkbox" name="photoReviewed"> I checked the photo: only the ID name and portrait are visible.</label><p class="muted" data-id-status role="status">No photo captured.</p></div>';
+ }
+ function photoStatus(f,msg){f.querySelector('[data-id-status]').textContent=msg}
+ function stopPhotoStream(p){if(p.stream){p.stream.getTracks().forEach(t=>t.stop());p.stream=null}p.video.srcObject=null;p.video.hidden=true}
+ function discardPhoto(f=null,msg='No photo captured.'){
+  const p=activePhoto;if(!p||f&&p.f!==f)return;
+  activePhoto=null;stopPhotoStream(p);p.canvas.width=p.canvas.height=1;p.canvas.hidden=true;
+  p.f.elements.photoReviewed.checked=false;p.f.querySelector('[data-id-review]').hidden=true;
+  p.f.querySelector('[data-id-start]').disabled=false;p.f.querySelector('[data-id-capture]').hidden=true;p.f.querySelector('[data-id-capture]').disabled=true;p.f.querySelector('[data-id-discard]').hidden=true;photoStatus(p.f,msg);
+ }
+ function photoAllowed(f){return canWrite()&&document.documentElement.dataset.appAccess==='open'&&panel.classList.contains('active')&&!document.hidden&&f.isConnected&&!f.hidden&&!f.querySelector('[data-id-photo]').closest('[hidden]')}
+ async function startPhoto(f){
+  if(!photoAllowed(f))return;
+  if(!f.elements.photoConsent.checked){photoStatus(f,'Obtain and record customer consent first.');return}
+  if(!navigator.mediaDevices?.getUserMedia){photoStatus(f,'Live camera is unavailable in this browser. You can confirm without a photo.');return}
+  discardPhoto();
+  const p={f,video:f.querySelector('[data-id-video]'),canvas:f.querySelector('[data-id-preview]'),stream:null,capturedAt:null};
+  activePhoto=p;f.querySelector('[data-id-start]').disabled=true;f.querySelector('[data-id-discard]').hidden=false;photoStatus(f,'Waiting for camera permission...');
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1200}}});
+   if(activePhoto!==p||!photoAllowed(f)||!f.elements.photoConsent.checked){stream.getTracks().forEach(t=>t.stop());if(activePhoto===p)discardPhoto(f);return}
+   p.stream=stream;p.video.srcObject=stream;p.video.hidden=false;await p.video.play();
+   if(activePhoto!==p)return;
+   f.querySelector('[data-id-capture]').hidden=false;f.querySelector('[data-id-capture]').disabled=false;photoStatus(f,'Frame the redacted ID, then capture.');
+  }catch{if(activePhoto===p)discardPhoto(f,'Camera could not be opened. You can retry or confirm without a photo.')}
+ }
+ function capturePhoto(f){
+  const p=activePhoto;if(!p||p.f!==f||!p.stream||!photoAllowed(f)||!f.elements.photoConsent.checked)return;
+  const v=p.video;if(!v.videoWidth||!v.videoHeight||v.readyState<2){photoStatus(f,'Camera is not ready. Try again.');return}
+  try{
+   const scale=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
+   p.canvas.width=Math.max(1,Math.round(v.videoWidth*scale));p.canvas.height=Math.max(1,Math.round(v.videoHeight*scale));
+   p.canvas.getContext('2d').drawImage(v,0,0,p.canvas.width,p.canvas.height);
+   p.capturedAt=new Date().toISOString();stopPhotoStream(p);
+   p.canvas.hidden=false;f.querySelector('[data-id-capture]').hidden=true;f.querySelector('[data-id-review]').hidden=false;f.elements.photoReviewed.checked=false;
+   photoStatus(f,'Review the image. Discard it and retake if any other personal details are visible.');
+  }catch{discardPhoto(f,'Unable to capture a photo. Please retry.')}
+ }
+ function paymentPhoto(f,r){
+  const p=activePhoto;if(!p||p.f!==f)return {bytes:null};
+  if(!p.capturedAt||!photoAllowed(f)||!f.elements.photoConsent.checked||!f.elements.photoReviewed.checked||!r.completedAt){photoStatus(f,'Complete the ride, confirm consent and review the image, or discard the camera/photo before saving.');return null}
+  try{
+   const encoded=p.canvas.toDataURL('image/jpeg',.88);
+   if(!encoded.startsWith('data:image/jpeg;base64,'))throw Error('Unable to encode JPEG.');
+   const binary=atob(encoded.split(',')[1]),hex=Array.from(binary,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
+   return {bytes:disputePdf(r,{hex,width:p.canvas.width,height:p.canvas.height,capturedAt:p.capturedAt})};
+  }catch{photoStatus(f,'Could not generate evidence PDF. Retry or discard the photo before saving.');return null}
+ }
+ function finishPaymentPhoto(r,prepared){
+  if(!prepared.bytes)return;
+  try{downloadBytes(prepared.bytes,'Dispute-Evidence-'+r.id+'-with-ID.pdf');notifyDebt('Evidence PDF created. Save it securely now; the app cannot recreate the ID image.')}
+  catch{notifyDebt('Payment saved, but the evidence file could not be opened. The temporary photo was discarded.','error')}
+ }
+ function handlePhotoClick(e){const b=e.target.closest('[data-id-start],[data-id-capture],[data-id-discard]');if(!b)return;const f=b.closest('form');if(b.hasAttribute('data-id-start'))startPhoto(f);else if(b.hasAttribute('data-id-capture'))capturePhoto(f);else discardPhoto(f)}
+ function handlePhotoChange(e){if(e.target.name==='photoConsent'&&!e.target.checked)discardPhoto(e.target.form)}
+ panel.addEventListener('click',handlePhotoClick);panel.addEventListener('change',handlePhotoChange);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)discardPhoto()});
+ window.addEventListener('pagehide',()=>discardPhoto());
+ const clearIfHidden=()=>{if(activePhoto&&!photoAllowed(activePhoto.f))discardPhoto()};
+ const photoObserver=new MutationObserver(clearIfHidden);
+ photoObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
+ photoObserver.observe(panel,{attributes:true,attributeFilter:['class','hidden'],subtree:true,childList:true});
  function readCardPayment(f){
   const record=cardPaymentRecord(f.elements.cardholder.value,f.elements.last4.value,f.elements.idCheck.value,f.elements.entryMethod.value);
   if(!record)notifyDebt('Choose tap or chip and enter valid optional cardholder details.','error');
@@ -544,6 +619,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  }
  function syncBookingPayment(){
   const wrap=el('rideBookingCardPayment'),active=Boolean(accepted?.quote.method==='credit'&&form.elements.paid.checked);
+  if(!active)discardPhoto(form);
   wrap.hidden=!active;
   for(const input of wrap.querySelectorAll('input,select'))input.disabled=!active;
  }
@@ -605,10 +681,11 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  function updateHistory(){
   const records=Array.isArray(data.privateRides)?data.privateRides:[];
   const key=JSON.stringify(records);if(key===lastHistoryKey)return;lastHistoryKey=key;
+  if(activePhoto&&list.contains(activePhoto.f))discardPhoto();
   list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(r.miles)+' mi · '+esc(r.minutes)+' min · <span class="ride-status '+(r.paidOn?'paid':'')+'">'+(r.paidOn?'Paid':'Not paid')+'</span> · '+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p><p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>'+privateCardDetails(r)+evidenceDetails(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+(!r.paidOn?'<button class="primary" type="button" data-ride="pay">Mark paid</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'')+(r.quote.method&&!authorizationMatches(r)&&(r.authorizations?.length||0)<5?'<button class="secondary" type="button" data-ride="authorize">Authorization</button>':'')+(!r.completedAt?'<button class="secondary" type="button" data-ride="complete">Complete ride</button>':'')+'<button class="secondary" type="button" data-ride="evidence">Dispute Evidence PDF</button><button class="secondary" type="button" data-ride="pdf">PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button><button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(!r.paidOn?methodEditor(r)+(r.quote.method==='credit'?cardPaymentEditor(r):''):'')+(r.quote.method&&!authorizationMatches(r)&&(r.authorizations?.length||0)<5?authorizationEditor(r):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
  }
  function refresh(){
-  if(lastData!==data){lastData=data;lastRateKey=null;lastHistoryKey=null;clearBooking();quoteForm.reset()}
+  if(lastData!==data){discardPhoto();lastData=data;lastRateKey=null;lastHistoryKey=null;clearBooking();quoteForm.reset()}
   const r=getRates(),key=JSON.stringify(r||null);
   if(key!==lastRateKey){
    lastRateKey=key;
@@ -664,12 +741,15 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(paid&&accepted.quote.method==='credit'&&!cardPayment)return;
   const r={...accepted,...values,id,paidOn:paid?billISO(new Date()):null,...(cardPayment?{cardPayment}:{})};
   const auth=signatureFromForm(form,bookingAuth,r);if(auth===null)return;if(auth)r.authorizations=[auth];
-  if(savePatch({privateRides:[...(data.privateRides||[]),r]})){clearBooking();quoteForm.reset();updateQuote()}
+  if(cardPayment&&form.elements.completeNow.checked)r.completedAt=new Date().toISOString();
+  const prepared=cardPayment?paymentPhoto(form,r):{bytes:null};if(!prepared)return;
+  if(savePatch({privateRides:[...(data.privateRides||[]),r]})){clearBooking();quoteForm.reset();updateQuote();finishPaymentPhoto(r,prepared)}
  });
- function download(r,evidence=false){
-  const blob=new Blob([evidence?disputePdf(r):pdf(r)],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download=(evidence?'Dispute-Evidence-':r.paidOn?'Receipt-':'Ride-')+r.id+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ function downloadBytes(bytes,filename){
+  const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=filename;document.body.append(a);try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
  }
+ function download(r,evidence=false){downloadBytes(evidence?disputePdf(r):pdf(r),(evidence?'Dispute-Evidence-':r.paidOn?'Receipt-':'Ride-')+r.id+'.pdf')}
  async function share(r){
   const file=new File([pdf(r)],(r.paidOn?'Receipt-':'Ride-')+r.id+'.pdf',{type:'application/pdf'});
   if(navigator.share&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:documentTitle(r)})}catch(e){if(e.name!=='AbortError')download(r)}}else download(r);
@@ -695,7 +775,10 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    const r=(data.privateRides||[]).find(r=>r.id===payment.dataset.cardPayId);
    if(!r||r.paidOn||r.quote.method!=='credit'||!canWrite()||!payment.reportValidity())return;
    const cardPayment=readCardPayment(payment);if(!cardPayment)return;
-   if(savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,paidOn:billISO(new Date()),cardPayment}:x)}))payment.hidden=true;
+   const updated={...r,paidOn:billISO(new Date()),cardPayment};
+   if(!updated.completedAt&&payment.elements.completeNow.checked)updated.completedAt=new Date().toISOString();
+   const prepared=paymentPhoto(payment,updated);if(!prepared)return;
+   if(savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?updated:x)})){discardPhoto(payment);payment.hidden=true;finishPaymentPhoto(updated,prepared)}
    return;
   }
   const editor=e.target.closest('[data-method-id]');if(!editor)return;e.preventDefault();
@@ -706,7 +789,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  });
  list.addEventListener('click',e=>{
   if(e.target.closest('[data-authorization-cancel]')){const f=e.target.closest('[data-authorization-id]');f.reset();signaturePad(f).clear();f.hidden=true;return}
-  if(e.target.closest('[data-card-pay-cancel]')){const f=e.target.closest('[data-card-pay-id]');f.reset();f.hidden=true;return}
+  if(e.target.closest('[data-card-pay-cancel]')){const f=e.target.closest('[data-card-pay-id]');discardPhoto(f);f.reset();f.hidden=true;return}
   if(e.target.closest('[data-method-cancel]')){e.target.closest('[data-method-id]').hidden=true;return}
 
   const b=e.target.closest('[data-ride]');if(!b)return;
@@ -714,7 +797,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const action=b.dataset.ride;
   if(action==='authorize'&&canWrite()){const f=b.closest('.ride-record').querySelector('[data-authorization-id]');if(f){f.hidden=false;signaturePad(f);f.elements.signer.focus()}return}
   if(action==='complete'&&canWrite()&&!r.completedAt){if(confirm('Confirm the ride has been completed? This records your confirmation time.'))savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,completedAt:new Date().toISOString()}:x)});return}
-  if(action==='evidence'){if(confirm('This PDF includes private cardholder and authorization details. Download only for your records or a payment dispute?'))download(r,true);return}
+  if(action==='evidence'){if(confirm('This PDF includes private cardholder and authorization details. Any ID photo from payment confirmation is only in the original PDF saved then. Download for your records or a payment dispute?'))download(r,true);return}
   if((action==='method'||action==='pay'&&!r.quote.method)&&!r.paidOn&&canWrite()){
    const editor=b.closest('.ride-record').querySelector('[data-method-id]');
    editor.hidden=false;updateMethodEditor(editor,r);editor.elements.method.focus();return;
