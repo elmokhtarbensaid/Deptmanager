@@ -41,6 +41,19 @@ test('Installment metadata and an explicit zero daily income limit survive norma
  ctx.data={cards:[],bills:[b],maximumDailyIncome:0};vm.runInContext('normalize()',ctx);assert.equal(ctx.data.maximumDailyIncome,0);assert.equal(JSON.stringify(ctx.data.bills[0].installment),JSON.stringify(b.installment));
  ctx.data.bills[0].installment.balance=-1;const before=JSON.stringify(ctx.data);assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid payment plan/);assert.equal(JSON.stringify(ctx.data),before);
 });
+
+test('Saved ride payment methods and old ride totals are preserved on normalization',()=>{
+ const ride={id:'R-TEST',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',paidOn:null,miles:12,minutes:25,quote:{base:5,distance:30,duration:12.5,extra:3,minimumAdjustment:0,total:50.5}};
+ const card={...ride,id:'R-CARD',quote:{...ride.quote,method:'credit',customMethod:'',processingRate:3.5,processingFee:1.77,cashRounding:0,total:52.27}};
+ const cash={...ride,id:'R-CASH',quote:{...ride.quote,method:'cash',customMethod:'',processingRate:0,processingFee:0,cashRounding:.5,total:51}};
+ const custom={...ride,id:'R-CUSTOM',quote:{...ride.quote,method:'custom',customMethod:'Zelle',processingRate:0,processingFee:0,cashRounding:0}};
+ ctx.data={cards:[],privateRides:[ride,card,cash,custom],rideRates:{base:5,mile:2.5,minute:.5,minimum:20,business:'Example',cardFeeRate:3.5}};
+ const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);
+ assert.equal(JSON.stringify(ctx.data.privateRides),before);assert.equal(ctx.data.rideRates.cardFeeRate,3.5);
+ card.quote.total=52.28;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride total/);
+ card.quote.total=52.27;card.quote.processingFee=1.78;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride payment adjustment/);
+});
+
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
