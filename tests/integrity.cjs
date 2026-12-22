@@ -54,6 +54,12 @@ test('Saved ride payment methods and old ride totals are preserved on normalizat
  card.quote.total=52.27;card.quote.processingFee=1.78;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride payment adjustment/);
 });
 
+test('Custom fee snapshots validate and older custom payment records are unchanged',()=>{
+ const ride={id:'R-CUSTOM',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',paidOn:null,miles:12,minutes:25,quote:{base:5,distance:30,duration:12.5,extra:3,minimumAdjustment:0,method:'custom',customMethod:'Zelle',processingRate:0,processingFee:0,cashRounding:0,customFeeType:'percent',customFeeValue:4,customFee:2.02,total:52.52}};
+ ctx.data={cards:[],privateRides:[ride]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ride.quote.customFee=2.03;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid custom payment fee/);
+ ride.quote.customFee=2;ride.quote.customFeeType='fixed';ride.quote.customFeeValue=2;ride.quote.total=52.5;vm.runInContext('normalize()',ctx);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
