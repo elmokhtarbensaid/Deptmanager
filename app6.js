@@ -421,6 +421,11 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const a=r.authorizations?.at(-1);
   return !!a&&a.amount===r.quote.total&&a.method===r.quote.method&&a.methodLabel===methodName(r.quote);
  }
+ function undoPayment(r){
+  if(!r?.paidOn)return null;
+  const {cardPayment,...ride}=r;
+  return {...ride,paidOn:null};
+ }
  function receiptMethod(r){
   return methodName(r.quote)+(r.quote.method==='credit'&&r.cardPayment?.last4?' •••• '+r.cardPayment.last4:'');
  }
@@ -509,7 +514,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(photo&&(!r.paidOn||r.quote.method!=='credit'||!r.completedAt||!Number.isInteger(photo.width)||!Number.isInteger(photo.height)||photo.width<1||photo.height<1||photo.width>1600||photo.height>1600||typeof photo.hex!=='string'||photo.hex.length>6000000||!/^ffd8[0-9a-f]+ffd9$/.test(photo.hex)||photo.hex.length%2||!Number.isFinite(Date.parse(photo.capturedAt))))throw Error('Invalid temporary ID photo.');
   return window.financeStatements.buildPdf(receiptLayout(r,true,photo),photo);
  }
- window.rideQuotes={calculate,applyPayment,methodName,cardPaymentRecord,authorizationRecord,authorizationMatches,decodeSignature,receiptLayout,documentTitle,documentRows,message,pdf,disputePdf};
+ window.rideQuotes={calculate,applyPayment,methodName,undoPayment,cardPaymentRecord,authorizationRecord,authorizationMatches,decodeSignature,receiptLayout,documentTitle,documentRows,message,pdf,disputePdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -682,7 +687,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const records=Array.isArray(data.privateRides)?data.privateRides:[];
   const key=JSON.stringify(records);if(key===lastHistoryKey)return;lastHistoryKey=key;
   if(activePhoto&&list.contains(activePhoto.f))discardPhoto();
-  list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(r.miles)+' mi · '+esc(r.minutes)+' min · <span class="ride-status '+(r.paidOn?'paid':'')+'">'+(r.paidOn?'Paid':'Not paid')+'</span> · '+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p><p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>'+privateCardDetails(r)+evidenceDetails(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+(!r.paidOn?'<button class="primary" type="button" data-ride="pay">Mark paid</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'')+(r.quote.method&&!authorizationMatches(r)&&(r.authorizations?.length||0)<5?'<button class="secondary" type="button" data-ride="authorize">Authorization</button>':'')+(!r.completedAt?'<button class="secondary" type="button" data-ride="complete">Complete ride</button>':'')+'<button class="secondary" type="button" data-ride="evidence">Dispute Evidence PDF</button><button class="secondary" type="button" data-ride="pdf">PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button><button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(!r.paidOn?methodEditor(r)+(r.quote.method==='credit'?cardPaymentEditor(r):''):'')+(r.quote.method&&!authorizationMatches(r)&&(r.authorizations?.length||0)<5?authorizationEditor(r):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
+  list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(r.miles)+' mi · '+esc(r.minutes)+' min · <span class="ride-status '+(r.paidOn?'paid':'')+'">'+(r.paidOn?'Paid':'Not paid')+'</span> · '+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p><p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>'+privateCardDetails(r)+evidenceDetails(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+(!r.paidOn?'<button class="primary" type="button" data-ride="pay">Mark paid</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'<button class="secondary" type="button" data-ride="undo-payment">Undo payment</button>')+(r.quote.method&&!authorizationMatches(r)&&(r.authorizations?.length||0)<5?'<button class="secondary" type="button" data-ride="authorize">Authorization</button>':'')+(!r.completedAt?'<button class="secondary" type="button" data-ride="complete">Complete ride</button>':'')+'<button class="secondary" type="button" data-ride="evidence">Dispute Evidence PDF</button><button class="secondary" type="button" data-ride="pdf">PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button><button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(!r.paidOn?methodEditor(r)+(r.quote.method==='credit'?cardPaymentEditor(r):''):'')+(r.quote.method&&!authorizationMatches(r)&&(r.authorizations?.length||0)<5?authorizationEditor(r):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
  }
  function refresh(){
   if(lastData!==data){discardPhoto();lastData=data;lastRateKey=null;lastHistoryKey=null;clearBooking();quoteForm.reset()}
@@ -795,6 +800,13 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const b=e.target.closest('[data-ride]');if(!b)return;
   const r=(data.privateRides||[]).find(r=>r.id===b.parentElement.dataset.id);if(!r)return;
   const action=b.dataset.ride;
+  if(action==='undo-payment'){
+   const updated=undoPayment(r);
+   if(updated&&canWrite()&&confirm('Undo the recorded payment of '+money(r.quote.total)+'? The ride will become unpaid and card payment verification details will be cleared. Ride completion and customer authorizations are kept. This does not refund a real payment or change PDFs already saved.')){
+    if(savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?updated:x)}))notifyDebt('Payment undone. Ride is unpaid.');
+   }
+   return;
+  }
   if(action==='authorize'&&canWrite()){const f=b.closest('.ride-record').querySelector('[data-authorization-id]');if(f){f.hidden=false;signaturePad(f);f.elements.signer.focus()}return}
   if(action==='complete'&&canWrite()&&!r.completedAt){if(confirm('Confirm the ride has been completed? This records your confirmation time.'))savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,completedAt:new Date().toISOString()}:x)});return}
   if(action==='evidence'){if(confirm('This PDF includes private cardholder and authorization details. Any ID photo from payment confirmation is only in the original PDF saved then. Download for your records or a payment dispute?'))download(r,true);return}
