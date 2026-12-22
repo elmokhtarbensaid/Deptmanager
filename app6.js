@@ -441,7 +441,12 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    ['Payment method',receiptMethod(r)],...adjustmentRows(q),['Total fare',money(q.total)],['Payment status',r.paidOn?'Paid on '+r.paidOn:'Not paid']
   ];
  }
- function message(r){return [r.business||'Private ride',documentTitle(r),...documentRows(r).map(([k,v])=>k+': '+v)].join('\n')}
+ function receiptIdentity(r){
+  if(r.identityMode==='driver')return ['Driver: '+r.driver];
+  if(r.identityMode==='company')return [r.business,'Driver: '+r.driver];
+  return [r.business||'Private transportation'];
+ }
+ function message(r){return [...receiptIdentity(r),documentTitle(r),...documentRows(r).map(([k,v])=>k+': '+v)].join('\n')}
  function receiptLayout(r,evidence=false){
   const pages=[],ink='#172b38', muted='#526775',teal='#175c63',edge='#dbe4e7',pale='#f0f6f6',white='#ffffff';
   let ops,y;
@@ -452,7 +457,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const heading=evidence?'Dispute Evidence':r.paidOn?'Ride receipt':'Ride confirmation';
   function newPage(){
    ops=[];pages.push(ops);rect(0,0,612,8,teal);
-   let top=32;for(const v of wrap(r.business||'Private transportation',32)){text(v,40,top,15,true,teal);top+=18}
+   let top=32;for(const [i,identity] of receiptIdentity(r).entries()){for(const v of wrap(identity,i?50:32)){text(v,40,top,i?11:15,!i,i?muted:teal);top+=i?14:18}}
    text(heading,40,top+8,23,true);top+=40;
    text('Reference: '+r.id,40,top,10,false,muted);
    text(r.paidOn?'PAID':'PAYMENT PENDING',572,top,10,true,r.paidOn?teal:muted,'right');top+=20;line(top);y=top+16;
@@ -472,7 +477,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   for(const [k,v] of charges){ensure(23);text(k,40,y+3,11);text(v,572,y+3,11,false,ink,'right');y+=23;line(y)}
   ensure(64);rect(40,y+8,532,51,pale);text('TOTAL FARE',54,y+22,11,true,teal);text(money(q.total),558,y+16,25,true,teal,'right');y+=70;
   section('Payment');row('Payment method',receiptMethod(r));row('Payment status',r.paidOn?'Paid on '+r.paidOn:'Not paid');
-  if(!evidence){y+=15;paragraphs('Thank you for choosing '+(r.business||'our transportation service')+'.')}
+  if(!evidence){y+=15;paragraphs('Thank you for choosing '+(r.identityMode==='driver'?'our transportation service':r.business||'our transportation service')+'.')}
   if(evidence){
    y+=16;section('Private payment and completion records');
    const c=r.cardPayment;
@@ -487,7 +492,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
     for(const stroke of decodeSignature(a.signature)||[]){if(stroke.length>1)ops.push({type:'path',points:stroke.map(([x,h])=>[50+x*0.51,y+7+h*0.068]),color:ink})}y+=94;
    }
   }
-  for(let i=0;i<pages.length;i++){ops=pages[i];line(756);text(evidence?'PRIVATE • NOT A CUSTOMER RECEIPT':r.business||'Private transportation',40,765,8,false,muted);text('Page '+(i+1)+' / '+pages.length,572,765,8,false,muted,'right')}
+  for(let i=0;i<pages.length;i++){ops=pages[i];line(756);text(evidence?'PRIVATE • NOT A CUSTOMER RECEIPT':receiptIdentity(r)[0].slice(0,75),40,765,8,false,muted);text('Page '+(i+1)+' / '+pages.length,572,765,8,false,muted,'right')}
   return pages;
  }
  function pdf(r){return window.financeStatements.buildPdf(receiptLayout(r))}
@@ -517,7 +522,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const fee=el('rideCustomFee');
   if(el('ridePaymentMethod').value==='custom'&&!fee.validity.valid)return null;
   const q=applyPayment(base,el('ridePaymentMethod').value,el('rideCustomMethod').value,cardRate(),el('rideCustomFeeType').value,Number(fee.value||0));
-  return q&&q.total>0?{miles,minutes,quote:q,business:r.business||''}:null;
+  return q&&q.total>0?{miles,minutes,quote:q,business:r.business||'',...(r.identityMode?{identityMode:r.identityMode,driver:r.driver}:{})}:null;
  }
  function updateQuote(){
   syncQuoteMethod();
@@ -608,7 +613,10 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(key!==lastRateKey){
    lastRateKey=key;
    for(const k of rateKeys)rates.elements[k].value=r?.[k]??'';
+   rates.elements.identityMode.value=r?.identityMode||(r?.business?'company':'driver');
    rates.elements.business.value=r?.business||'';
+   rates.elements.driver.value=r?.driver||'';
+   syncIdentity();
    rates.elements.cardFeeRate.value=r?.cardFeeRate??DEFAULT_CARD_RATE;
    el('rideRateDetails').open=!r;
   }
@@ -621,11 +629,18 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(changed())return true;
   Object.assign(data,old);refresh();return false;
  }
+ function syncIdentity(){
+  const company=rates.elements.identityMode.value==='company';
+  el('rideCompanyWrap').hidden=!company;rates.elements.business.disabled=!company;rates.elements.business.required=company;
+ }
+ rates.addEventListener('change',e=>{if(e.target.name==='identityMode')syncIdentity()});
  rates.addEventListener('submit',e=>{
   e.preventDefault();if(!canWrite()||!rates.reportValidity())return;
   const r=Object.fromEntries(rateKeys.map(k=>[k,Number(rates.elements[k].value)]));
   if(!rateKeys.every(k=>valid(r[k])))return;
   r.business=rates.elements.business.value.trim();
+  r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
+  if(!r.driver||r.identityMode==='company'&&!r.business){notifyDebt('Enter the driver name and company name if applicable.','error');return}
   r.cardFeeRate=Number(rates.elements.cardFeeRate.value);
   if(!valid(r.cardFeeRate)||r.cardFeeRate>10)return;
   if(savePatch({rideRates:r})){clearBooking();el('rideRateDetails').open=false}
