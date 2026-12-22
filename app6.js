@@ -459,6 +459,30 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const unit=Math.max(1,Math.min(200,Math.floor(sw/8),Math.floor(sh/5)));
   return {sx:(w-sw)/2,sy:(h-sh)/2,sw,sh,width:unit*8,height:unit*5};
  }
+ // Fail closed: only exact, unique, confident name words are allowed through.
+ function idNameBoxes(blocks,name,w,h){
+  const token=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase().replace(/['’.-]/g,'');
+  const wanted=String(name||'').trim().split(/\s+/).map(token);
+  if(wanted.length<2||wanted.some(t=>!/^\p{L}{2,}$/u.test(t))||new Set(wanted).size!==wanted.length)return [];
+  const words=(Array.isArray(blocks)?blocks:[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[])));
+  const out=[];
+  for(const t of wanted){
+   const matches=words.filter(word=>token(word.text)===t);
+   if(matches.length!==1)return [];
+   const {bbox:b,confidence}=matches[0];
+   if(!b||!Number.isFinite(confidence)||confidence<80||![b.x0,b.y0,b.x1,b.y1].every(Number.isFinite)||b.x0<0||b.y0<0||b.x1>w||b.y1>h||b.x1<=b.x0||b.y1<=b.y0||b.x1-b.x0>w*.7||b.y1-b.y0>h*.2)return [];
+   // Crop conservatively to recognized word bounds, never neighboring text.
+   const x0=Math.ceil(b.x0),y0=Math.ceil(b.y0),x1=Math.floor(b.x1),y1=Math.floor(b.y1);
+   if(x1<=x0||y1<=y0)return [];
+   out.push({x:x0,y:y0,w:x1-x0,h:y1-y0});
+  }
+  return out;
+ }
+ function idSelectionBox(a,b,w,h){
+  const x=Math.max(0,Math.floor(Math.min(a.x,b.x))),y=Math.max(0,Math.floor(Math.min(a.y,b.y)));
+  const right=Math.min(w,Math.ceil(Math.max(a.x,b.x))),bottom=Math.min(h,Math.ceil(Math.max(a.y,b.y)));
+  return right-x>=3&&bottom-y>=3?{x,y,w:right-x,h:bottom-y}:null;
+ }
  function receiptLayout(r,evidence=false,photo=null){
   const pages=[],ink='#172b38', muted='#526775',teal='#175c63',edge='#dbe4e7',pale='#f0f6f6',white='#ffffff';
   let ops,y;
@@ -521,7 +545,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(photo&&(!r.paidOn||r.quote.method!=='credit'||!r.completedAt||!Number.isInteger(photo.width)||!Number.isInteger(photo.height)||photo.width<1||photo.height<1||photo.width>1600||photo.height>1600||typeof photo.hex!=='string'||photo.hex.length>6000000||!/^ffd8[0-9a-f]+ffd9$/.test(photo.hex)||photo.hex.length%2||!Number.isFinite(Date.parse(photo.capturedAt))))throw Error('Invalid temporary ID photo.');
   return window.financeStatements.buildPdf(receiptLayout(r,true,photo),photo);
  }
- window.rideQuotes={calculate,applyPayment,methodName,undoPayment,idPhotoFrame,cardPaymentRecord,authorizationRecord,authorizationMatches,decodeSignature,receiptLayout,documentTitle,documentRows,message,pdf,disputePdf};
+ window.rideQuotes={calculate,applyPayment,methodName,undoPayment,idPhotoFrame,idNameBoxes,idSelectionBox,cardPaymentRecord,authorizationRecord,authorizationMatches,decodeSignature,receiptLayout,documentTitle,documentRows,message,pdf,disputePdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -562,13 +586,29 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   return '<h4>Card payment details</h4><div class="ride-grid"><label>Payment entry method<select name="entryMethod" required><option value="">Select method</option><option value="tap">Tap / contactless</option><option value="chip">Chip / insert</option></select></label><label>Cardholder name<input name="cardholder" maxlength="100" autocomplete="off"></label><label>Last 4 digits<input name="last4" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" autocomplete="off"></label><label>ID check<select name="idCheck">'+Object.entries(idChecks).map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select></label></div><p class="muted">Verify ID only when permitted by your payment provider. Record only the last four digits. Never enter a full card number, CVV, or ID number. Only the masked last four digits appear on customer receipts.</p>'+photoFields();
  }
  function photoFields(){
-  return '<label class="ride-check"><input type="checkbox" name="completeNow"> Confirm ride is completed</label><div class="ride-id-photo" data-id-photo><h4>ID photo for dispute evidence (optional)</h4><p class="muted">Cover all ID details except the name and photo before capture. Do not photograph a payment card. The image exists only temporarily in this app and will be included only in the evidence PDF, not your receipt or cloud data.</p><label class="ride-check"><input type="checkbox" name="photoConsent"> Customer consents to this photo for dispute evidence, where permitted.</label><div class="ride-actions"><button type="button" class="secondary" data-id-start>Open camera</button><button type="button" class="primary" data-id-capture hidden disabled>Capture photo</button><button type="button" class="secondary" data-id-discard hidden>Discard / cancel camera</button></div><video data-id-video autoplay playsinline muted hidden aria-label="Live ID camera"></video><canvas data-id-preview hidden aria-label="Review temporary ID photo"></canvas><label class="ride-check" data-id-review hidden><input type="checkbox" name="photoReviewed"> I checked the photo: only the ID name and portrait are visible.</label><p class="muted" data-id-status role="status">No photo captured.</p></div>';
+  return '<label class="ride-check"><input type="checkbox" name="completeNow"> Confirm ride is completed</label><div class="ride-id-photo" data-id-photo><h4>ID photo for dispute evidence (optional)</h4><p class="muted">Automatic redaction hides everything except confidently matched name text. Enter the cardholder name first, then manually reveal only the portrait (or name if OCR misses it). Never photograph a payment card. Only the redacted image goes into the evidence PDF.</p><label class="ride-check"><input type="checkbox" name="photoConsent"> Customer consents to this photo for dispute evidence, where permitted.</label><div class="ride-actions"><button type="button" class="secondary" data-id-start>Open camera</button><button type="button" class="primary" data-id-capture hidden disabled>Capture photo</button><button type="button" class="secondary" data-id-discard hidden>Discard / cancel camera</button></div><video data-id-video autoplay playsinline muted hidden aria-label="Live ID camera"></video><div class="ride-id-edit-frame" data-id-edit-frame hidden><canvas data-id-preview aria-label="Review redacted ID photo"></canvas><canvas data-id-source hidden aria-label="Temporary original for selecting name or portrait only"></canvas><div data-id-selection hidden></div></div><div class="ride-actions" data-id-tools hidden><button type="button" class="secondary" data-id-reveal>Reveal name / portrait</button><button type="button" class="secondary" data-id-mask>Black out area</button><button type="button" class="secondary" data-id-reset>Mask all</button><button type="button" class="secondary" data-id-edit-cancel hidden>Cancel selection</button><button type="button" class="secondary" data-id-skip hidden>Skip OCR / edit manually</button></div><label class="ride-check" data-id-review hidden><input type="checkbox" name="photoReviewed"> I checked the photo: only the ID name and portrait are visible.</label><p class="muted" data-id-status role="status">No photo captured.</p></div>';
  }
  function photoStatus(f,msg){f.querySelector('[data-id-status]').textContent=msg}
+ let ocrLibrary=null;
+ function loadIdOcr(){
+  if(window.Tesseract?.createWorker)return Promise.resolve(window.Tesseract);
+  if(!ocrLibrary)ocrLibrary=new Promise((resolve,reject)=>{
+   const script=document.createElement('script');script.src=new URL('ocr-v7/tesseract.min.js',location.href).href;
+   script.onload=()=>window.Tesseract?.createWorker?resolve(window.Tesseract):reject(Error('OCR unavailable'));
+   script.onerror=()=>reject(Error('OCR unavailable'));document.head.append(script);
+  }).catch(e=>{ocrLibrary=null;throw e});
+  return ocrLibrary;
+ }
+ function stopOcr(p){
+  p.ocrRun=(p.ocrRun||0)+1;p.processing=false;
+  if(p.ocrTimer){clearTimeout(p.ocrTimer);p.ocrTimer=null}
+  if(p.worker){const worker=p.worker;p.worker=null;Promise.resolve(worker.terminate()).catch(()=>{})}
+ }
  function stopPhotoStream(p){if(p.stream){p.stream.getTracks().forEach(t=>t.stop());p.stream=null}p.video.srcObject=null;p.video.hidden=true}
  function discardPhoto(f=null,msg='No photo captured.'){
   const p=activePhoto;if(!p||f&&p.f!==f)return;
-  activePhoto=null;stopPhotoStream(p);p.canvas.width=p.canvas.height=1;p.canvas.hidden=true;
+  activePhoto=null;stopPhotoStream(p);stopOcr(p);p.source.width=p.source.height=1;p.canvas.width=p.canvas.height=1;
+  if(p.selectionAbort)p.selectionAbort.abort();p.source.hidden=true;p.canvas.hidden=false;p.f.querySelector('[data-id-edit-frame]').hidden=true;p.f.querySelector('[data-id-tools]').hidden=true;p.f.querySelector('[data-id-selection]').hidden=true;p.f.querySelector('[data-id-edit-cancel]').hidden=true;p.f.querySelector('[data-id-skip]').hidden=true;
   p.f.elements.photoReviewed.checked=false;p.f.querySelector('[data-id-review]').hidden=true;
   p.f.querySelector('[data-id-start]').disabled=false;p.f.querySelector('[data-id-capture]').hidden=true;p.f.querySelector('[data-id-capture]').disabled=true;p.f.querySelector('[data-id-discard]').hidden=true;photoStatus(p.f,msg);
  }
@@ -578,7 +618,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(!f.elements.photoConsent.checked){photoStatus(f,'Obtain and record customer consent first.');return}
   if(!navigator.mediaDevices?.getUserMedia){photoStatus(f,'Live camera is unavailable in this browser. You can confirm without a photo.');return}
   discardPhoto();
-  const p={f,video:f.querySelector('[data-id-video]'),canvas:f.querySelector('[data-id-preview]'),stream:null,capturedAt:null};
+  const p={f,video:f.querySelector('[data-id-video]'),canvas:f.querySelector('[data-id-preview]'),source:f.querySelector('[data-id-source]'),stream:null,capturedAt:null,worker:null,processing:false,ocrRun:0,editMode:null};
   activePhoto=p;f.querySelector('[data-id-start]').disabled=true;f.querySelector('[data-id-discard]').hidden=false;photoStatus(f,'Waiting for camera permission...');
   try{
    const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1000},aspectRatio:{ideal:1.6}}});
@@ -588,22 +628,89 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    f.querySelector('[data-id-capture]').hidden=false;f.querySelector('[data-id-capture]').disabled=false;photoStatus(f,'Fit the redacted ID inside the landscape frame, then capture.');
   }catch{if(activePhoto===p)discardPhoto(f,'Camera could not be opened. You can retry or confirm without a photo.')}
  }
+ function clearPhotoReview(p){p.f.elements.photoReviewed.checked=false}
+ function maskAllPhoto(p){
+  const ctx=p.canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,p.canvas.width,p.canvas.height);clearPhotoReview(p);
+ }
+ function revealPhotoBox(p,b){
+  p.canvas.getContext('2d').drawImage(p.source,b.x,b.y,b.w,b.h,b.x,b.y,b.w,b.h);clearPhotoReview(p);
+ }
+ function photoTools(p){
+  for(const sel of ['[data-id-reveal]','[data-id-mask]','[data-id-reset]'])p.f.querySelector(sel).disabled=p.processing||!!p.editMode;
+  p.f.querySelector('[data-id-skip]').hidden=!p.processing;
+  p.f.querySelector('[data-id-edit-cancel]').hidden=!p.editMode;
+  p.f.elements.photoReviewed.disabled=p.processing||!!p.editMode;
+ }
+ function finishIdOcr(p,msg){
+  stopOcr(p);photoTools(p);photoStatus(p.f,msg);
+ }
+ async function runIdOcr(p){
+  const name=p.f.elements.cardholder.value.trim();
+  if(!name){photoStatus(p.f,'No cardholder name entered. Reveal the name and portrait manually.');return}
+  p.processing=true;const run=++p.ocrRun;photoTools(p);photoStatus(p.f,'Redacting name with on-device OCR…');
+  const valid=()=>activePhoto===p&&p.ocrRun===run&&photoAllowed(p.f);
+  p.ocrTimer=setTimeout(()=>{if(valid())finishIdOcr(p,'OCR timed out. The image remains masked. Reveal only the name and portrait manually.')},35000);
+  try{
+   const lib=await loadIdOcr();if(!valid())return;
+   const base=new URL('ocr-v7/',location.href).href;
+   const worker=await lib.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base+'core/',langPath:base+'lang',workerBlobURL:false,cacheMethod:'none',errorHandler:()=>{}});
+   if(!valid()){await worker.terminate();return}
+   p.worker=worker;
+   await worker.setParameters({tessedit_pageseg_mode:'11'});
+   if(!valid())return;
+   const result=await worker.recognize(p.source,{}, {text:false,blocks:true});
+   if(!valid())return;
+   const boxes=idNameBoxes(result.data.blocks,name,p.canvas.width,p.canvas.height);
+   for(const box of boxes)revealPhotoBox(p,box);
+   finishIdOcr(p,boxes.length?'Name detected. Reveal only the portrait, then review the redacted image.':'No confident name match. Reveal only the name and portrait manually.');
+  }catch{if(valid())finishIdOcr(p,'OCR unavailable. The image remains masked. Reveal only the name and portrait manually.')}
+ }
+ function endPhotoEdit(p,msg){
+  p.editMode=null;p.drag=null;p.source.hidden=true;p.canvas.hidden=false;p.f.querySelector('[data-id-selection]').hidden=true;photoTools(p);if(msg)photoStatus(p.f,msg);
+ }
+ function beginPhotoEdit(p,mode){
+  if(!p.capturedAt||p.processing||p.editMode)return;
+  clearPhotoReview(p);p.editMode=mode;p.source.hidden=mode!=='reveal';p.canvas.hidden=mode==='reveal';photoTools(p);
+  photoStatus(p.f,mode==='reveal'?'Drag a rectangle around only the name or portrait.':'Drag a rectangle over anything that should be blacked out.');
+ }
+ function wirePhotoSelection(p){
+  p.selectionAbort=new AbortController();const options={signal:p.selectionAbort.signal};
+  for(const canvas of [p.source,p.canvas]){
+   const point=e=>{const b=canvas.getBoundingClientRect();return {x:Math.min(canvas.width,Math.max(0,(e.clientX-b.left)*canvas.width/b.width)),y:Math.min(canvas.height,Math.max(0,(e.clientY-b.top)*canvas.height/b.height))}};
+   const drawSelection=(a,b)=>{
+    const el=p.f.querySelector('[data-id-selection]');el.hidden=false;el.style.left=Math.min(a.x,b.x)/canvas.width*100+'%';el.style.top=Math.min(a.y,b.y)/canvas.height*100+'%';
+    el.style.width=Math.abs(a.x-b.x)/canvas.width*100+'%';el.style.height=Math.abs(a.y-b.y)/canvas.height*100+'%';
+   };
+   canvas.addEventListener('pointerdown',e=>{
+    if(activePhoto!==p||!p.editMode||canvas.hidden||p.drag||!photoAllowed(p.f))return;
+    e.preventDefault();canvas.setPointerCapture(e.pointerId);p.drag={id:e.pointerId,start:point(e)};drawSelection(p.drag.start,p.drag.start);
+   },options);
+   canvas.addEventListener('pointermove',e=>{if(activePhoto===p&&p.drag?.id===e.pointerId)drawSelection(p.drag.start,point(e))},options);
+   canvas.addEventListener('pointerup',e=>{
+    if(p.drag?.id!==e.pointerId||activePhoto!==p)return;
+    const box=idSelectionBox(p.drag.start,point(e),canvas.width,canvas.height);
+    if(box){if(p.editMode==='reveal')revealPhotoBox(p,box);else{const ctx=p.canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(box.x,box.y,box.w,box.h);clearPhotoReview(p)}}
+    endPhotoEdit(p,box?'Review redacted image. Repeat selection if needed.':'No area selected. Try again.');
+   },options);
+   canvas.addEventListener('pointercancel',()=>{if(p.drag)endPhotoEdit(p,'Selection cancelled.')},options);
+  }
+ }
  function capturePhoto(f){
   const p=activePhoto;if(!p||p.f!==f||!p.stream||!photoAllowed(f)||!f.elements.photoConsent.checked)return;
   const v=p.video;if(!v.videoWidth||!v.videoHeight||v.readyState<2){photoStatus(f,'Camera is not ready. Try again.');return}
   try{
    const frame=idPhotoFrame(v.videoWidth,v.videoHeight);
    if(!frame)throw Error('Invalid camera frame.');
-   p.canvas.width=frame.width;p.canvas.height=frame.height;
-   p.canvas.getContext('2d').drawImage(v,frame.sx,frame.sy,frame.sw,frame.sh,0,0,frame.width,frame.height);
-   p.capturedAt=new Date().toISOString();stopPhotoStream(p);
-   p.canvas.hidden=false;f.querySelector('[data-id-capture]').hidden=true;f.querySelector('[data-id-review]').hidden=false;f.elements.photoReviewed.checked=false;
-   photoStatus(f,'Review the image. Discard it and retake if any other personal details are visible.');
+   p.source.width=p.canvas.width=frame.width;p.source.height=p.canvas.height=frame.height;
+   p.source.getContext('2d').drawImage(v,frame.sx,frame.sy,frame.sw,frame.sh,0,0,frame.width,frame.height);
+   maskAllPhoto(p);p.capturedAt=new Date().toISOString();stopPhotoStream(p);
+   p.source.hidden=true;p.canvas.hidden=false;f.querySelector('[data-id-edit-frame]').hidden=false;f.querySelector('[data-id-tools]').hidden=false;f.querySelector('[data-id-capture]').hidden=true;f.querySelector('[data-id-review]').hidden=false;
+   wirePhotoSelection(p);photoTools(p);runIdOcr(p);
   }catch{discardPhoto(f,'Unable to capture a photo. Please retry.')}
  }
  function paymentPhoto(f,r){
   const p=activePhoto;if(!p||p.f!==f)return {bytes:null};
-  if(!p.capturedAt||!photoAllowed(f)||!f.elements.photoConsent.checked||!f.elements.photoReviewed.checked||!r.completedAt){photoStatus(f,'Complete the ride, confirm consent and review the image, or discard the camera/photo before saving.');return null}
+  if(!p.capturedAt||p.processing||p.editMode||!photoAllowed(f)||!f.elements.photoConsent.checked||!f.elements.photoReviewed.checked||!r.completedAt){photoStatus(f,'Complete the ride, confirm consent and review the image, or discard the camera/photo before saving.');return null}
   try{
    const encoded=p.canvas.toDataURL('image/jpeg',.88);
    if(!encoded.startsWith('data:image/jpeg;base64,'))throw Error('Unable to encode JPEG.');
@@ -616,9 +723,20 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   try{downloadBytes(prepared.bytes,'Dispute-Evidence-'+r.id+'-with-ID.pdf');notifyDebt('Evidence PDF created. Save it securely now; the app cannot recreate the ID image.')}
   catch{notifyDebt('Payment saved, but the evidence file could not be opened. The temporary photo was discarded.','error')}
  }
- function handlePhotoClick(e){const b=e.target.closest('[data-id-start],[data-id-capture],[data-id-discard]');if(!b)return;const f=b.closest('form');if(b.hasAttribute('data-id-start'))startPhoto(f);else if(b.hasAttribute('data-id-capture'))capturePhoto(f);else discardPhoto(f)}
+ function handlePhotoClick(e){
+  const b=e.target.closest('[data-id-start],[data-id-capture],[data-id-discard],[data-id-reveal],[data-id-mask],[data-id-reset],[data-id-edit-cancel],[data-id-skip]');if(!b)return;const f=b.closest('form');
+  if(b.hasAttribute('data-id-start'))startPhoto(f);else if(b.hasAttribute('data-id-capture'))capturePhoto(f);else if(b.hasAttribute('data-id-discard'))discardPhoto(f);
+  else{const p=activePhoto;if(!p||p.f!==f||!photoAllowed(f))return;
+   if(b.hasAttribute('data-id-reveal'))beginPhotoEdit(p,'reveal');
+   else if(b.hasAttribute('data-id-mask'))beginPhotoEdit(p,'mask');
+   else if(b.hasAttribute('data-id-reset')&&!p.processing&&!p.editMode){maskAllPhoto(p);photoStatus(f,'All areas masked. Reveal the name and portrait manually.')}
+   else if(b.hasAttribute('data-id-edit-cancel'))endPhotoEdit(p,'Selection cancelled.');
+   else if(b.hasAttribute('data-id-skip'))finishIdOcr(p,'OCR skipped. Reveal only the name and portrait manually.');
+  }
+ }
  function handlePhotoChange(e){if(e.target.name==='photoConsent'&&!e.target.checked)discardPhoto(e.target.form)}
  panel.addEventListener('click',handlePhotoClick);panel.addEventListener('change',handlePhotoChange);
+ panel.addEventListener('input',e=>{const p=activePhoto;if(p&&p.f===e.target.form&&p.capturedAt&&e.target.name==='cardholder'){stopOcr(p);maskAllPhoto(p);endPhotoEdit(p,'Cardholder name changed. Reveal only the correct name and portrait manually.')}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)discardPhoto()});
  window.addEventListener('pagehide',()=>discardPhoto());
  const clearIfHidden=()=>{if(activePhoto&&!photoAllowed(activePhoto.f))discardPhoto()};
