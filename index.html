@@ -774,7 +774,7 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
         </form>
       </div>
       <details id="rideRateDetails" class="ride-box" open>
-        <summary>Rate settings</summary>
+        <summary>Rate &amp; receipt settings</summary>
         <form id="rideRateForm">
           <div class="ride-grid">
             <label>Base fare ($)<input name="base" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></label>
@@ -783,7 +783,9 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
             <label>Minimum fare ($)<input name="minimum" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></label>
             <label>Transaction Processing Fee (%)<input name="cardFeeRate" type="number" inputmode="decimal" min="0" max="10" step=".01" value="3.5" required></label>
           </div>
-          <label>Driver / business name<input name="business" maxlength="100" placeholder="Shown on customer documents"></label>
+          <fieldset class="ride-identity"><legend>Receipt identity</legend><div class="ride-identity-toggle"><label><input type="radio" name="identityMode" value="driver" checked><span>Driver</span></label><label><input type="radio" name="identityMode" value="company"><span>Company</span></label></div></fieldset>
+          <label id="rideCompanyWrap" hidden>Company name<input name="business" maxlength="100" placeholder="Company name"></label>
+          <label>Driver name<input name="driver" maxlength="100" placeholder="Name shown on receipts" required></label>
           <p class="muted">Minimum fare applies before extra charges. Only apply a card fee permitted by your processor and card network; no surcharge on debit or prepaid cards.</p>
           <button class="secondary ride-wide" type="submit">Save rates</button>
         </form>
@@ -1857,6 +1859,14 @@ html body #bills .bill-inline-field input[type=date]::-webkit-calendar-picker-in
 #rides .ride-breakdown{font-size:12px;line-height:1.5;min-height:20px;margin-bottom:12px;text-align:center}
 #rides .ride-wide{width:100%;min-height:44px}
 #rides .ride-box+.ride-box.ride-history,#rides #rideBooking,#rides .ride-history{margin-top:12px}
+#rides .ride-identity{border:0;padding:0;margin:12px 0;min-width:0}
+#rides .ride-identity legend{margin-bottom:6px}
+#rides .ride-identity-toggle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#rides .ride-identity-toggle label{position:relative;margin:0;cursor:pointer}
+#rides .ride-identity-toggle input{position:absolute;opacity:0;width:1px;height:1px}
+#rides .ride-identity-toggle span{display:block;text-align:center;padding:10px;border:1px solid var(--border, #777);border-radius:8px}
+#rides .ride-identity-toggle input:checked+span{background:var(--accent, #78aeb4);color:#14232a;font-weight:700}
+#rides .ride-identity-toggle input:focus-visible+span{outline:2px solid currentColor;outline-offset:2px}
 #rides .ride-check{display:flex;align-items:center;gap:8px;margin:14px 0}
 #rides .ride-check input{margin:0;flex:none;width:18px;height:18px}
 #rides .ride-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
