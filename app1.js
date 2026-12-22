@@ -581,10 +581,22 @@ function openBill(i=-1,preset={}){
  f.elements.amount.value=rate?.amount??preset.amount??'';
  f.elements.shared.checked=rate?.shared===true;f.elements.fullAmount.value=rate?.shared?rate.fullAmount??rate.amount:'';
  f.elements.amountType.value=b?.amountType||preset.amountType||'fixed';
- const sharedFields=()=>{const plan=f.elements.amountType.value==='installment';f.elements.shared.disabled=plan;if(plan)f.elements.shared.checked=false;const shared=f.elements.shared.checked;f.querySelector('[data-full-amount]').hidden=!shared;f.elements.fullAmount.disabled=!shared;f.elements.fullAmount.required=shared;f.elements.amount.required=shared||f.elements.amountType.value!=='variable';f.querySelector('[data-own-label]').textContent=plan?'Payment amount':shared?'My share / estimate':'Amount / estimate';f.querySelector('[data-installment]').hidden=!plan;f.elements.planBalance.disabled=!plan;f.elements.planBalance.required=plan;f.elements.planInterest.disabled=!plan;const apr=plan&&f.elements.planInterest.value==='apr';f.querySelector('[data-plan-apr]').hidden=!apr;f.elements.planApr.disabled=!apr;f.elements.planApr.required=apr;};
+ const sharedFields=()=>{const plan=f.elements.amountType.value==='installment';f.elements.shared.disabled=plan;if(plan)f.elements.shared.checked=false;const shared=f.elements.shared.checked;f.querySelector('[data-full-amount]').hidden=!shared;f.elements.fullAmount.disabled=!shared;f.elements.fullAmount.required=shared;f.elements.amount.required=shared||f.elements.amountType.value!=='variable';f.querySelector('[data-own-label]').textContent=plan?'Payment amount':shared?'My share / estimate':'Amount / estimate';f.querySelector('[data-bill-shared-toggle]').hidden=plan;f.querySelector('[data-installment]').hidden=!plan;f.elements.planBalance.disabled=!plan;f.elements.planBalance.required=plan;f.elements.planInterest.disabled=!plan;const apr=plan&&f.elements.planInterest.value==='apr';f.querySelector('[data-plan-apr]').hidden=!apr;f.elements.planApr.disabled=!apr;f.elements.planApr.required=apr;};
  f.elements.planInterest.onchange=sharedFields;
  f.elements.shared.onchange=sharedFields;f.elements.amountType.onchange=sharedFields;sharedFields();
  f.elements.category.value=b?.category||preset.category||'personal';
+ // The segmented controls mirror the existing native form values, so the
+ // definition editor and its validation continue using the same data.
+ const choices=[...f.querySelectorAll('[data-bill-choice]')];
+ const refreshChoices=()=>choices.forEach(button=>button.setAttribute('aria-pressed',String(f.elements[button.dataset.billChoice].value===button.dataset.billValue)));
+ choices.forEach(button=>button.onclick=()=>{
+  const input=f.elements[button.dataset.billChoice];input.value=button.dataset.billValue;
+  if(button.dataset.billChoice==='amountType')sharedFields();
+  refreshChoices();
+ });
+ refreshChoices();
+ f.elements.amountType.onchange=()=>{sharedFields();refreshChoices()};
+ f.elements.category.onchange=refreshChoices;
  f.elements.start.value=selection?.date||preset.start||billISO(new Date());f.elements.start.readOnly=!!selection&&!selection.editable;
  f.elements.frequency.value=b?.frequency||preset.frequency||'monthly';
  const dueHelp=f.querySelector('[data-bill-definition-due-help]');dueHelp.hidden=!b;dueHelp.textContent=selection?.editable?(b.frequency==='once'?'Changes this unpaid bill’s due date.':'The next unpaid upcoming due date. Changing it shifts this and future unpaid occurrences.'):'Paid due dates can be corrected from the scheduled payment editor.';
