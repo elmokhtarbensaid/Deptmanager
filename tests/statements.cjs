@@ -314,3 +314,21 @@ assert.throws(()=>rides.disputePdf({...authorized,paidOn:null},temporaryPhoto),/
 assert.throws(()=>rides.disputePdf({...authorized,quote:cash},temporaryPhoto),/Invalid temporary ID photo/);
 assert.throws(()=>rides.disputePdf(authorized,{...temporaryPhoto,hex:'bad'}),/Invalid temporary ID photo/);
 console.log('PASS Optional temporary ID image is confined to completed paid card evidence PDF; ride and customer receipt unchanged');
+
+const paidSnapshot=JSON.stringify(authorized);
+const undone=rides.undoPayment(authorized);
+assert.equal(undone.paidOn,null);
+assert.equal(undone.cardPayment,undefined);
+assert.equal(undone.completedAt,authorized.completedAt);
+assert.deepEqual(undone.authorizations,authorized.authorizations);
+assert.equal(undone.quote.total,authorized.quote.total);
+assert.equal(undone.pickup,authorized.pickup);
+assert.equal(rides.documentTitle(undone),'Ride confirmation');
+assert.match(rides.message(undone),/Not paid/);
+assert.doesNotMatch(rides.message(undone),/0123/);
+assert.equal(JSON.stringify(authorized),paidSnapshot);
+assert.equal(rides.undoPayment(undone),null);
+assert.equal(rides.undoPayment({...paid,quote:cash}).paidOn,null);
+assert.equal(rides.undoPayment({...paid,quote:custom}).paidOn,null);
+assert.equal(rides.undoPayment({...undone,paidOn:'2026-12-23',cardPayment:tap}).paidOn,null);
+console.log('PASS Undo recorded ride payments for all methods, preserve ride and authorization, discard old payment metadata and leave originals unchanged');
