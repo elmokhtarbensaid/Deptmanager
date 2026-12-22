@@ -223,6 +223,7 @@ const appPrivacy=(()=>{
   const lockInput=$('#appUnlockCode'),lockError=$('#appUnlockError'),lockSubmit=$('#appUnlockSubmit');
   const setupError=$('#appUnlockSettingsError'),settingsBtn=$('#appLockSettingsBtn'),lockNowBtn=$('#appLockNowBtn');
   const protectedRoots=['header.topbar','#mainNav','main','#modal','#safeTopCover'];
+  let awaySince=null,awayTimer=null;
   let state='pending',activeUid=null,authSeen=false,offline=false,epoch=0,busy=false,signInAttempt=false;
   const read=(key)=>{try{return localStorage.getItem(key)}catch{return null}};
   const write=(key,value)=>{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)};
@@ -238,7 +239,7 @@ const appPrivacy=(()=>{
   function show(dialog){if(!dialog.open)dialog.showModal()}
   function close(dialog){if(dialog.open)dialog.close()}
   function setState(next){
-    state=next;epoch++;busy=false;lockSubmit.disabled=false;document.documentElement.dataset.appAccess=next;
+    clearAway();state=next;epoch++;busy=false;lockSubmit.disabled=false;document.documentElement.dataset.appAccess=next;
     for(const selector of protectedRoots)document.querySelectorAll(selector).forEach(el=>{el.inert=next!=='open'});
     $('#closeAuthBtn').hidden=next==='login';
     $('#closeAuthBtn').style.display=next==='login'?'none':'';
@@ -252,7 +253,7 @@ const appPrivacy=(()=>{
     settingsBtn.disabled=!activeUid||offline;
     settingsBtn.textContent=enabled?'Manage code':'Set code';
     lockNowBtn.hidden=!enabled;
-    $('#appLockStatus').textContent=enabled?'Enabled on this device':'Not enabled on this device';
+    $('#appLockStatus').textContent=enabled?'Enabled · locks after 5 minutes away or on reopening':'Not enabled on this device';
   }
   function requireLogin(message=''){
     activeUid=null;setState('login');$('#signOutBtn').style.display='none';
@@ -266,7 +267,7 @@ const appPrivacy=(()=>{
     $('#appUnlockOffline').hidden=!offline;
     show(lockDialog);lockInput.focus();
   }
-  function open(){setState('open')}
+  function open(){setState('open');if(document.visibilityState==='hidden')beginAway()}
   function authChanged(next){
     const previous=activeUid,first=!authSeen,explicit=signInAttempt;
     authSeen=true;offline=false;signInAttempt=false;
@@ -347,9 +348,24 @@ const appPrivacy=(()=>{
   lockNowBtn.onclick=lock;
   lockDialog.addEventListener('cancel',e=>e.preventDefault());
   loginDialog.addEventListener('cancel',e=>{if(state==='login')e.preventDefault()});
-  // Conceal financial information immediately when the app goes into the background.
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&state==='open'&&activeUid&&record())lock()});
-  window.addEventListener('pageshow',e=>{if(e.persisted&&state==='open'&&activeUid&&record())lock()});
+  // Background grace period uses elapsed wall time, even if the browser suspends timers.
+  function clearAway(){if(awayTimer!==null)clearTimeout(awayTimer);awayTimer=null;awaySince=null}
+  function eligible(){return state==='open'&&!!activeUid&&!!record()}
+  function checkAway(){
+    if(!eligible()||awaySince===null){clearAway();return}
+    const elapsed=Date.now()-awaySince;
+    if(elapsed>=300000||elapsed<0){clearAway();lock();return}
+    if(awayTimer!==null)clearTimeout(awayTimer);
+    awayTimer=setTimeout(checkAway,300000-elapsed);
+  }
+  function beginAway(){if(!eligible())return;if(awaySince===null)awaySince=Date.now();checkAway()}
+  function returnFromAway(){if(awaySince!==null)checkAway();clearAway()}
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')beginAway();else returnFromAway()});
+  window.addEventListener('blur',beginAway);
+  window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
+  // Navigation/closing is separate from ordinary backgrounding; a new document also starts locked.
+  window.addEventListener('pagehide',()=>{clearAway();if(eligible())lock()});
+  window.addEventListener('pageshow',e=>{if(e.persisted&&eligible())lock()});
   setState('pending');
   return {authChanged,unavailable,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
 })();
