@@ -124,6 +124,13 @@ test('New adjustment rule validates surges and final discounts without rewriting
  ctx.data.privateRides[0].quote.adjustmentAmount=-4.5;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
  ctx.data.privateRides[0].quote.adjustmentAmount=-5.98;ctx.data.privateRides[2].quote.adjustmentAmount=9;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
 });
+test('Rideshare discount-only rule preserves legacy surges but rejects new rideshare surges',()=>{
+ const base={id:'R-APP',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-23',miles:0,minutes:0};
+ const q={base:100,distance:0,duration:0,extra:10,minimumAdjustment:0,fareType:'rideshare',appFare:100,adjustmentRule:'mileage-hourly-surge-final-discount',adjustmentPercent:-10,adjustmentAmount:-11,total:99};
+ const old={...q,adjustmentRule:'distance-surge-final-discount',adjustmentPercent:20,adjustmentAmount:20,total:130};
+ ctx.data={cards:[],privateRides:[{...base,quote:q},{...base,id:'R-OLD-APP',quote:old}]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ctx.data.privateRides[1].quote.adjustmentRule=q.adjustmentRule;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
