@@ -343,6 +343,19 @@ for(const id of ['rideTier1','rideTier2']){
 }
 assert.match(ridesMarkup,/#rides #rideRateForm \.ride-tier\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 console.log('PASS compact paired tier fields, grouped rate settings, independent quote helper text');
+const ridePanel=ridesMarkup.split('<section id="rides"')[1].split('<section id="statements"')[0];
+assert.match(ridePanel,/<button[^>]*id="rideOpenRates"[^>]*aria-haspopup="dialog"/);
+assert.match(ridePanel,/<\/form>\s*<\/div>\s*<\/div>\s*<dialog id="rideRateDetails" aria-labelledby="rideRateTitle">/);
+assert.doesNotMatch(ridePanel,/<details id="rideRateDetails"/);
+assert.match(ridePanel,/<button id="rideCancelRates"[^>]*type="button"/);
+assert.match(ridesMarkup,/#rides \.ride-layout\{display:grid;grid-template-columns:minmax\(0,1fr\);/);
+const rideScript=fs.readFileSync('app6.js','utf8');
+assert.match(rideScript,/populateRates\(getRates\(\)\);\s*rateDialog.showModal\(\)/);
+assert.match(rideScript,/el\('rideCloseRates'\).onclick=el\('rideCancelRates'\).onclick=\(\)=>rateDialog.close\(\)/);
+assert.match(rideScript,/if\(savePatch\(\{rideRates:r\}\)\)\{clearBooking\(\);rateDialog.close\(\)\}/);
+assert.doesNotMatch(rideScript,/el\('rideRateDetails'\)\.open\s*=/);
+console.log('PASS quote occupies full width; settings open only by request and close on Cancel or successful save');
+
 const one={...tiers,mileageBrackets:{firstLimit:null,secondLimit:null,secondRate:2,thirdRate:1.5}};
 const two={...tiers,mileageBrackets:{firstLimit:40,secondLimit:null,secondRate:2,thirdRate:1.5}};
 const three={...tiers,mileageBrackets:{firstLimit:40,secondLimit:100,secondRate:2,thirdRate:1.5}};
