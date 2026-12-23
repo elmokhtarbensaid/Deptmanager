@@ -457,7 +457,7 @@ test('Info windows use current monthly and weekly workday counts, including sing
  assert.equal(m.weekDays,0);assert(h.daily[1].includes('0 workdays left this week'));assert(h.daily[1].includes('showing any immediate cash need'));assert(h.weekly[1].includes('0 workdays left this week'));
  api.openPlannerInfo('income',m);assert(nodes.get('#plannerInfoText').textContent.includes(m.monthDays+' workdays left this month'));
  context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;assert(!html.includes('workdays left'));assert.equal((html.match(/<strong>/g)||[]).length,7);
- for(const [,text] of Object.values(h))assert(text.length<350);
+ for(const [key,[,text]] of Object.entries(h))assert(text.length<(key==='daily'?550:350));
 });
 test('Grouped planner uses stacked sections, centered controls, a narrow layout and full-width desktop columns',()=>{
  const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-grouped-v184">([\s\S]*?)<\/style>/)?.[1];
@@ -694,5 +694,24 @@ test('Goals display calendar-day countdowns, due today, overdue and completed st
  assert.equal(api.goalDeadlineLabel({...g,current:3500}),'Goal reached');
  assert.equal(api.goalDeadlineLabel({...g,deadline:''}),'No deadline');
  assert.equal(api.goalDeadlineLabel({...g,deadline:'invalid'}),'No deadline');
+});
+test('Daily target info explains weekly average and cumulative earlier bill deadline using current values',()=>{
+ reset({bills:[bill('Credit card plan',170,'2026-12-23'),bill('Klarna',140.02,'2026-12-24')],goals:[{name:'Trip',target:791.54,current:0,deadline:'2026-12-27',contributions:[]}]},40.40);
+ now='2026-12-23';const m=api.monthTarget(),h=api.plannerExplanations(m).daily[1];
+ assert.equal(m.weekNeeded,1061.16);assert.equal(m.weekDays,5);assert.equal(m.daily,269.62);
+ assert(h.includes('$1061.16 ÷ 5 workdays = $212.24'));
+ assert(h.includes('Unpaid bills due through 2026-12-24: $310.02'));
+ assert(h.includes('Usable funds: $40.40'));assert(h.includes('Still needed: $269.62'));
+ assert(h.includes('Needed by 2026-12-23: $269.62 ÷ 1 workday = $269.62'));
+ assert(h.includes('Daily target: $269.62 (higher of the two targets).'));
+ api.openPlannerInfo('daily',m);assert.equal(nodes.get('#plannerInfoText').textContent,h);
+});
+test('Daily target info identifies the weekly average when deadline needs are lower',()=>{
+ reset({bills:[bill('Friday bill',100,'2026-12-25')],goals:[{target:900,current:0,deadline:'2026-12-27'}]},0);
+ now='2026-12-23';const m=api.monthTarget(),h=api.plannerExplanations(m).daily[1];
+ assert.equal(m.weekNeeded,1000);assert.equal(m.daily,200);assert.equal(m.priority,null);
+ assert(h.includes('$1000.00 ÷ 5 workdays = $200.00'));
+ assert(h.includes('$100.00 ÷ 2 workdays = $50.00'));
+ assert(h.includes('Daily target: $200.00'));
 });
 console.log(tests+' finance calculation tests passed.');
