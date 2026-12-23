@@ -141,7 +141,7 @@ test('Cents and available funds are calculated without binary rounding drift',()
 test('Payoff projection and unmet card minimum included once',()=>{
  reset({cards:[{id:'a',name:'Card',balance:1000,transactions:[{type:'payment',date:now,amount:20}],cycle:{due:new MockDate('2026-12-19T12:00:00'),remaining:100,satisfied:false}}]});
  context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:'2026-12-19',payment:60}];
- let w=api.weekModel();assert.equal(w.categories.debt,120);assert.equal(api.periodCoverage(w).billsGross,100);
+ let w=api.weekModel();assert.equal(w.categories.debt,100);assert.equal(api.periodCoverage(w).billsGross,100);
  context.window.payoffMinimumSchedule[0].payment=100;assert.equal(api.monthTarget().weekCoverage.billsGross,100);
 });
 test('Unpaid reimbursed bill survives schedule edit and does not leave cash permanently reserved',()=>{
@@ -655,5 +655,31 @@ test('First-of-next-month bills and credit plan are excluded from the current mo
  context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:'2027-01-01',payment:150},{cardId:'a',date:'2027-01-02',payment:200}];
  const before=JSON.stringify(state),m=api.monthTarget();assert.equal(m.required,0);assert.equal(m.remaining,0);assert.equal(m.billsGross,0);assert.equal(m.incomeNeeded,0);
  assert.equal(api.periodModel('monthly').categories.debt,0);assert.equal(JSON.stringify(state),before);
+});
+test('Linked cards show unpaid amounts, keep paid rows, and restore amounts when payment is undone',()=>{
+ const rent=bill('Limousine Car Rental',425,'2026-12-21',{category:'business'});
+ const pest=bill('Pest Control Monthly',43,'2026-12-21');
+ const flight=bill('Flight to Morocco',140.02,'2026-12-24');
+ const earlier=bill('Earlier overdue',50,'2026-12-20');
+ const next=bill('Next week',99,'2026-12-28');
+ reset({bills:[rent,pest,flight,earlier,next],cards:[{id:'a',name:'Card',balance:500,transactions:[{type:'payment',date:'2026-12-22',amount:30}]}]});
+ now='2026-12-23';context.window.dashboardPlan={key:'key'};context.window.payoffMinimumSchedule=[{cardId:'a',date:now,payment:170}];
+ assert.equal(api.weekModel().categories.personal,183.02);
+ assert.equal(api.weekModel().categories.business,425);
+ api.billSetPaid(rent,'2026-12-21',true,'2026-12-21');
+ api.billSetPaid(pest,'2026-12-21',true,'2026-12-21');
+ const w=api.weekModel();assert.equal(w.categories.personal,140.02);assert.equal(w.categories.business,0);assert.equal(w.categories.debt,170);
+ assert.equal(w.rows.filter(x=>x.paid).length,3);assert.equal(w.overdue.length,1);
+ assert.equal(api.periodModel('daily').categories.personal,0);
+ assert.equal(api.periodModel('monthly').categories.personal,289.02);
+ assert.equal(api.periodModel('yearly').categories.personal,289.02);
+ nodes.get('#plannerPeriod').value='weekly';
+ context.window.renderPlanner();const html=nodes.get('#expensesList').innerHTML;
+ assert(html.includes('Personal remaining</small><strong>$140.02'));
+ assert(html.includes('Business remaining</small><strong>$0.00'));
+ assert(html.includes('Credit cards remaining</small><strong>$170.00'));
+ assert(html.includes('Limousine Car Rental')&&html.includes('✓ Paid'));
+ api.billSetPaid(rent,'2026-12-21',false);
+ assert.equal(api.weekModel().categories.business,425);
 });
 console.log(tests+' finance calculation tests passed.');
