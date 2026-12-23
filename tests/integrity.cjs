@@ -114,6 +114,16 @@ test('Travel-time snapshots and exact elapsed adjustments validate and preserve 
  ctx.data.privateRides[0].quote.travelTimeAdjustment=9.8;ctx.data.privateRides[0].tripTiming.endedAt='2026-12-23T12:00:00.000Z';assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride travel time adjustment/);
  delete ctx.data.privateRides[0].tripTiming.endedAt;delete ctx.data.privateRides[0].quote.travelTimeAdjustment;ctx.data.privateRides[0].quote.total=40;vm.runInContext('normalize()',ctx);
 });
+test('New adjustment rule validates surges and final discounts without rewriting existing records',()=>{
+ const rates={base:5,mile:2,minute:0,minimum:20,travelTime:{enabled:true,includedMinutesPerMile:1.3,ratePerMinute:.7}};
+ const base={id:'R-FINAL-DISCOUNT',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-23',miles:20,minutes:0,pricingRates:rates,tripTiming:{startedAt:'2026-12-23T13:00:00.000Z',endedAt:'2026-12-23T13:40:00.000Z'}};
+ const q={base:5,distance:40,duration:0,extra:5,minimumAdjustment:0,fareType:'mileage',adjustmentRule:'distance-surge-final-discount',adjustmentPercent:-10,adjustmentAmount:-5.98,travelTimeAdjustment:9.8,total:53.82};
+ const old={...q,adjustmentPercent:-10,adjustmentAmount:-4.5,total:55.3};delete old.adjustmentRule;
+ const surge={...q,adjustmentPercent:20,adjustmentAmount:8,total:67.8};
+ ctx.data={cards:[],privateRides:[{...base,quote:q},{...base,id:'R-OLD',quote:old},{...base,id:'R-SURGE',quote:surge}]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ctx.data.privateRides[0].quote.adjustmentAmount=-4.5;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
+ ctx.data.privateRides[0].quote.adjustmentAmount=-5.98;ctx.data.privateRides[2].quote.adjustmentAmount=9;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
