@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync('app1.js','utf8'), billCode=original.slice(original.indexOf('function billISO('),original.indexOf('function renderBills('));
-const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,billDefinitionDue,billSetDefinitionDue,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo,dashboardMonthlyActivity,dashboardUpcoming,renderFinanceDashboard,billPlanConfiguration,billPlanBalance,billPlanProjection};');
+const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=plannerRender;','window.renderPlanner=plannerRender;window.test={periodModel,weekModel,monthTarget,periodCoverage,goalDeadlineLabel,availableFunds,cashLedger,cashLedgerBreakdown,goalPortion,reservedReimbursements,remainingWorkdays,bounds,debtBills,billRows,billSetPaid,saveBillOccurrence,billAmount,billFullAmount,billScheduledDate,billPaymentDateCorrections,billUseSavedPaymentDates,billValidateDefinitionEdit,billDefinitionDue,billSetDefinitionDue,manualFundsRecord,setManualFunds,plannerExplanations,openPlannerInfo,dashboardMonthlyActivity,dashboardUpcoming,renderFinanceDashboard,billPlanConfiguration,billPlanBalance,billPlanProjection};');
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
@@ -681,5 +681,18 @@ test('Linked cards show unpaid amounts, keep paid rows, and restore amounts when
  assert(html.includes('Limousine Car Rental')&&html.includes('✓ Paid'));
  api.billSetPaid(rent,'2026-12-21',false);
  assert.equal(api.weekModel().categories.business,425);
+});
+test('Goals display calendar-day countdowns, due today, overdue and completed status',()=>{
+ const g={name:'Trip Overseas',target:3500,current:317.23,deadline:'2027-01-13'};
+ reset({goals:[g]});now='2026-12-23';
+ assert.equal(api.goalDeadlineLabel(g),'21 days left');
+ context.window.renderPlanner();assert.match(nodes.get('#goalsList').innerHTML,/2027-01-13 · 21 days left/);
+ now='2027-01-12';assert.equal(api.goalDeadlineLabel(g),'1 day left');
+ now='2027-01-13';assert.equal(api.goalDeadlineLabel(g),'Due today');
+ now='2027-01-14';assert.equal(api.goalDeadlineLabel(g),'1 day overdue');
+ now='2027-01-16';assert.equal(api.goalDeadlineLabel(g),'3 days overdue');
+ assert.equal(api.goalDeadlineLabel({...g,current:3500}),'Goal reached');
+ assert.equal(api.goalDeadlineLabel({...g,deadline:''}),'No deadline');
+ assert.equal(api.goalDeadlineLabel({...g,deadline:'invalid'}),'No deadline');
 });
 console.log(tests+' finance calculation tests passed.');
