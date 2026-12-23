@@ -162,6 +162,24 @@ test('All statement entry points are centralized and all inline scripts compile'
  for(const kind of Object.keys(api.types))assert(html.includes('<option value="'+kind+'">'+api.types[kind]+'</option>'));
  assert(html.includes('id="financeStatementCard"'));assert(html.includes('id="billMonthsEvery"'));assert(fs.readFileSync('app6.js','utf8').includes("allLabel:'All recorded dates'"));assert(!html.includes('id="financeStatementPeriod"'));assert(!html.includes('id="financeStatementMonthsSummary"'));assert.match(html,/id="financeStatementType" class="secondary multi-filter-button"/);
 });
+test('Settings cards preserve all controls, theme persistence and account actions',()=>{
+ const html=fs.readFileSync('index.html','utf8'), markup=html.split('<section id="settings"')[1].split('</section></main>')[0];
+ for(const id of ['appLockSettings','appLockDelay','appLockDelayWrap','appLockDelayStatus','appBiometricWrap','appBiometricSetup','appBiometricStatus','appLockSettingsBtn','appLockNowBtn','debtTheme','settingsCheckUpdates','settingsApplyUpdate','releaseStatus','settingsInstalledBuild','syncNowBtn','accountBtn','settingsSignOutBtn','importJsonBtn','downloadBtn','jsonFileInput','openBtn','saveBtn','status','syncAccountInline']){
+  assert.equal(markup.split('id="'+id+'"').length,2,id);
+ }
+ for(const cls of ['settings-security','settings-appearance','settings-updates','settings-account'])assert(markup.includes(cls));
+ assert(!markup.includes('class="settings-row"'));assert(!markup.includes('settings-json-select'));
+ assert.match(markup,/id="settingsApplyUpdate"[^>]*hidden/);
+ assert.match(markup,/id="settingsToolbar" hidden/);
+ const script=html.split('<script id="settings-bindings-v241">')[1].split('</script>')[0];
+ const nodes=Object.fromEntries(['debtTheme','syncNowBtn','accountBtn','settingsSignOutBtn','signOutBtn'].map(k=>[k,{}]));
+ let watcher,clicked=0;nodes.signOutBtn.click=()=>clicked++;
+ const theme=new Map([['debt-theme','obsidian']]),ctx={user:{uid:'test'},document:{documentElement:{dataset:{}},getElementById:id=>nodes[id]},localStorage:{getItem:k=>theme.get(k),setItem:(k,v)=>theme.set(k,v)},MutationObserver:class{constructor(fn){watcher=fn}observe(){}}};
+ vm.runInNewContext(script,ctx);assert.equal(ctx.document.documentElement.dataset.debtTheme,'obsidian');
+ nodes.debtTheme.value='slate';nodes.debtTheme.onchange();assert.equal(theme.get('debt-theme'),'slate');assert.equal(ctx.document.documentElement.dataset.debtTheme,'slate');
+ assert.equal(nodes.accountBtn.hidden,true);assert.equal(nodes.syncNowBtn.hidden,false);assert.equal(nodes.settingsSignOutBtn.hidden,false);nodes.settingsSignOutBtn.onclick();assert.equal(clicked,1);
+ ctx.user=null;watcher();assert.equal(nodes.accountBtn.hidden,false);assert.equal(nodes.syncNowBtn.hidden,true);assert.equal(nodes.settingsSignOutBtn.hidden,true);
+});
 test('Nonconsecutive months and multiple bills filter independent due and payment dates',()=>{
  const options={type:'bills',months:['2027-01','2026-11','2026-11'],billIds:['prev','later','rental']};
  const m=api.collect(ctx.data,options,now);
