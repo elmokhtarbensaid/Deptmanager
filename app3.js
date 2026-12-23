@@ -34,7 +34,12 @@ function validateFinancialData(state){
   if(!r||!['base','mile','minute','minimum'].every(k=>fareValue(r[k])))return false;
   if(r.hourlyRate!=null&&(!fareValue(r.hourlyRate)||r.hourlyRate<=0||r.hourlyRate>100000)||r.defaultDiscount!=null&&(!fareValue(r.defaultDiscount)||r.defaultDiscount>100)||r.defaultAdjustment!=null&&!validAdjustment(r.defaultAdjustment))return false;
   const b=r.mileageBrackets;
-  return b==null||typeof b==='object'&&!Array.isArray(b)&&['firstLimit','secondLimit','secondRate','thirdRate'].every(k=>fareValue(b[k]))&&b.firstLimit>0&&b.secondLimit>b.firstLimit&&b.secondLimit<=10000&&b.secondRate<=r.mile&&b.thirdRate<=b.secondRate;
+  if(b==null)return true;
+  if(typeof b!=='object'||Array.isArray(b)||!fareValue(b.secondRate)||!fareValue(b.thirdRate))return false;
+  const {firstLimit:a,secondLimit:c,secondRate:y,thirdRate:z}=b;
+  if(a===null)return c===null;
+  if(!fareValue(a)||a>=10000||y>r.mile)return false;
+  return c===null||fareValue(c)&&c>a&&c<=10000&&z<=y;
  };
  if(state.rideRates!=null&&!validPricing(state.rideRates))throw Error('Invalid private ride mileage brackets. Original records are protected.');
  if(state.privateRides!=null&&!Array.isArray(state.privateRides))throw Error('Invalid private rides collection.');
