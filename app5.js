@@ -235,16 +235,14 @@ function plannerExplanations(m){
  const timingFor=x=>x?(()=>{return x.missed?'\nFunding deadline passed. Need '+money(x.need)+' now for bills due today or overdue.':x.workdays===0?'\nNeed '+money(x.need)+' by '+x.deadline+'; no workdays remain before this deadline.':'\nNeed '+money(x.need)+' by '+x.deadline+' for bills due '+x.due+'.';})():'';
  const timing=timingFor(m.timingGap);
  const peak=m.deadlinePeak;
- const average=m.weekDays?'1. Weekly average\n'+money(m.weekNeeded)+' ÷ '+m.weekDays+' workday'+(m.weekDays===1?'':'s')+' = '+money(m.weeklyDaily)+'\n'+week:'1. Weekly average\n'+week+' No workdays left this week; showing any immediate cash need.';
+ const workdays=n=>n+' workday'+(n===1?'':'s');
+ const average=m.weekDays?'Weekly average: '+money(m.weekNeeded)+' ÷ '+workdays(m.weekDays)+' = '+money(m.weeklyDaily):'Weekly average: no workdays left this week.';
  const deadline=peak?[
-  '2. Bill funding deadline',
-  'Unpaid bills due through '+peak.due+': '+money(peak.gross),
-  'Usable funds: '+money(peak.usable),
-  'Still needed: '+money(peak.need),
-  peak.missed?'Funding deadline passed. Needed now.':peak.workdays===0?'Needed by '+peak.deadline+'; no workdays remain before this deadline.': 'Needed by '+peak.deadline+': '+money(peak.need)+' ÷ '+peak.workdays+' workday'+(peak.workdays===1?'':'s')+' = '+money(dollars(peak.rate))
- ].join('\n'):'2. Bill funding deadline\nNo additional income needed for bill deadlines.';
- const result=m.daily===null?'Daily target: No workdays left.':'Daily target: '+money(m.daily)+(m.weeklyDaily!==null?' (higher of the two targets).':'.');
- const daily=[average,deadline,result,'Bills must be funded one day before the due date.'].join('\n\n');
+  'Bills through '+peak.due+': '+money(peak.gross)+(peak.usable<0?' + '+money(-peak.usable)+' cash shortfall':' − '+money(peak.usable)+' funds'),
+  peak.missed?'Funding deadline passed: '+money(peak.need)+' needed now.':peak.workdays===0?money(peak.need)+' needed by '+peak.deadline+'; no workdays remain before this deadline.':'By '+peak.deadline+': '+(peak.workdays>1?money(peak.need)+' ÷ '+workdays(peak.workdays)+' = '+money(dollars(peak.rate))+'/day':money(peak.need)+' (1 workday)')
+ ].join('\n'):'Bill deadlines: no extra income needed.';
+ const result=m.daily===null?'Daily target: no workdays left.':'Daily target: '+money(m.daily)+(m.weeklyDaily!==null?' (higher amount).':'.');
+ const daily=[average,deadline,result,'Bills must be funded 1 day early.'].join('\n');
  return {
   work:['Work schedule','Regular schedule: '+regularWorkdayLabel()+' · '+m.work+' workday'+(m.work===1?'':'s')+' per week.\n'+week+' '+month],
   monthly:['Monthly required','Bills due this month, plus overdue bills and this month’s savings.\nCovered: '+money(round(m.required-m.remaining))+' · Remaining: '+money(m.remaining)+'.'],
