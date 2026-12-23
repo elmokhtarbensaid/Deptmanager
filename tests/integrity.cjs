@@ -90,6 +90,14 @@ test('New fare methods and discounts validate without modifying saved quotes',()
  ctx.data.privateRides[0].quote.discountAmount=14;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride discount/);
  ctx.data.privateRides[0].quote.discountAmount=15;ctx.data.privateRides[1].quote.duration=89;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid hourly fare/);
 });
+test('Signed surge and discounts validate alongside old discount records',()=>{
+ const base={id:'R-SURGE',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',miles:0,minutes:0};
+ const q={base:100,distance:0,duration:0,extra:5,minimumAdjustment:0,fareType:'rideshare',appFare:100,adjustmentPercent:20,adjustmentAmount:20,total:125};
+ const d={...base,id:'R-DISC',quote:{...q,adjustmentPercent:-20,adjustmentAmount:-20,total:85}};
+ ctx.data={cards:[],privateRides:[{...base,quote:q},d]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ctx.data.privateRides[0].quote.adjustmentAmount=19;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
+ ctx.data.privateRides[0].quote.adjustmentAmount=20;ctx.data.privateRides[1].quote.adjustmentPercent=-101;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
