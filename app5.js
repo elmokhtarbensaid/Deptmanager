@@ -88,9 +88,8 @@ function goalPortion(g,a,z,now=today()){
  return goalPeriodRemaining(g,a,z,now);
 }
 function periodModel(type){
- const now=today(),[a,z]=bounds(type),billEnd=add(z,1);
- // Planning periods include tomorrow's first due date at their end. Dates
- // for actual income, savings and workdays retain the ordinary boundaries.
+ const now=today(),[a,z]=bounds(type),billEnd=z;
+ // Every view stops at its own period end; overdue unpaid bills still carry forward.
  const due=billRows(a,billEnd).map(x=>paidRow(x,now)),debt=debtBills(a,billEnd);
  const rows=[...due,...debt].sort((x,y)=>x.date.localeCompare(y.date));
  const overdue=billRows('0001-01-01',add(a,-1)).map(x=>paidRow(x,now)).filter(x=>!x.paid);
@@ -180,16 +179,14 @@ function periodCoverage(p,available=availableFunds(),reserved=reservedReimbursem
  return {required,remaining,sharedAdvance,reserved,allocated,available,usable,billsGross,billsGap,incomeNeeded,savingsLeft:p.savingsLeft};
 }
 function monthTarget(p=periodModel('monthly'),w=weekModel()){
- const now=today(),work=regularWorkdays().length,weekEnd=w.z,until=weekEnd<p.z?weekEnd:p.z;
- const monthDays=remainingWorkdays(now,p.z),weekDays=remainingWorkdays(now,weekEnd),monthWeekDays=remainingWorkdays(now,until);
+ const now=today(),work=regularWorkdays().length,weekEnd=w.z;
+ const monthDays=remainingWorkdays(now,p.z),weekDays=remainingWorkdays(now,weekEnd);
  const available=availableFunds(),reserved=reservedReimbursements(),monthly=periodCoverage(p,available,reserved);
- // Both models already cover the first due date of the next period.
- // Reuse them directly; extending the weekly horizon again would double count.
+ // Each target uses only obligations in its own period (plus overdue bills).
  const weekly=periodCoverage(w,available,reserved);
  const pace=monthDays?Math.ceil(cents(monthly.incomeNeeded)/monthDays):null;
- const paceWeek=pace===null?(weekEnd>=p.z?monthly.incomeNeeded:0):dollars(Math.min(cents(monthly.incomeNeeded),pace*monthWeekDays));
- const weekNeeded=Math.max(paceWeek,weekly.incomeNeeded);
- const baselineRate=weekDays?Math.ceil(cents(weekNeeded)/weekDays):pace??0;
+ const weekNeeded=weekly.incomeNeeded;
+ const baselineRate=weekDays?Math.ceil(cents(weekNeeded)/weekDays):0;
  let rate=baselineRate,timingGap=null,priority=null;
  const pending=[...w.rows.filter(x=>!x.paid),...w.overdue];
  // Cumulative cash requirements count each bill once and keep received
@@ -209,8 +206,8 @@ function monthTarget(p=periodModel('monthly'),w=weekModel()){
  // Rate may be higher than the weekly average so earlier bills can be
  // covered. A missed deadline or zero workdays is an immediate cash gap,
  // not a promise that the schedule can still meet the deadline.
- const daily=weekDays||rate>0?dollars(rate):pace===null?null:dollars(pace);
- return {...monthly,timingGap,priority,monthlyDaily:pace===null?null:dollars(pace),weekDays,monthDays,daily,weekNeeded,weekCoverage:weekly,paceWeek,work};
+ const daily=weekDays||rate>0?dollars(rate):weekNeeded>0?null:0;
+ return {...monthly,timingGap,priority,monthlyDaily:pace===null?null:dollars(pace),weekDays,monthDays,daily,weekNeeded,weekCoverage:weekly,work};
 }
 const tile=(name,amount)=>'<div class="bill-tile"><small>'+name+'</small><strong>'+money(amount)+'</strong></div>';
 const line=(name,amount,cls='')=>'<div class="finance-report-row"><span>'+name+'</span><strong class="'+cls+'">'+money(amount)+'</strong></div>';
@@ -225,15 +222,15 @@ function plannerExplanations(m){
  const cash=m.available===null?'No balance entered; targets use $0.':'Balance: '+money(m.available)+(m.reserved>0?' · Reserved: '+money(m.reserved)+' · Usable: '+money(m.usable):'')+'.'+(data.fundsBalance?.date?' Last updated '+data.fundsBalance.date+'.':'');
  const timingFor=x=>x?(()=>{return x.missed?'\nFunding deadline passed. Need '+money(x.need)+' now for bills due today or overdue.':x.workdays===0?'\nNeed '+money(x.need)+' by '+x.deadline+'; no workdays remain before this deadline.':'\nNeed '+money(x.need)+' by '+x.deadline+' for bills due '+x.due+'.';})():'';
  const timing=timingFor(m.timingGap);
- const daily=m.weekDays?'Income needed per workday. Bills must be funded one day before the due date.':m.monthDays?'No workdays left this week; showing the monthly daily target or immediate cash need.':'No scheduled workdays remain this month.';
+ const daily=m.weekDays?'Income needed per remaining workday for this week’s obligations. Bills must be funded one day before the due date.':'No workdays left this week; showing any immediate cash need.';
  return {
   work:['Work schedule','Regular schedule: '+regularWorkdayLabel()+' · '+m.work+' workday'+(m.work===1?'':'s')+' per week.\n'+week+' '+month],
-  monthly:['Monthly required','Bills due this month and on the first of next month, plus overdue bills and this month’s savings.\nCovered: '+money(round(m.required-m.remaining))+' · Remaining: '+money(m.remaining)+'.'],
-  remaining:['Remaining to cover','Unpaid bills (your share), planned card payments through the first of next month, and remaining savings before using available funds.'],
+  monthly:['Monthly required','Bills due this month, plus overdue bills and this month’s savings.\nCovered: '+money(round(m.required-m.remaining))+' · Remaining: '+money(m.remaining)+'.'],
+  remaining:['Remaining to cover','Unpaid bills (your share), planned card payments through the last day of this month, and remaining savings before using available funds.'],
   funds:['Available funds','Your manually entered bank balance. Recording income, bills, reimbursements or savings does not change it.\n'+cash],
-  income:['Income still needed','Additional income needed through the first of next month, after usable funds and including full unpaid shared bills.\n'+month+(m.sharedAdvance>0?'\nOthers’ share: '+money(m.sharedAdvance)+'.':'')],
-  daily:['Daily required income',daily+'\n'+week+(!m.weekDays&&m.monthDays?' '+month:'')+timingFor(m.priority||m.timingGap)],
-  weekly:['Remaining this week','Income still needed this week, including bills due next Monday (funded Sunday).\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing]
+  income:['Income still needed','Additional income needed through the last day of this month, after usable funds and including full unpaid shared bills.\n'+month+(m.sharedAdvance>0?'\nOthers’ share: '+money(m.sharedAdvance)+'.':'')],
+  daily:['Daily required income',daily+'\n'+week+timingFor(m.priority||m.timingGap)],
+  weekly:['Remaining this week','Income still needed this week, including bills due through Sunday, overdue bills and this week’s savings. Later periods are excluded.\n'+week+'\nBills gap: '+money(m.weekCoverage.billsGap)+' · Savings left: '+money(m.weekCoverage.savingsLeft)+'.'+timing]
  };
 }
 function openPlannerInfo(key,m){
@@ -321,15 +318,15 @@ function plannerRender(){
    metric('funds','Available funds',m.available===null?'Not set':money(m.available),'adjustFunds',m.available===null?'Set available funds':'Adjust available funds')+
    metric('income','Income still needed',money(m.incomeNeeded)))+
   group('targets','Income targets','<div class="planner-target-pair">'+
-   metric('daily','Daily required income',m.daily===null?(m.incomeNeeded?'No workdays left':money(0)):money(m.daily))+
+   metric('daily','Daily required income',m.daily===null?(m.weekNeeded?'No workdays left':money(0)):money(m.daily))+
    metric('weekly','Remaining this week',money(m.weekNeeded))+'</div>'+
    metric('work','Work schedule',m.work+(m.work===1?' day':' days'),'manageWorkSchedule','Manage work schedule'));
  q('#adjustFunds').onclick=adjustFunds;q('#manageWorkSchedule').onclick=openWorkSchedule;
  q('#plannerSummary').onclick=e=>{const b=e.target.closest('[data-planner-info]');if(b)openPlannerInfo(b.dataset.plannerInfo,m)};
  const note=q('.planner-target-note');if(note){note.textContent='';note.hidden=true}
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
- q('#plannerPeriodRange').textContent=range+' · Bills through '+p.billEnd;
- const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+(x.date>p.z?' · Fund by '+p.z:'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
+ q('#plannerPeriodRange').textContent=range;
+ const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
  q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal remaining',p.savingsLeft)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<h4>Overdue before this period · '+money(sum(p.overdue))+'</h4>'+p.overdue.map(billItem).join(''):'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)&&e.date<=today()).sort((x,y)=>y.e.date.localeCompare(x.e.date));
