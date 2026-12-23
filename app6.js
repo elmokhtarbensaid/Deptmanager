@@ -362,7 +362,13 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(!r||!valid(r.mile)||!valid(miles))return null;
   if(r.mileageBrackets==null)return r.mile;
   const {firstLimit:a,secondLimit:b,secondRate:y,thirdRate:z}=r.mileageBrackets;
-  if(![a,b,y,z].every(valid)||a<=0||b<=a||b>10000||y>r.mile||z>y)return null;
+  // Null limits represent the last active tier (unlimited). Legacy finite limits
+  // remain valid for historical quote snapshots even if above today's UI caps.
+  if(![y,z].every(valid))return null;
+  if(a===null)return b===null?r.mile:null;
+  if(!valid(a)||a>=10000||y>r.mile)return null;
+  if(b===null)return miles<=a?r.mile:y;
+  if(!valid(b)||b<=a||b>10000||z>y)return null;
   return miles<=a?r.mile:miles<=b?y:z;
  }
  function calculate(r,miles,minutes,extras=0){
@@ -374,6 +380,16 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   return Number.isFinite(total)?{base,distance,duration,extra,minimumAdjustment,total}:null;
  }
  const fareTypes={mileage:'Mileage',hourly:'Hourly',rideshare:'Rideshare app fare'};
+ // undefined = invalid entry; null = unlimited (JSON safe).
+ function parseMileageLimit(value,cap){
+  const text=String(value??'Unlimited').trim();
+  if(/^unlimited$/i.test(text))return null;
+  if(!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(text))return undefined;
+  const n=Number(text);return Number.isFinite(n)?(n>cap?null:n):undefined;
+ }
+ function followingMileageLimit(first,second){
+  return first!==null&&second!==null&&second<=first?Math.floor(first)+1:second;
+ }
  // Legacy discounts are positive reductions; new adjustments carry their actual sign.
  const adjustmentPercent=q=>q.adjustmentPercent??-(q.discountPercent||0);
  const adjustmentAmount=q=>q.adjustmentAmount??-(q.discountAmount||0);
@@ -502,7 +518,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   return pages;
  }
  function pdf(r){return window.financeStatements.buildPdf(receiptLayout(r))}
- window.rideQuotes={calculate,calculateFare,mileageRate,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
+ window.rideQuotes={calculate,calculateFare,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -593,11 +609,11 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    rates.elements.defaultAdjustment.value=r?.defaultAdjustment??-(r?.defaultDiscount||0);
    el('rideAdjustmentValue').defaultValue=r?.defaultAdjustment??-(r?.defaultDiscount||0);el('rideAdjustmentValue').value=r?.defaultAdjustment??-(r?.defaultDiscount||0);
    const brackets=r?.mileageBrackets;
-   rates.elements.firstLimit.value=brackets?.firstLimit??10;
-   rates.elements.secondLimit.value=brackets?.secondLimit??30;
+   rates.elements.firstLimit.value=brackets?brackets.firstLimit===null?"Unlimited":brackets.firstLimit:10;
+   rates.elements.secondLimit.value=brackets?brackets.secondLimit===null?"Unlimited":brackets.secondLimit:30;
    rates.elements.secondRate.value=brackets?.secondRate??r?.mile??'';
    rates.elements.thirdRate.value=brackets?.thirdRate??r?.mile??'';
-   updateMileageLabels();
+   updateMileageLabels(true);
    rates.elements.identityMode.value=r?.identityMode||(r?.business?'company':'driver');
    rates.elements.business.value=r?.business||'';
    rates.elements.driver.value=r?.driver||'';
@@ -618,21 +634,56 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const company=rates.elements.identityMode.value==='company';
   el('rideCompanyWrap').hidden=!company;rates.elements.business.disabled=!company;rates.elements.business.required=company;
  }
- function updateMileageLabels(){
-  const a=rates.elements.firstLimit.value,b=rates.elements.secondLimit.value;
-  el('rideSecondMileageFrom').textContent=a?'> '+a+' –':'> –';
-  el('rideThirdMileageFrom').textContent=b?'Over '+b+' mi':'Over second limit';
+ const limitFields=[{field:rates.elements.firstLimit,slider:el('rideFirstSlider'),cap:40},{field:rates.elements.secondLimit,slider:el('rideSecondSlider'),cap:100}];
+ function updateMileageLabels(adjustFollowing=false){
+  const [first,second]=limitFields;
+  const a=parseMileageLimit(first.field.value,first.cap);
+  let b=parseMileageLimit(second.field.value,second.cap);
+  first.field.setCustomValidity(a===undefined?'Enter a distance from 0 to 40, or Unlimited.':'');
+  if(a===undefined)return false;
+  first.field.value=a===null?'Unlimited':a;
+  first.slider.value=a===null?41:Math.round(a);
+  first.slider.setAttribute('aria-valuetext',a===null?'Unlimited':a+' miles');
+  const tier2=a!==null;
+  el('rideTier2').hidden=!tier2;second.field.disabled=!tier2;second.slider.disabled=!tier2;
+  rates.elements.secondRate.disabled=!tier2;
+  if(tier2&&adjustFollowing&&b!==undefined&&b!==null)b=followingMileageLimit(a,b);
+  const secondValid=!tier2||b!==undefined&&(b===null||b>a);
+  second.field.setCustomValidity(secondValid?'':'Enter a distance greater than '+a+' miles, or Unlimited.');
+  if(tier2){
+   el('rideSecondMileageFrom').textContent='Over '+a+' mi';
+   second.slider.min=Math.floor(a)+1;
+   if(secondValid){
+    second.field.value=b===null?'Unlimited':b;
+    second.slider.value=b===null?101:Math.max(Number(second.slider.min),Math.round(b));
+    second.slider.setAttribute('aria-valuetext',b===null?'Unlimited':b+' miles');
+   }
+  }
+  const tier3=tier2&&secondValid&&b!==null;
+  el('rideTier3').hidden=!tier3;rates.elements.thirdRate.disabled=!tier3;
+  if(tier3)el('rideThirdMileageFrom').textContent='Over '+b+' mi';
+  return secondValid;
  }
- rates.addEventListener('input',e=>{if(['firstLimit','secondLimit'].includes(e.target.name))updateMileageLabels()});
+ for(const [i,{field,slider}] of limitFields.entries()){
+  field.addEventListener('focus',()=>field.select());
+  field.addEventListener('input',()=>field.setCustomValidity(''));
+  field.addEventListener('change',()=>updateMileageLabels(i===0));
+  field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();updateMileageLabels(i===0);field.reportValidity();field.blur()}});
+  slider.addEventListener('input',()=>{field.value=slider.value;updateMileageLabels(i===0)});
+ }
  rates.addEventListener('change',e=>{if(e.target.name==='identityMode')syncIdentity()});
  rates.addEventListener('submit',e=>{
-  e.preventDefault();if(!canWrite()||!rates.reportValidity())return;
+  e.preventDefault();if(!canWrite())return;
+  const limitsValid=updateMileageLabels();if(!rates.reportValidity()||!limitsValid)return;
   const r={...Object.fromEntries(rateKeys.filter(k=>k!=='minute').map(k=>[k,Number(rates.elements[k].value)])),minute:0};
   if(rates.elements.hourlyRate.value!=='')r.hourlyRate=Number(rates.elements.hourlyRate.value);
   r.defaultAdjustment=Number(rates.elements.defaultAdjustment.value||0);
   if(!validAdjustment(r.defaultAdjustment)){notifyDebt('Surge/Discount must be a valid percentage of -100% or higher.','error');return}
   if(!rateKeys.every(k=>valid(r[k])))return;
-  r.mileageBrackets=Object.fromEntries(['firstLimit','secondLimit','secondRate','thirdRate'].map(k=>[k,Number(rates.elements[k].value)]));
+  const a=parseMileageLimit(rates.elements.firstLimit.value,40),b=a===null?null:parseMileageLimit(rates.elements.secondLimit.value,100);
+  const readRate=(field,fallback)=>field.value.trim()!==''&&valid(Number(field.value))?Number(field.value):fallback;
+  const y=readRate(rates.elements.secondRate,r.mile),z=readRate(rates.elements.thirdRate,y);
+  r.mileageBrackets={firstLimit:a,secondLimit:b,secondRate:y,thirdRate:z};
   if(mileageRate(r,1)===null){notifyDebt('Enter increasing mileage limits and rates that stay the same or decrease in each bracket.','error');return}
   r.business=rates.elements.business.value.trim();
   r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
