@@ -96,7 +96,10 @@ function periodModel(type){
  const legacyTotal=legacyAmount(a,z,billEnd),income=sum((data.incomes||[]).filter(x=>inRange(x.date,a,z)&&x.date<=now));
  const contributed=sum((data.goals||[]).flatMap(g=>g.contributions||[]).filter(c=>inRange(c.date,a,z)&&c.date<=now));
  const savingsLeft=sum(data.goals||[],g=>goalPortion(g,a,z,now)),goal=round(contributed+savingsLeft);
- const categories={personal:sum(rows.filter(x=>category(x.b)==='personal'&&x.b.category!=='debt')),business:sum(rows.filter(x=>category(x.b)==='business')),debt:sum(debt)};
+ // Linked bill cards show the unpaid portion of the selected period; overdue
+ // bills from earlier periods are listed separately below.
+ const unpaid=rows.filter(x=>!x.paid);
+ const categories={personal:sum(unpaid.filter(x=>category(x.b)==='personal'&&x.b.category!=='debt')),business:sum(unpaid.filter(x=>category(x.b)==='business')),debt:sum(unpaid.filter(x=>x.b.category==='debt'))};
  return {a,z,billEnd,rows,overdue,legacyTotal,goal,contributed,savingsLeft,income,categories};
 }
 function weekModel(){
@@ -327,7 +330,7 @@ function plannerRender(){
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
  q('#plannerPeriodRange').textContent=range;
  const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
- q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal',p.categories.personal)+tile('Business',p.categories.business)+tile('Credit cards',p.categories.debt)+tile('Savings goal remaining',p.savingsLeft)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<h4>Overdue before this period · '+money(sum(p.overdue))+'</h4>'+p.overdue.map(billItem).join(''):'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
+ q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal remaining',p.categories.personal)+tile('Business remaining',p.categories.business)+tile('Credit cards remaining',p.categories.debt)+tile('Savings goal remaining',p.savingsLeft)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<h4>Overdue before this period · '+money(sum(p.overdue))+'</h4>'+p.overdue.map(billItem).join(''):'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)&&e.date<=today()).sort((x,y)=>y.e.date.localeCompare(x.e.date));
  q('#oneTimeExpensesList').innerHTML=(incomeRows.map(({e,i})=>item(e.source,esc(e.date)+' · '+money(e.amount)+(e.note?' · '+esc(e.note):''),button('Edit','incomeEdit',i)+button('Delete','incomeDelete',i))).join('')||'<div class="planner-empty">No income recorded in this period.</div>')+'<div class="planner-income-total"><span>Total income received</span><strong>'+money(p.income)+'</strong></div>';
