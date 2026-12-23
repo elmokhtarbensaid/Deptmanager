@@ -98,6 +98,14 @@ test('Signed surge and discounts validate alongside old discount records',()=>{
  ctx.data.privateRides[0].quote.adjustmentAmount=19;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
  ctx.data.privateRides[0].quote.adjustmentAmount=20;ctx.data.privateRides[1].quote.adjustmentPercent=-101;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid ride surge/);
 });
+test('Unlimited mileage tiers and legacy finite pricing snapshots survive normalization',()=>{
+ const rates={base:5,mile:3,minute:0,minimum:20,business:'Example',mileageBrackets:{firstLimit:null,secondLimit:null,secondRate:4,thirdRate:5}};
+ const ride={id:'R-TIER',pickup:'A',dropoff:'B',customer:'',business:'',email:'',phone:'',date:'2026-12-22',miles:40,minutes:0,pricingRates:{base:5,mile:3,minute:0,minimum:20,mileageBrackets:{firstLimit:50,secondLimit:150,secondRate:2,thirdRate:1.5}},quote:{base:5,distance:120,duration:0,extra:0,minimumAdjustment:0,total:125}};
+ ctx.data={cards:[],rideRates:rates,privateRides:[ride]};const before=JSON.stringify(ctx.data.privateRides);vm.runInContext('normalize()',ctx);assert.equal(JSON.stringify(ctx.data.privateRides),before);
+ ctx.data.rideRates.mileageBrackets={firstLimit:0,secondLimit:null,secondRate:2,thirdRate:5};vm.runInContext('normalize()',ctx);
+ ctx.data.rideRates.mileageBrackets={firstLimit:40,secondLimit:100,secondRate:2,thirdRate:1.5};vm.runInContext('normalize()',ctx);
+ ctx.data.rideRates.mileageBrackets.firstLimit=null;assert.throws(()=>vm.runInContext('normalize()',ctx),/Invalid private ride mileage brackets/);
+});
 (async()=>{
  // Mock transactional writes; never connect to Firebase.
  let current={revision:2,payload:JSON.stringify({cards:[{name:'NEW REMOTE'}]}),updatedAt:0},backups=[],writes=0;
