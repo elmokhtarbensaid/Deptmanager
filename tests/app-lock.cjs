@@ -10,7 +10,7 @@ class Element{
 }
 const storage=new Map(),nodes=new Map(),get=selector=>{if(!nodes.has(selector))nodes.set(selector,new Element);return nodes.get(selector)};
 const document={documentElement:{dataset:{}},visibilityState:'visible',listeners:{},querySelectorAll:s=>[get(s)],addEventListener(name,fn){this.listeners[name]=fn}};
-const window={listeners:{},addEventListener(name,fn){this.listeners[name]=fn}};
+const window={PFM_TEST_MODE:false,listeners:{},addEventListener(name,fn){this.listeners[name]=fn}};
 const localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 let now=Date.now(),timerId=0;const timers=new Map();class TestDate extends Date{static now(){return now}}
 const ctx={console,crypto:webcrypto,TextEncoder,Uint8Array,document,window,localStorage,location:{hostname:'example.test',origin:'https://example.test'},Date:TestDate,setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timers.delete(id),$:get,confirm:()=>true,auth:{},fb:{signOut:async()=>api.authChanged(null)}};
@@ -52,8 +52,44 @@ const setup=async (a,b)=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNe
  // Offline with a prior signed-in session keeps the privacy screen.
  const disconnected=vm.runInNewContext(block+'\nappPrivacy',{...ctx});disconnected.unavailable();state('lock');assert(get('#appUnlockSignIn').disabled);await submit('739159');state('open');
  // Once online and unlocked again, turning off lock removes only the code verifier.
- disconnected.authChanged(account);state('lock');await submit('739159');state('open');get('#appLockSettingsBtn').onclick();get('#appUnlockRemove').onclick();assert(!storage.has(key));state('open');assert.equal(storage.get(financialKey),'SENTINEL: financial data must not change');
+ disconnected.authChanged(account);state('lock');await submit('739159');state('open');get('#appLockSettingsBtn').onclick();await get('#appUnlockRemove').onclick();assert(!storage.has(key));state('open');assert.equal(storage.get(financialKey),'SENTINEL: financial data must not change');
  assert.match(html,/<html data-app-access="pending">/);assert.match(html,/id="appUnlockDialog"/);assert.match(html,/filter:blur\(18px\)/);assert.match(html,/id="appLockSettingsBtn"/);
  assert.match(source,/user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged\(next\)/);
+ // Two independent browser caches with a shared owner-scoped Firestore policy.
+ const docs=new Map(),listeners=new Map();let network=true;
+ const snap=(path,metadata={fromCache:false,hasPendingWrites:false})=>({exists:()=>docs.has(path),data:()=>docs.get(path),metadata});
+ const emit=path=>{for(const f of listeners.get(path)||[])f(snap(path));};
+ const cloud={
+  doc:(_db,...parts)=>parts.join('/'),serverTimestamp:()=>({server:true}),
+  getDocFromServer:async path=>{if(!network)throw Error('offline');return snap(path)},
+  onSnapshot:(path,options,f)=>{assert(options.includeMetadataChanges);if(!listeners.has(path))listeners.set(path,new Set);listeners.get(path).add(f);return()=>listeners.get(path).delete(f)},
+  runTransaction:async(_db,fn)=>{if(!network)throw Error('offline');let change;const result=await fn({get:async p=>snap(p),set:(p,value)=>{change=[p,value]}});if(change){docs.set(...change);emit(change[0])}return result},
+  signOut:async()=>{}
+ };
+ function device(initial=new Map()){
+  const elements=new Map(),get=s=>{if(!elements.has(s))elements.set(s,new Element);return elements.get(s)};
+  const document={documentElement:{dataset:{}},visibilityState:'visible',querySelectorAll:s=>[get(s)],addEventListener(){}};
+  const window={addEventListener(){}};
+  const localStorage={getItem:k=>initial.get(k)??null,setItem:(k,v)=>initial.set(k,v),removeItem:k=>initial.delete(k)};
+  const api=vm.runInNewContext(block+'\nappPrivacy',{...ctx,document,window,localStorage,$:get,fb:cloud,db:{},auth:{currentUser:account}});
+  return {api,get,initial,state:()=>document.documentElement.dataset.appAccess,setup:async code=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNew').value=code;get('#appUnlockConfirm').value=code;await get('#appUnlockSettingsForm').onsubmit({preventDefault})},unlock:async code=>{get('#appUnlockCode').value=code;await get('#appUnlockForm').onsubmit({preventDefault})}};
+ }
+ const path='users/'+uid+'/privacy/lock';
+ const pc=device(new Map([[key,JSON.stringify({...record,delayMinutes:3})],[financialKey,'PC DATA']]));
+ await pc.api.authChanged(account);assert.equal(pc.state(),'lock');assert.equal(docs.get(path).hash,record.hash);assert.equal(docs.get(path).revision,1);
+ await pc.unlock('012345');assert.equal(pc.state(),'open');
+ const phone=device(new Map([[key,JSON.stringify({...record,salt:'a'.repeat(32),hash:'b'.repeat(64),delayMinutes:9,biometric:{id:'local',key:'local'}})],[financialKey,'PHONE DATA']]));
+ await phone.api.authChanged(account);assert.equal(phone.state(),'lock');await phone.unlock('012345');assert.equal(phone.state(),'open');
+ assert.equal(JSON.parse(phone.initial.get(key)).delayMinutes,9);assert.equal(JSON.parse(phone.initial.get(key)).biometric.id,'local');
+ await pc.setup('987654');assert.equal(pc.state(),'open');assert.equal(phone.state(),'lock');assert.equal(docs.get(path).revision,2);
+ await phone.unlock('012345');assert.equal(phone.state(),'lock');await phone.unlock('987654');assert.equal(phone.state(),'open');
+ assert(!JSON.stringify(docs.get(path)).includes('987654'));assert.deepEqual(Object.keys(docs.get(path)).sort(),['enabled','hash','revision','salt','updatedAt']);
+ const tablet=device();await tablet.api.authChanged(account);assert.equal(tablet.state(),'lock');await tablet.unlock('987654');assert.equal(tablet.state(),'open');
+ network=false;const offlineDevice=device(phone.initial);await offlineDevice.api.authChanged(account);assert.equal(offlineDevice.state(),'lock');await offlineDevice.unlock('987654');assert.equal(offlineDevice.state(),'open');
+ const unknown=device();await unknown.api.authChanged(account);assert.equal(unknown.state(),'pending');network=true;
+ pc.get('#appLockSettingsBtn').onclick();await pc.get('#appUnlockRemove').onclick();assert.equal(docs.get(path).enabled,false);assert.equal(docs.get(path).revision,3);assert(!phone.initial.has(key));assert(!tablet.initial.has(key));
+ const old=device(new Map([[key,JSON.stringify(record)]]));await old.api.authChanged(account);assert.equal(old.state(),'open');assert(!old.initial.has(key));assert.equal(docs.get(path).revision,3);
+ assert.equal(pc.initial.get(financialKey),'PC DATA');assert.equal(phone.initial.get(financialKey),'PHONE DATA');
+ console.log('PASS: account migration, cross-device code change and removal, offline cache, device-specific settings, and unchanged financial records');
  console.log('PASS: app lock setup, validation, salted code, state transitions, cooldown, recovery, restored sessions, offline, disable and unchanged financial storage');
 })().catch(e=>{console.error(e);process.exitCode=1});
