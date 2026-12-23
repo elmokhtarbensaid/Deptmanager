@@ -313,11 +313,11 @@ const aEdit=rides.reviseRide(aRide,{pickup:'A',dropoff:'B',miles:0,minutes:0,ext
 assert.equal(aEdit.quote.total,165.6);assert.match(rides.message(aEdit),/Rideshare app fare: \$200\.00/);assert.match(rides.message(aEdit),/Discount \(20%\): -\$40\.00/);
 assert.match(Buffer.from(rides.pdf(aEdit)).toString(),/Rideshare app fare/);
 const surge=rides.calculateFare(configured,'rideshare',0,0,5,100,20);
-assert.equal(surge.adjustmentAmount,20);assert.equal(surge.total,125);
-assert.equal(rides.applyPayment(surge,'credit','',3.5).total,129.38);
+assert.equal(surge.adjustmentAmount,0);assert.equal(surge.adjustmentPercent,0);assert.equal(surge.total,105);
+assert.equal(rides.applyPayment(surge,'credit','',3.5).total,108.68);
 assert.equal(rides.calculateFare(configured,'hourly',0,90,0,0,20).total,108);
 assert.equal(rides.calculateFare(configured,'mileage',20,90,0,0,20).total,53);
-const surgedRide={...aRide,quote:rides.applyPayment(surge,'cash')};
+const surgedRide={...hRide,quote:rides.applyPayment(rides.calculateFare(configured,'hourly',0,100,5,0,20),'cash')};
 assert.match(rides.message(surgedRide),/Surge \(20%\): \+\$20\.00/);
 assert.match(Buffer.from(rides.pdf(surgedRide)).toString(),/Surge/);
 const legacyQuote={...discountedCard};delete legacyQuote.adjustmentPercent;delete legacyQuote.adjustmentAmount;delete legacyQuote.adjustmentRule;
@@ -408,5 +408,19 @@ assert(rows.indexOf('Extra charges')<rows.indexOf('Discount (10%)'));assert(rows
 assert.equal(rows.filter(r=>r==='Extra charges').length,1);
 assert.equal(rides.calculateFare({...exampleRates,minimum:40},'mileage',1,0,10,0,20).total,50.6);
 assert.equal(rides.calculateFare(configured,'hourly',0,60,10,0,-10).total,63);
-assert.equal(rides.calculateFare(configured,'rideshare',0,0,10,100,20).total,130);
+assert.equal(rides.calculateFare(configured,'rideshare',0,0,10,100,20).total,110);
 console.log('PASS distance-only surge, full-fare discount, time recalculation, fee changes and receipt order');
+
+const noSurge=rides.calculateFare(configured,'rideshare',0,0,10,100,50);
+assert.equal(noSurge.adjustmentPercent,0);assert.equal(noSurge.adjustmentAmount,0);assert.equal(noSurge.total,110);
+const noSurgeRide={...aRide,quote:rides.applyPayment(noSurge,'cash')};
+assert.doesNotMatch(rides.message(noSurgeRide),/Surge/);
+const rideshareDiscount=rides.calculateFare(configured,'rideshare',0,0,10,100,-10);
+assert.equal(rideshareDiscount.adjustmentAmount,-11);assert.equal(rideshareDiscount.total,99);
+assert.equal(rides.applyPayment(rideshareDiscount,'credit','',3.5).total,102.47);
+const pastSurge={...aRide,quote:rides.applyPayment({...noSurge,adjustmentRule:'distance-surge-final-discount',adjustmentPercent:20,adjustmentAmount:20,total:130},'cash')};
+assert.equal(pastSurge.quote.total,130);assert.equal(rides.applyPayment(pastSurge.quote,'cash').total,130);
+const newFare=rides.reviseRide(pastSurge,{pickup:'A',dropoff:'B',miles:0,minutes:0,extras:10,appFare:100,adjustmentPercent:20},configured);
+assert.equal(newFare.quote.total,110);assert.equal(newFare.quote.adjustmentPercent,0);
+assert.match(ridesMarkup,/id="rideAdjustmentLabel"/);
+console.log('PASS rideshare ignores positive surge, discounts total, preserves historical quotes and reprices revised rides');
