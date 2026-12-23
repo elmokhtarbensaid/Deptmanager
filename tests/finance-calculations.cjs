@@ -402,7 +402,7 @@ test('Planner cards show title and value only; all operational details remain in
  const m=api.monthTarget();assert(m.timingGap);context.window.renderPlanner();
  const html=nodes.get('#plannerSummary').innerHTML;
  for(const detail of ['Reserved ','Unreserved ','Last updated','Others’ share','workdays left','Bills gap','Savings left','Monday – Sunday','schedule-card-icon'])assert(!html.includes(detail),detail);
- const help=api.plannerExplanations(m);assert(help.work[1].includes('Monday – Sunday'));assert(help.funds[1].includes('Reserved: $300.00'));assert(help.daily[1].includes('workdays left this week'));assert(help.weekly[1].includes('Bills gap:'));assert(help.weekly[1].includes('Funding deadline passed'));
+ const help=api.plannerExplanations(m);assert(help.work[1].includes('Monday – Sunday'));assert(help.funds[1].includes('Reserved: $300.00'));assert(help.daily[1].includes('3 workdays'));assert(help.weekly[1].includes('Bills gap:'));assert(help.weekly[1].includes('Funding deadline passed'));
  assert.equal(nodes.get('.planner-target-note').hidden,true);
  assert.equal(api.availableFunds(),523.50);
 });
@@ -452,12 +452,12 @@ test('One-time unpaid date changes preserve key; paid one-time date is protected
 test('Info windows use current monthly and weekly workday counts, including singular and zero',()=>{
  const d=reset({bills:[bill('Rent',1000,'2026-12-18')]});d.workDateOverrides={'2026-12-19':false,'2026-12-20':false};
  let m=api.monthTarget(),h=api.plannerExplanations(m);
- assert.equal(m.weekDays,1);assert(h.income[1].includes(m.monthDays+' workdays left this month'));assert(h.daily[1].includes('1 workday left this week'));assert(h.weekly[1].includes('1 workday left this week'));
+ assert.equal(m.weekDays,1);assert(h.income[1].includes(m.monthDays+' workdays left this month'));assert(h.daily[1].includes('÷ 1 workday ='));assert(h.weekly[1].includes('1 workday left this week'));
  d.workDateOverrides[now]=false;m=api.monthTarget();h=api.plannerExplanations(m);
- assert.equal(m.weekDays,0);assert(h.daily[1].includes('0 workdays left this week'));assert(h.daily[1].includes('showing any immediate cash need'));assert(h.weekly[1].includes('0 workdays left this week'));
+ assert.equal(m.weekDays,0);assert(h.daily[1].includes('no workdays left this week'));assert(h.daily[1].includes('needed now'));assert(h.weekly[1].includes('0 workdays left this week'));
  api.openPlannerInfo('income',m);assert(nodes.get('#plannerInfoText').textContent.includes(m.monthDays+' workdays left this month'));
  context.window.renderPlanner();const html=nodes.get('#plannerSummary').innerHTML;assert(!html.includes('workdays left'));assert.equal((html.match(/<strong>/g)||[]).length,7);
- for(const [key,[,text]] of Object.entries(h))assert(text.length<(key==='daily'?550:350));
+ for(const [,text] of Object.values(h))assert(text.length<350);
 });
 test('Grouped planner uses stacked sections, centered controls, a narrow layout and full-width desktop columns',()=>{
  const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style id="planner-grouped-v184">([\s\S]*?)<\/style>/)?.[1];
@@ -700,10 +700,10 @@ test('Daily target info explains weekly average and cumulative earlier bill dead
  now='2026-12-23';const m=api.monthTarget(),h=api.plannerExplanations(m).daily[1];
  assert.equal(m.weekNeeded,1061.16);assert.equal(m.weekDays,5);assert.equal(m.daily,269.62);
  assert(h.includes('$1061.16 ÷ 5 workdays = $212.24'));
- assert(h.includes('Unpaid bills due through 2026-12-24: $310.02'));
- assert(h.includes('Usable funds: $40.40'));assert(h.includes('Still needed: $269.62'));
- assert(h.includes('Needed by 2026-12-23: $269.62 ÷ 1 workday = $269.62'));
- assert(h.includes('Daily target: $269.62 (higher of the two targets).'));
+ assert(h.includes('Bills through 2026-12-24: $310.02 − $40.40 funds'));
+ assert(h.includes('By 2026-12-23: $269.62 (1 workday)'));
+ assert(h.includes('Daily target: $269.62 (higher amount).'));
+ assert(h.split('\n').length<=5);assert(h.length<240);
  api.openPlannerInfo('daily',m);assert.equal(nodes.get('#plannerInfoText').textContent,h);
 });
 test('Daily target info identifies the weekly average when deadline needs are lower',()=>{
