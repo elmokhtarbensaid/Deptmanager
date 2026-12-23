@@ -29,9 +29,10 @@ function validateFinancialData(state){
  const validReceiptIdentity=r=>r.identityMode==null||(['driver','company'].includes(r.identityMode)&&typeof r.driver==='string'&&!!r.driver.trim()&&r.driver.length<=100&&(r.identityMode==='driver'||typeof r.business==='string'&&!!r.business.trim()&&r.business.length<=100));
  const fareValue=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
  if(state.rideRates!=null&&(!validReceiptIdentity(state.rideRates)||!['base','mile','minute','minimum'].every(k=>fareValue(state.rideRates[k]))||typeof state.rideRates.business!=='string'||state.rideRates.cardFeeRate!=null&&(!fareValue(state.rideRates.cardFeeRate)||state.rideRates.cardFeeRate>10)))throw Error('Invalid private ride rates.');
+ const validAdjustment=n=>typeof n==='number'&&Number.isFinite(n)&&n>=-100&&Number.isSafeInteger(Math.round(n*100));
  const validPricing=r=>{
   if(!r||!['base','mile','minute','minimum'].every(k=>fareValue(r[k])))return false;
-  if(r.hourlyRate!=null&&(!fareValue(r.hourlyRate)||r.hourlyRate<=0||r.hourlyRate>100000)||r.defaultDiscount!=null&&(!fareValue(r.defaultDiscount)||r.defaultDiscount>100))return false;
+  if(r.hourlyRate!=null&&(!fareValue(r.hourlyRate)||r.hourlyRate<=0||r.hourlyRate>100000)||r.defaultDiscount!=null&&(!fareValue(r.defaultDiscount)||r.defaultDiscount>100)||r.defaultAdjustment!=null&&!validAdjustment(r.defaultAdjustment))return false;
   const b=r.mileageBrackets;
   return b==null||typeof b==='object'&&!Array.isArray(b)&&['firstLimit','secondLimit','secondRate','thirdRate'].every(k=>fareValue(b[k]))&&b.firstLimit>0&&b.secondLimit>b.firstLimit&&b.secondLimit<=10000&&b.secondRate<=r.mile&&b.thirdRate<=b.secondRate;
  };
@@ -65,10 +66,14 @@ function validateFinancialData(state){
    if(fare.fareType==='hourly'&&(!fareValue(fare.hourlyRate)||fare.hourlyRate<=0||fare.hourlyRate>100000||r.minutes<=0||fare.base!==0||fare.distance!==0||fare.minimumAdjustment!==0||cents(fare.duration)!==Math.round(cents(r.minutes)*cents(fare.hourlyRate)/6000)))throw Error('Invalid hourly fare.');
    if(fare.fareType==='rideshare'&&(!fareValue(fare.appFare)||fare.appFare<=0||fare.base!==fare.appFare||fare.distance!==0||fare.duration!==0||fare.minimumAdjustment!==0))throw Error('Invalid rideshare fare.');
    const gross=['base','distance','duration','minimumAdjustment'].reduce((sum,k)=>sum+cents(fare[k]),0);
-   if(!fareValue(fare.discountPercent)||fare.discountPercent>100||!fareValue(fare.discountAmount)||cents(fare.discountAmount)!==Math.round(gross*cents(fare.discountPercent)/10000))throw Error('Invalid ride discount.');
-  }else if(fare.discountAmount!=null||fare.discountPercent!=null)throw Error('Invalid legacy ride discount.');
+   if(fare.adjustmentPercent!=null||fare.adjustmentAmount!=null){
+    const p=fare.adjustmentPercent,a=fare.adjustmentAmount;
+    if(fare.discountPercent!=null||fare.discountAmount!=null||!validAdjustment(p)||typeof a!=='number'||!Number.isFinite(a)||cents(a)!==Math.sign(p)*Math.round(gross*Math.abs(cents(p))/10000))throw Error('Invalid ride surge/discount.');
+   }else if(!fareValue(fare.discountPercent)||fare.discountPercent>100||!fareValue(fare.discountAmount)||cents(fare.discountAmount)!==Math.round(gross*cents(fare.discountPercent)/10000))throw Error('Invalid ride discount.');
+  }else if(fare.discountAmount!=null||fare.discountPercent!=null||fare.adjustmentAmount!=null||fare.adjustmentPercent!=null)throw Error('Invalid legacy ride discount.');
 
-  const q=r.quote,subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0)-Math.round((q.discountAmount||0)*100);
+  const q=r.quote,subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0)+Math.round((q.adjustmentAmount??-(q.discountAmount||0))*100);
+  if(!Number.isSafeInteger(subtotal)||subtotal<0)throw Error('Invalid ride subtotal.');
   let adjustment=0;
   if(q.method!=null){
    if(!['cash','credit','custom'].includes(q.method)||typeof q.customMethod!=='string'||q.method==='custom'&&(!q.customMethod.trim()||q.customMethod.length>60)||!fareValue(q.processingRate)||q.processingRate>10||!fareValue(q.processingFee)||!fareValue(q.cashRounding))throw Error('Invalid ride payment method. Original records are protected.');
