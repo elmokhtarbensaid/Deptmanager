@@ -67,7 +67,14 @@ function validateFinancialData(state){
    }
   }
   const fare=r.quote,cents=n=>Math.round(n*100);
-  if(r.tripTiming!=null){
+  if(r.tripTiming!=null&&fare.fareType==='hourly'){
+   const t=r.tripTiming;
+   if(!validTimestamp(t.startedAt)||fare.travelTimeAdjustment!=null)throw Error('Invalid hourly trip start.');
+   if(t.endedAt!=null){
+    const minutes=Math.round((Date.parse(t.endedAt)-Date.parse(t.startedAt))/600)/100;
+    if(!validTimestamp(t.endedAt)||minutes<=0||minutes>100000||minutes!==r.minutes)throw Error('Invalid hourly duration.');
+   }
+  }else if(r.tripTiming!=null){
    const t=r.tripTiming,rate=r.pricingRates?.travelTime;
    if(!t||fare.fareType!=='mileage'||rate?.enabled!==true||!validTimestamp(t.startedAt)||t.endedAt!=null&&!validTimestamp(t.endedAt))throw Error('Invalid ride trip timestamps.');
    if(t.endedAt!=null){
