@@ -33,6 +33,8 @@ function validateFinancialData(state){
  const validPricing=r=>{
   if(!r||!['base','mile','minute','minimum'].every(k=>fareValue(r[k])))return false;
   if(r.hourlyRate!=null&&(!fareValue(r.hourlyRate)||r.hourlyRate<=0||r.hourlyRate>100000)||r.defaultDiscount!=null&&(!fareValue(r.defaultDiscount)||r.defaultDiscount>100)||r.defaultAdjustment!=null&&!validAdjustment(r.defaultAdjustment))return false;
+  const t=r.travelTime;
+  if(t!=null&&(!t||typeof t.enabled!=='boolean'||!fareValue(t.includedMinutesPerMile)||t.includedMinutesPerMile>1000||!fareValue(t.ratePerMinute)||t.ratePerMinute>1000))return false;
   const b=r.mileageBrackets;
   if(b==null)return true;
   if(typeof b!=='object'||Array.isArray(b)||!fareValue(b.secondRate)||!fareValue(b.thirdRate))return false;
@@ -65,6 +67,15 @@ function validateFinancialData(state){
    }
   }
   const fare=r.quote,cents=n=>Math.round(n*100);
+  if(r.tripTiming!=null){
+   const t=r.tripTiming,rate=r.pricingRates?.travelTime;
+   if(!t||fare.fareType!=='mileage'||rate?.enabled!==true||!validTimestamp(t.startedAt)||t.endedAt!=null&&!validTimestamp(t.endedAt))throw Error('Invalid ride trip timestamps.');
+   if(t.endedAt!=null){
+    const elapsed=(Date.parse(t.endedAt)-Date.parse(t.startedAt))/60000;
+    const expected=Math.round(Math.max(0,elapsed-r.miles*rate.includedMinutesPerMile)*rate.ratePerMinute*100+1e-8);
+    if(elapsed<0||elapsed>100000||!fareValue(fare.travelTimeAdjustment)||cents(fare.travelTimeAdjustment)!==expected)throw Error('Invalid ride travel time adjustment.');
+   }else if(fare.travelTimeAdjustment!=null)throw Error('Invalid unfinished ride travel time adjustment.');
+  }else if(fare.travelTimeAdjustment!=null)throw Error('Invalid ride travel time adjustment.');
   if(fare.fareType!=null){
    if(!['mileage','hourly','rideshare'].includes(fare.fareType))throw Error('Invalid ride fare calculation type.');
    if(fare.fareType==='mileage'&&(fare.duration!==0||r.miles<=0))throw Error('Invalid mileage fare.');
@@ -77,7 +88,7 @@ function validateFinancialData(state){
    }else if(!fareValue(fare.discountPercent)||fare.discountPercent>100||!fareValue(fare.discountAmount)||cents(fare.discountAmount)!==Math.round(gross*cents(fare.discountPercent)/10000))throw Error('Invalid ride discount.');
   }else if(fare.discountAmount!=null||fare.discountPercent!=null||fare.adjustmentAmount!=null||fare.adjustmentPercent!=null)throw Error('Invalid legacy ride discount.');
 
-  const q=r.quote,subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0)+Math.round((q.adjustmentAmount??-(q.discountAmount||0))*100);
+  const q=r.quote,subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0)+Math.round((q.adjustmentAmount??-(q.discountAmount||0))*100)+Math.round((q.travelTimeAdjustment??0)*100);
   if(!Number.isSafeInteger(subtotal)||subtotal<0)throw Error('Invalid ride subtotal.');
   let adjustment=0;
   if(q.method!=null){
