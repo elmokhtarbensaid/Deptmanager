@@ -797,16 +797,14 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
                 <div class="ride-tier" id="rideTier1">
                   <div class="ride-tier-head"><strong>Tier 1</strong><span class="muted">From 0 mi</span></div>
                   <div class="ride-tier-distance"><label for="rideFirstLimit">Up to (mi)</label><input id="rideFirstLimit" aria-label="Tier 1 distance limit in miles; above 40 is unlimited" name="firstLimit" type="text" inputmode="decimal" value="10" required></div>
-                  <input id="rideFirstSlider" type="range" min="0" max="41" step="1" value="10" aria-label="Tier 1 maximum distance">
-                  <div class="ride-tier-scale muted"><span>0 mi</span><span>40+ Unlimited</span></div>
                   <div class="ride-tier-rate"><label for="rideFirstRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="First bracket rate per mile" id="rideFirstRate" name="mile" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                  <div class="ride-tier-slider"><span class="muted">0</span><input id="rideFirstSlider" type="range" min="0" max="41" step="1" value="10" aria-label="Tier 1 maximum distance"><span class="muted">40+ ∞</span></div>
                 </div>
                 <div class="ride-tier" id="rideTier2">
                   <div class="ride-tier-head"><strong>Tier 2</strong><span class="muted" id="rideSecondMileageFrom">Over 10 mi</span></div>
                   <div class="ride-tier-distance"><label for="rideSecondLimit">Up to (mi)</label><input id="rideSecondLimit" aria-label="Tier 2 distance limit in miles; above 100 is unlimited" name="secondLimit" type="text" inputmode="decimal" value="30" required></div>
-                  <input id="rideSecondSlider" type="range" min="11" max="101" step="1" value="30" aria-label="Tier 2 maximum distance">
-                  <div class="ride-tier-scale muted"><span>Previous limit</span><span>100+ Unlimited</span></div>
                   <div class="ride-tier-rate"><label for="rideSecondRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Second bracket rate per mile" id="rideSecondRate" name="secondRate" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                  <div class="ride-tier-slider"><span class="muted">Min</span><input id="rideSecondSlider" type="range" min="11" max="101" step="1" value="30" aria-label="Tier 2 maximum distance"><span class="muted">100+ ∞</span></div>
                 </div>
                 <div class="ride-tier" id="rideTier3">
                   <div class="ride-tier-head"><strong>Tier 3</strong><span class="muted" id="rideThirdMileageFrom">Over 30 mi</span></div>
@@ -814,25 +812,21 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
                   <div class="ride-tier-rate"><label for="rideThirdRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Third bracket rate per mile" id="rideThirdRate" name="thirdRate" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
                 </div>
               </div>
-              <p class="muted ride-setting-note">Total trip distance selects one rate for all miles. A lower bracket rate may reduce the total fare.</p>
-            </section>
-            <section class="ride-setting-group" aria-labelledby="rideHourlyHeading">
-              <h4 id="rideHourlyHeading">Hourly pricing</h4>
-              <div class="ride-setting-line"><label for="rideHourlyRate">Hourly rate</label><span class="ride-unit-field has-prefix has-suffix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input id="rideHourlyRate" name="hourlyRate" type="number" inputmode="decimal" min=".01" max="100000" step=".01" placeholder="Not set"><span class="ride-unit-suffix" aria-hidden="true">/hr</span></span></div>
-            </section>
-            <section class="ride-setting-group" aria-labelledby="rideTravelTimeHeading">
-              <h4 id="rideTravelTimeHeading">Travel Time Adjustment</h4>
-              <label class="ride-travel-toggle"><input type="checkbox" name="travelEnabled" checked> Enable for mileage fares</label>
-              <div class="ride-field-row">
-                <label><span class="ride-field-label">Included minutes per mile</span><span class="ride-unit-field"><input name="includedMinutesPerMile" type="number" inputmode="decimal" min="0" max="1000" step=".01" value="1.3" required></span></label>
-                <label><span class="ride-field-label">Extra minute rate</span><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input name="travelRatePerMinute" type="number" inputmode="decimal" min="0" max="1000" step=".01" value="0.70" required></span></label>
-              </div>
-              <p class="muted ride-setting-note">Only travel time beyond the included minutes is charged. Start and complete the saved ride to calculate the actual fee.</p>
+              <p class="muted ride-setting-note">One rate applies to all trip miles. Crossing a tier can lower the fare. ∞ = unlimited.</p>
             </section>
             <section class="ride-setting-group" aria-labelledby="rideAdjustmentsHeading">
-              <h4 id="rideAdjustmentsHeading">Fare adjustments</h4>
+              <h4 id="rideAdjustmentsHeading">Hourly rates &amp; fare adjustments</h4>
+              <div class="ride-setting-line"><label for="rideHourlyRate">Hourly rate</label><span class="ride-unit-field has-prefix has-suffix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input id="rideHourlyRate" name="hourlyRate" type="number" inputmode="decimal" min=".01" max="100000" step=".01" placeholder="Not set"><span class="ride-unit-suffix" aria-hidden="true">/hr</span></span></div>
               <div class="ride-setting-line"><div><label for="rideDefaultAdjustment">Default Surge/Discount</label><small class="muted" id="rideDefaultAdjustmentHint">− Discount · + Surge</small></div><span class="ride-unit-field has-suffix"><input id="rideDefaultAdjustment" name="defaultAdjustment" aria-describedby="rideDefaultAdjustmentHint" type="text" inputmode="text" pattern="[+\-]?(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})" value="0" title="Negative for discount; positive for surge"><span class="ride-unit-suffix" aria-hidden="true">%</span></span></div>
               <div class="ride-setting-line"><label for="rideCardFeeRate">Transaction Processing Fee</label><span class="ride-unit-field has-suffix"><input id="rideCardFeeRate" name="cardFeeRate" type="number" inputmode="decimal" min="0" max="10" step=".01" value="3.5" required><span class="ride-unit-suffix" aria-hidden="true">%</span></span></div>
+            </section>
+            <section class="ride-setting-group" aria-labelledby="rideTravelTimeHeading">
+              <div class="ride-setting-heading"><h4 id="rideTravelTimeHeading">Travel Time Adjustment</h4><label class="ride-travel-toggle"><input type="checkbox" name="travelEnabled" aria-label="Enable Travel Time Adjustment for mileage fares" checked> Enabled</label></div>
+              <div class="ride-field-row">
+                <label><span class="ride-field-label">Included min / mile</span><span class="ride-unit-field"><input name="includedMinutesPerMile" type="number" inputmode="decimal" min="0" max="1000" step=".01" value="1.3" required></span></label>
+                <label><span class="ride-field-label">Extra rate / min</span><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input name="travelRatePerMinute" type="number" inputmode="decimal" min="0" max="1000" step=".01" value="0.70" required></span></label>
+              </div>
+              <p class="muted ride-setting-note">Mileage only. Start and complete the trip to charge time beyond the included minutes.</p>
             </section>
             <section class="ride-setting-group" aria-labelledby="rideIdentityHeading">
               <h4 id="rideIdentityHeading">Receipt identity</h4>
@@ -843,7 +837,7 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
               </div>
             </section>
           </div>
-          <p class="muted">Mileage minimum fare applies before extra charges. Only apply a card fee permitted by your processor and card network; no surcharge on debit or prepaid cards.</p>
+          <p class="muted">Minimum fare before extras. Only apply card fees permitted by your processor and card network; no debit or prepaid surcharge.</p>
           <button class="secondary ride-wide" type="submit">Save rates</button>
         </form>
       </details>
@@ -1006,7 +1000,7 @@ if(!toolbar)return;
 const b=document.createElement('button');b.type='button';b.textContent='Check for updates';b.className='secondary';toolbar.appendChild(b);
 const status=document.createElement('small');status.id='releaseStatus';status.setAttribute('role','status');
 const apply=document.createElement('button');apply.type='button';apply.textContent='Update Now';apply.hidden=true;
-const installedBuild=233;
+const installedBuild=234;
 toolbar.dataset.installedBuild=String(installedBuild);
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
@@ -1982,8 +1976,61 @@ html body #bills .bill-inline-field input[type=date]::-webkit-calendar-picker-in
 #rides [hidden]{display:none!important}
 @media(max-width:700px){#rides .ride-layout{grid-template-columns:minmax(0,1fr)}#rides .ride-box{padding:12px}#rides .ride-record .ride-actions button{flex:1 1 40%}}
 @media(max-width:350px){#rides .ride-grid{grid-template-columns:minmax(0,1fr)}}
-@container (max-width:250px){#rides .ride-setting-group{padding:9px;gap:10px}#rides .ride-tier{padding:8px}#rides .ride-tier-distance,#rides .ride-tier-rate{grid-template-columns:minmax(0,1fr) minmax(0,55%)}#rides .ride-tier-distance input{padding:0 4px!important;font-size:14px}#rides .ride-setting-line{grid-template-columns:minmax(0,1fr) minmax(0,46%)}#rides .ride-setting-line .ride-unit-field.has-prefix.has-suffix input{padding-left:21px!important;padding-right:26px!important}#rides .ride-setting-line .ride-unit-suffix{font-size:11px;right:5px}#rides .ride-setting-line .ride-unit-prefix{left:7px}}
-@container (max-width:210px){#rides .ride-field-row,#rides .ride-setting-line{grid-template-columns:minmax(0,1fr)}#rides .ride-adjustment-hint{text-align:left}#rides .ride-tier-distance,#rides .ride-tier-rate{grid-template-columns:minmax(0,1fr)}}
+/* Compact rate editor: flat groups, side-by-side tier fields, no nested card chrome. */
+#rides #rideRateDetails{padding:12px}
+#rides #rideRateDetails summary+form{margin-top:10px}
+#rides #rideRateForm .ride-settings-sections{gap:0}
+#rides #rideRateForm .ride-setting-group{border:0;border-radius:0;background:none;padding:9px 0;gap:7px}
+#rides #rideRateForm .ride-setting-group+.ride-setting-group{border-top:1px solid var(--dm-edge,#424951)}
+#rides #rideRateForm .ride-setting-group:first-child{padding-top:0}
+#rides #rideRateForm .ride-setting-group h4{font-size:13px}
+#rides #rideRateForm .ride-field-row{gap:6px}
+#rides #rideRateForm label,#rides #rideRateForm .ride-tier-distance>span{font-size:12px;line-height:1.25}
+#rides #rideRateForm :is(input:not([type=radio]):not([type=checkbox]):not([type=range]),select){margin:3px 0 0;height:40px!important;min-height:40px!important;box-sizing:border-box;font-size:16px}
+#rides #rideRateForm .ride-mileage-tiers{gap:0}
+#rides #rideRateForm .ride-tier{background:none;border:0;border-top:1px solid var(--dm-edge,#424951);border-radius:0;padding:7px 0;gap:4px 8px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+#rides #rideRateForm .ride-tier-head{grid-column:1/-1;justify-content:flex-start;gap:8px}
+#rides #rideRateForm .ride-tier-head strong{font-size:12px}
+#rides #rideRateForm .ride-tier-head span{font-size:11px}
+#rides #rideRateForm :is(.ride-tier-distance,.ride-tier-rate){display:grid;grid-template-columns:minmax(0,1fr);gap:3px;align-items:center;min-width:0}
+#rides #rideRateForm .ride-tier-distance input{padding:0 5px!important}
+#rides #rideRateForm .ride-tier-infinity{height:40px;display:grid;place-items:center;font-size:13px}
+#rides #rideRateForm .ride-tier-slider{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px;font-size:11px;white-space:nowrap}
+#rides #rideRateForm .ride-tier-slider input{height:28px!important;min-height:28px!important}
+#rides #rideRateForm .ride-setting-line{gap:7px;grid-template-columns:minmax(0,1fr) minmax(0,42%)}
+#rides #rideRateForm .ride-setting-line+.ride-setting-line{padding-top:0;border:0}
+#rides #rideRateForm .ride-setting-line small{margin-top:1px;font-size:10px}
+#rides #rideRateForm .ride-setting-note{font-size:11px;line-height:1.3}
+#rides #rideRateForm .ride-setting-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#rides #rideRateForm .ride-travel-toggle{min-height:32px;gap:5px}
+#rides #rideRateForm .ride-identity-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#rides #rideRateForm .ride-identity-fields:not(:has(#rideCompanyWrap:not([hidden]))){grid-template-columns:minmax(0,1fr)}
+#rides #rideRateForm .ride-identity-toggle{gap:4px}
+#rides #rideRateForm .ride-identity-toggle span{padding:8px 5px;min-height:36px;display:grid;place-items:center;box-sizing:border-box}
+#rides #rideRateForm>p.muted{line-height:1.3;margin:5px 0 8px}
+@container (min-width:430px){
+ #rides #rideRateForm .ride-tier{grid-template-columns:minmax(0,.85fr) repeat(2,minmax(0,1fr));align-items:center}
+ #rides #rideRateForm .ride-tier-head{grid-column:1;flex-direction:column;align-items:flex-start;gap:2px}
+ #rides #rideRateForm .ride-tier-slider{grid-column:2/-1}
+}
+@container (min-width:650px){
+ #rides #rideRateForm .ride-settings-sections{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
+ #rides #rideRateForm .ride-setting-group:first-child{grid-row:1/4;grid-column:1;border-right:1px solid var(--dm-edge,#424951);padding-right:12px}
+ #rides #rideRateForm .ride-setting-group:nth-child(2){grid-column:2;border-top:0;padding-top:0}
+ #rides #rideRateForm .ride-setting-group:nth-child(n+3){grid-column:2}
+ #rides #rideRateForm .ride-tier{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #rides #rideRateForm .ride-tier-head{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px}
+ #rides #rideRateForm .ride-tier-slider{grid-column:1/-1}
+}
+@container (max-width:250px){
+ #rides #rideRateForm .ride-tier-distance input{font-size:14px}
+ #rides #rideRateForm .ride-setting-line .ride-unit-field.has-prefix.has-suffix input{padding-left:21px!important;padding-right:26px!important}
+ #rides #rideRateForm .ride-setting-line .ride-unit-suffix{font-size:11px;right:5px}
+ #rides #rideRateForm .ride-setting-line .ride-unit-prefix{left:7px}
+ #rides #rideRateForm .ride-identity-fields{grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:210px){#rides .ride-field-row,#rides #rideRateForm .ride-setting-line{grid-template-columns:minmax(0,1fr)}#rides .ride-adjustment-hint{text-align:left}#rides #rideRateForm .ride-tier{grid-template-columns:minmax(0,1fr)}}
+
 }
 </style>
 
