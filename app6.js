@@ -763,9 +763,34 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();updateMileageLabels(i===0);field.reportValidity();field.blur()}});
   slider.addEventListener('input',()=>{field.value=slider.value;updateMileageLabels(i===0)});
  }
+ const rateTabs=[el('rideMileageTab'),el('rideHourlyTab')];
+ const ratePanels=rateTabs.map(tab=>el(tab.getAttribute('aria-controls')));
+ function selectRateTab(index){
+  rateTabs.forEach((tab,i)=>{
+   tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;
+   ratePanels[i].hidden=i!==index;
+  });
+ }
+ rateTabs.forEach((tab,i)=>{
+  tab.addEventListener('click',()=>selectRateTab(i));
+  tab.addEventListener('keydown',e=>{
+   const next=e.key==='Home'?0:e.key==='End'?1:['ArrowLeft','ArrowRight'].includes(e.key)?1-i:null;
+   if(next!==null){e.preventDefault();selectRateTab(next);rateTabs[next].focus()}
+  });
+ });
+ // Keep every setting in the same form. Reveal the first invalid field's tab
+ // before native validation attempts to focus it, including on a hidden tab.
+ let revealingInvalid=false;
+ rates.addEventListener('invalid',e=>{
+  if(revealingInvalid)return;
+  revealingInvalid=true;queueMicrotask(()=>{revealingInvalid=false});
+  const index=ratePanels.findIndex(p=>p.contains(e.target));
+  if(index!==-1)selectRateTab(index);
+ },true);
  el('rideOpenRates').onclick=()=>{
   if(rateDialog.open)return;
   populateRates(getRates());
+  selectRateTab(el('rideFareType').value==='hourly'?1:0);
   rateDialog.showModal();
   rateDialog.scrollTop=0;
  };
@@ -785,7 +810,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const readRate=(field,fallback)=>field.value.trim()!==''&&valid(Number(field.value))?Number(field.value):fallback;
   const y=readRate(rates.elements.secondRate,r.mile),z=readRate(rates.elements.thirdRate,y);
   r.mileageBrackets={firstLimit:a,secondLimit:b,secondRate:y,thirdRate:z};
-  if(mileageRate(r,1)===null){notifyDebt('Enter increasing mileage limits and rates that stay the same or decrease in each bracket.','error');return}
+  if(mileageRate(r,1)===null){selectRateTab(0);notifyDebt('Enter increasing mileage limits and rates that stay the same or decrease in each bracket.','error');return}
   r.business=rates.elements.business.value.trim();
   r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
   if(!r.driver||r.identityMode==='company'&&!r.business){notifyDebt('Enter the driver name and company name if applicable.','error');return}

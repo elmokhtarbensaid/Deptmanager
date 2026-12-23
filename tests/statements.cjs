@@ -351,7 +351,7 @@ const quoteMarkup=ridesMarkup.split('id="rideQuoteForm"')[1].split('</form>')[0]
 assert.match(quoteMarkup,/<div class="ride-field-row">[\s\S]*?id="rideMiles"[\s\S]*?id="rideMinutes"[\s\S]*?id="rideAppFare"[\s\S]*?id="rideAdjustmentValue"[^>]*><\/label>\s*<\/div>\s*<small id="rideAdjustmentHint"/);
 assert.match(quoteMarkup,/<div class="ride-field-row">\s*<label>[\s\S]*?id="rideExtras"[\s\S]*?id="ridePaymentMethod"/);
 const ratesMarkup=ridesMarkup.split('id="rideRateForm"')[1].split('</form>')[0];
-for(const heading of ['Mileage pricing','Hourly rates &amp; fare adjustments','Travel Time Adjustment','Receipt identity'])assert.ok(ratesMarkup.includes(heading));
+for(const heading of ['Mileage pricing','Hourly pricing','Shared fare settings','Travel Time Adjustment','Receipt identity'])assert.ok(ratesMarkup.includes(heading));
 for(const name of ['base','minimum','firstLimit','mile','secondLimit','secondRate','thirdRate','hourlyRate','defaultAdjustment','cardFeeRate','business','driver'])assert.ok(ratesMarkup.includes('name="'+name+'"'));
 assert.match(ratesMarkup,/id="rideSecondMileageFrom"/);assert.match(ratesMarkup,/id="rideThirdMileageFrom"/);
 assert.match(ridesMarkup,/#rides \.ride-field-row\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
@@ -360,6 +360,11 @@ for(const id of ['rideTier1','rideTier2']){
  assert.match(tier,/class="ride-tier-distance"[\s\S]*class="ride-tier-rate"/);
 }
 assert.match(ridesMarkup,/#rides #rideRateForm \.ride-tier\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+assert.match(ratesMarkup,/role="tablist"[\s\S]*?id="rideMileageTab"[^>]*aria-controls="rideMileagePanel"[\s\S]*?id="rideHourlyTab"[^>]*aria-controls="rideHourlyPanel"/);
+const mileagePanel=ratesMarkup.split('id="rideMileagePanel"')[1].split('id="rideHourlyPanel"')[0];
+const hourlyPanel=ratesMarkup.split('id="rideHourlyPanel"')[1].split('class="ride-rate-shared"')[0];
+assert.ok(mileagePanel.includes('Travel Time Adjustment')&&!mileagePanel.includes('name="hourlyRate"'));
+assert.ok(hourlyPanel.includes('name="hourlyRate"')&&!hourlyPanel.includes('name="mile"'));
 console.log('PASS compact paired tier fields, grouped rate settings, independent quote helper text');
 const ridePanel=ridesMarkup.split('<section id="rides"')[1].split('<section id="statements"')[0];
 assert.match(ridePanel,/<button[^>]*id="rideOpenRates"[^>]*aria-haspopup="dialog"/);
@@ -368,7 +373,7 @@ assert.doesNotMatch(ridePanel,/<details id="rideRateDetails"/);
 assert.match(ridePanel,/<button id="rideCancelRates"[^>]*type="button"/);
 assert.match(ridesMarkup,/#rides \.ride-layout\{display:grid;grid-template-columns:minmax\(0,1fr\);/);
 const rideScript=fs.readFileSync('app6.js','utf8');
-assert.match(rideScript,/populateRates\(getRates\(\)\);\s*rateDialog.showModal\(\)/);
+assert.match(rideScript,/populateRates\(getRates\(\)\);\s*selectRateTab\([^;]+\);\s*rateDialog.showModal\(\)/);
 assert.match(rideScript,/el\('rideCloseRates'\).onclick=el\('rideCancelRates'\).onclick=\(\)=>rateDialog.close\(\)/);
 assert.match(rideScript,/if\(savePatch\(\{rideRates:r\}\)\)\{clearBooking\(\);rateDialog.close\(\)\}/);
 assert.doesNotMatch(rideScript,/el\('rideRateDetails'\)\.open\s*=/);
