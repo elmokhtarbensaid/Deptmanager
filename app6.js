@@ -449,9 +449,16 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   return {elapsed,included,excess,charge:Math.round(excess*t.ratePerMinute*100+1e-8)/100};
  }
  const minutesText=n=>Number(n.toFixed(2))+' min';
+ // Saved ISO timestamps represent actual instants. Show the receipt device's
+ // local date, time, and timezone (including cross-midnight trips).
+ const receiptTripTime=iso=>new Intl.DateTimeFormat('en-US',{year:'numeric',month:'2-digit',day:'2-digit',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(new Date(iso));
  const tripTimeRows=r=>{
-  const d=travelTimeDetails(r.pricingRates,r.miles,r.tripTiming);
-  return d?[['Actual travel time',minutesText(d.elapsed)],['Included travel time',minutesText(d.included)],['Additional travel time',minutesText(d.excess)]]:[];
+  const timing=r.tripTiming,rows=[];
+  if(validTripTimestamp(timing?.startedAt))rows.push(['Trip start',receiptTripTime(timing.startedAt)]);
+  if(validTripTimestamp(timing?.endedAt))rows.push(['Trip end',receiptTripTime(timing.endedAt)]);
+  const d=travelTimeDetails(r.pricingRates,r.miles,timing);
+  if(d)rows.push(['Actual travel time',minutesText(d.elapsed)],['Included travel time',minutesText(d.included)],['Additional travel time',minutesText(d.excess)]);
+  return rows;
  };
  const DEFAULT_CARD_RATE=3.5;
  const methodNames={cash:'Cash',credit:'Credit card',custom:'Other'};
