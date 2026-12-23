@@ -48,6 +48,14 @@ function isCashPaid(x,now=today()){return x.paid&&(x.b.category==='debt'||paidOn
 function paidRow(x,now=today()){return {...x,paid:isCashPaid(x,now)}}
 function receipts(b,d,asOf=today()){return sum((b.reimbursements?.[d]||[]).filter(r=>r.date<=asOf))}
 function goalSaved(g,now=today()){return Math.max(0,round(num(g.current)-sum((g.contributions||[]).filter(c=>c.date>now))))}
+function goalDeadlineLabel(g,now=today()){
+ if(num(g.target)>0&&cents(goalSaved(g,now))>=cents(g.target))return 'Goal reached';
+ if(!billDateValid(g.deadline))return 'No deadline';
+ const left=periodDays(now,g.deadline)-1;
+ if(left===0)return 'Due today';
+ const days=Math.abs(left);
+ return days+' day'+(days===1?'':'s')+(left>0?' left':' overdue');
+}
 // Reconstruct the amount that was due before this period's first contribution.
 // Contributions then fulfill that target dollar-for-dollar, instead of
 // recalculating a fresh target against the smaller savings balance.
@@ -334,7 +342,7 @@ function plannerRender(){
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)&&e.date<=today()).sort((x,y)=>y.e.date.localeCompare(x.e.date));
  q('#oneTimeExpensesList').innerHTML=(incomeRows.map(({e,i})=>item(e.source,esc(e.date)+' · '+money(e.amount)+(e.note?' · '+esc(e.note):''),button('Edit','incomeEdit',i)+button('Delete','incomeDelete',i))).join('')||'<div class="planner-empty">No income recorded in this period.</div>')+'<div class="planner-income-total"><span>Total income received</span><strong>'+money(p.income)+'</strong></div>';
- q('#goalsList').innerHTML=(data.goals||[]).map((g,i)=>{const pct=num(g.target)?Math.min(100,goalSaved(g)/num(g.target)*100):0;return item(g.name,money(goalSaved(g))+' of '+money(g.target)+' · '+esc(g.deadline||'')+'<div class="goal-progress"><span style="width:'+pct+'%"></span></div>'+((g.contributions||[]).length?'<details class="finance-goal-history"><summary>Contribution history</summary>'+g.contributions.map((c,j)=>line(esc(c.date),c.amount)+button('Undo','contrib:'+i,j)).join('')+'</details>':''),button('Add savings','contribute',i)+button('Edit','goalEdit',i)+button('Delete','goalDelete',i))}).join('')||'<div class="planner-empty">No goals yet.</div>';
+ q('#goalsList').innerHTML=(data.goals||[]).map((g,i)=>{const pct=num(g.target)?Math.min(100,goalSaved(g)/num(g.target)*100):0;return item(g.name,money(goalSaved(g))+' of '+money(g.target)+(g.deadline?' · '+esc(g.deadline):'')+' · '+esc(goalDeadlineLabel(g))+'<div class="goal-progress"><span style="width:'+pct+'%"></span></div>'+((g.contributions||[]).length?'<details class="finance-goal-history"><summary>Contribution history</summary>'+g.contributions.map((c,j)=>line(esc(c.date),c.amount)+button('Undo','contrib:'+i,j)).join('')+'</details>':''),button('Add savings','contribute',i)+button('Edit','goalEdit',i)+button('Delete','goalDelete',i))}).join('')||'<div class="planner-empty">No goals yet.</div>';
  renderLegacy();
  renderFinanceDashboard(m,w);
 }
