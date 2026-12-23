@@ -620,7 +620,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  }
  function updateMileageLabels(){
   const a=rates.elements.firstLimit.value,b=rates.elements.secondLimit.value;
-  el('rideSecondMileageFrom').textContent=a?'Over '+a+' mi':'Over first limit';
+  el('rideSecondMileageFrom').textContent=a?'> '+a+' –':'> –';
   el('rideThirdMileageFrom').textContent=b?'Over '+b+' mi':'Over second limit';
  }
  rates.addEventListener('input',e=>{if(['firstLimit','secondLimit'].includes(e.target.name))updateMileageLabels()});
