@@ -296,9 +296,13 @@ $("#syncNowBtn").onclick=async()=>{await syncNow()};
 $("#addCardBtn").onclick=addCard;$("#addCardDash").onclick=addCard;$("#addTxBtn").onclick=addTx;$("#closeModal").onclick=closeModal;$("#txCardFilter").onclick=openTransactionCards;$("#txMonthFilter").onclick=openTransactionMonths;$("#txTypeFilter").onchange=renderTransactions;$("#payoffFrequency").onchange=calculatePayoff;$("#customPayment").onchange=queuePayoffRender;$("#customPayment").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();queuePayoffRender();}});$("#calculateBtn").onclick=calculatePayoff;
 $("#jsonFileInput").accept=".json,application/json";
 
-// A device-local privacy screen, independent of financial records and Firebase credentials.
+// Account-wide privacy PIN; device-local verifier cache, passkeys, and cooldown.
 const appPrivacy=(()=>{
   const keyPrefix=window.PFM_TEST_MODE?'pfm-test-unlock-170:':'financeAppUnlockV1:',sessionKey=window.PFM_TEST_MODE?'pfm-test-session-170':'financeAppLastSignedInV1';
+  const policyKey=keyPrefix+'cloud-policy:';
+  let policyRevision=0,policyListener=null,policyGeneration=0,policyReady=false,writingPolicy=null;
+  const syncEnabled=()=>!window.PFM_TEST_MODE&&typeof db!=='undefined'&&!!db&&!!fb;
+  const lockRef=uid=>fb.doc(db,'users',uid,'privacy','lock');
   const lockDialog=$('#appUnlockDialog'),setupDialog=$('#appUnlockSettingsDialog'),loginDialog=$('#authDialog');
   const lockInput=$('#appUnlockCode'),lockError=$('#appUnlockError'),lockSubmit=$('#appUnlockSubmit');
   const setupError=$('#appUnlockSettingsError'),settingsBtn=$('#appLockSettingsBtn'),lockNowBtn=$('#appLockNowBtn');
@@ -335,7 +339,7 @@ const appPrivacy=(()=>{
   }
   function refreshSettings(){
     const enabled=!!record();
-    settingsBtn.disabled=!activeUid||offline;
+    settingsBtn.disabled=!activeUid||offline||(syncEnabled()&&!policyReady);
     settingsBtn.textContent=enabled?'Manage code':'Set code';
     lockNowBtn.hidden=!enabled;
     const biometric=record()?.biometric;
@@ -343,7 +347,7 @@ const appPrivacy=(()=>{
     bioSetup.textContent=biometric?'Disable biometric unlock':'Enable biometric unlock';
     bioUnlock.hidden=!biometric||!bioAvailable;bioUnlock.disabled=busy;
     delayWrap.hidden=!enabled;delayField.disabled=!enabled||state!=='open';delayField.value=String(delayMinutes());
-    $('#appLockStatus').textContent=enabled?'Enabled · '+(delayMinutes()===0?'locks immediately when away':'locks after '+delayMinutes()+' min away')+' or on reopening':'Not enabled on this device';
+    $('#appLockStatus').textContent=enabled?'Enabled · '+(delayMinutes()===0?'locks immediately when away':'locks after '+delayMinutes()+' min away')+' or on reopening':'Not enabled for this account';
   }
   function requireLogin(message=''){
     activeUid=null;setState('login');$('#signOutBtn').style.display='none';
@@ -358,27 +362,114 @@ const appPrivacy=(()=>{
     show(lockDialog);lockInput.focus();
   }
   function open(){setState('open');if(document.visibilityState==='hidden')beginAway()}
+  function stopPolicy(){
+    policyGeneration++;if(policyListener){policyListener();policyListener=null}
+    policyRevision=0;policyReady=false;writingPolicy=null;
+  }
+  function policyValue(snap){
+    if(!snap.exists())return null;
+    const p=snap.data();
+    if(!p||!Number.isSafeInteger(p.revision)||p.revision<1||typeof p.enabled!=='boolean'||typeof p.salt!=='string'||typeof p.hash!=='string'||(p.enabled? !/^[0-9a-f]{32}$/.test(p.salt)||!/^[0-9a-f]{64}$/.test(p.hash):p.salt!==''||p.hash!==''))throw Error('Invalid account lock');
+    return {revision:p.revision,enabled:p.enabled,salt:p.salt,hash:p.hash};
+  }
+  function samePolicy(a,b){return !!a&&!!b&&a.enabled===b.enabled&&a.salt===b.salt&&a.hash===b.hash}
+  function cachePolicy(p){
+    const old=record(),enabled=p?.enabled===true,changed=enabled?old?.salt!==p.salt||old?.hash!==p.hash:!!old;
+    if(enabled&&changed)write(keyPrefix+activeUid,JSON.stringify({version:1,salt:p.salt,hash:p.hash,failures:0,retryAt:0,delayMinutes:delayMinutes(),...(old?.biometric?{biometric:old.biometric}:{})}));
+    else if(p&&!enabled&&old)write(keyPrefix+activeUid,null);
+    // A missing server record is not a removal: a legacy PIN may still need migration.
+    write(policyKey+activeUid,JSON.stringify({revision:p?.revision||0,enabled:p?.enabled===true}));
+    policyRevision=p?.revision||0;return p?changed:false;
+  }
+  function cachedUnlockedPolicy(){try{return JSON.parse(read(policyKey+activeUid))?.enabled===false}catch{return false}}
+  function offlinePolicy(message){
+    offline=true;policyReady=false;
+    if(state==='pending'){
+      if(record())lock();
+      else if(activeUid&&cachedUnlockedPolicy())open();
+      else $('#appPrivacyCurtain').textContent=message;
+    }else {refreshSettings();if(state==='lock')$('#appUnlockSignIn').disabled=true;}
+  }
+  function receivePolicy(p){
+    if(!p||p.revision<=policyRevision)return;
+    const ours=samePolicy(p,writingPolicy),changed=cachePolicy(p);
+    if(changed&&!ours){
+      if(p.enabled)lock();
+      else if(state==='lock'||state==='pending')open();
+      else close(setupDialog);
+    }
+    refreshSettings();
+  }
+  async function startPolicy(uid,generation,explicit,wasOpen){
+    try{
+      let p=policyValue(await fb.getDocFromServer(lockRef(uid)));
+      if(activeUid!==uid||generation!==policyGeneration)return;
+      const old=record();
+      if(!p&&old&&!old.invalid){
+        // Only the first upgraded device may promote a legacy local PIN.
+        p=await fb.runTransaction(db,async tx=>{
+          const ref=lockRef(uid),current=policyValue(await tx.get(ref));
+          if(current)return current;
+          const next={enabled:true,salt:old.salt,hash:old.hash,revision:1};
+          tx.set(ref,{...next,updatedAt:fb.serverTimestamp()});return next;
+        });
+      }
+      if(activeUid!==uid||generation!==policyGeneration)return;
+      const changed=cachePolicy(p);offline=false;policyReady=true;
+      if((explicit||wasOpen&&!changed)||!record())open();else lock();
+      policyListener=fb.onSnapshot(lockRef(uid),{includeMetadataChanges:true},snap=>{
+        if(generation!==policyGeneration||activeUid!==uid||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+        try{const value=policyValue(snap);if(!value&&policyRevision>0)throw Error('Account lock unexpectedly missing');receivePolicy(value)}
+        catch{offlinePolicy('Unable to verify account lock. Reconnect and reload.')}
+      },()=>{if(generation===policyGeneration&&activeUid===uid)offlinePolicy('Unable to sync account lock. Reconnect and reload.')});
+    }catch{if(activeUid===uid&&generation===policyGeneration)offlinePolicy('Unable to check account lock. Reconnect and reload.')}
+  }
   function authChanged(next){
-    const previous=activeUid,first=!authSeen,explicit=signInAttempt;
-    authSeen=true;offline=false;signInAttempt=false;
+    const previous=activeUid,first=!authSeen,explicit=signInAttempt,wasOpen=state==='open'&&previous===next?.uid;
+    authSeen=true;offline=false;signInAttempt=false;stopPolicy();
     if(!next){
       try{write(sessionKey,null)}catch{}
       requireLogin();return;
     }
     activeUid=next.uid;
     try{write(sessionKey,activeUid)}catch{}
-    // A restored Firebase session requires the device's code. A new login does not.
+    if(syncEnabled()){
+      setState('pending');$('#appPrivacyCurtain').textContent='Checking account lock…';
+      return startPolicy(activeUid,policyGeneration,explicit,wasOpen);
+    }
+    // Isolated local tests use the original local-only behavior.
     if(first&&!explicit&&record())lock();
     else if(first||explicit||previous!==activeUid||state==='login'||state==='pending')open();
     else refreshSettings();
   }
   function unavailable(){
-    // Keep offline access for the last known signed-in device without exposing signed-out records.
+    stopPolicy();
     activeUid=read(sessionKey);offline=true;
     if(activeUid&&record())lock();
-    else if(activeUid)open();
+    else if(activeUid&&(!syncEnabled()&&window.PFM_TEST_MODE||cachedUnlockedPolicy()))open();
+    else if(activeUid){setState('pending');$('#appPrivacyCurtain').textContent='Reconnect to check your account lock.'}
     else requireLogin('Connection unavailable. Reconnect and reload to sign in.');
   }
+  async function savePolicy(next,uid){
+    if(!syncEnabled()){
+      if(next.enabled)write(keyPrefix+uid,JSON.stringify({version:1,salt:next.salt,hash:next.hash,failures:0,retryAt:0,delayMinutes:delayMinutes(),...(record()?.biometric?{biometric:record().biometric}:{})}));
+      else write(keyPrefix+uid,null);
+      return;
+    }
+    if(!policyReady||offline||writingPolicy)throw Error('Reconnect before changing account lock');
+    const generation=policyGeneration,expected=policyRevision;writingPolicy=next;
+    try{
+      const committed=await fb.runTransaction(db,async tx=>{
+        const ref=lockRef(uid),current=policyValue(await tx.get(ref));
+        if((current?.revision||0)!==expected)throw Error('Account lock changed on another device');
+        const p={...next,revision:expected+1};tx.set(ref,{...p,updatedAt:fb.serverTimestamp()});return p;
+      });
+      if(activeUid!==uid||generation!==policyGeneration)return;
+      receivePolicy(committed);
+      if(policyRevision!==committed.revision)throw Error('Account lock changed on another device');
+    }finally{if(generation===policyGeneration)writingPolicy=null}
+  }
+  window.addEventListener('online',()=>{if(syncEnabled()&&offline&&activeUid&&auth?.currentUser?.uid===activeUid)authChanged(auth.currentUser)});
   function delayMessage(r){
     const left=Math.ceil((Number(r?.retryAt||0)-Date.now())/1000);
     return left>0?'Too many attempts. Try again in '+left+' seconds.':'';
@@ -424,14 +515,17 @@ const appPrivacy=(()=>{
     try{
       const salt=hex(crypto.getRandomValues(new Uint8Array(16))),hash=await digest(code,salt);
       if(state!=='open'||activeUid!==uid||epoch!==startEpoch||!setupDialog.open)return;
-      write(keyPrefix+uid,JSON.stringify({version:1,salt,hash,failures:0,retryAt:0,delayMinutes:delayMinutes(),...(record()?.biometric?{biometric:record().biometric}:{})}));
+      await savePolicy({enabled:true,salt,hash},uid);
+      if(state!=='open'||activeUid!==uid||epoch!==startEpoch)return;
       $('#appUnlockNew').value='';$('#appUnlockConfirm').value='';close(setupDialog);refreshSettings();
-    }catch{setupError.textContent='Could not save your code on this device.'}finally{submit.disabled=false}
+    }catch{setupError.textContent='Could not sync your code. Reconnect and try again.'}finally{submit.disabled=false}
   };
-  $('#appUnlockRemove').onclick=()=>{
+  $('#appUnlockRemove').onclick=async()=>{
     if(state!=='open'||!activeUid||offline)return;
-    if(!confirm('Turn off the unlock code on this device?'))return;
-    try{write(keyPrefix+activeUid,null);close(setupDialog);refreshSettings()}catch{setupError.textContent='Unable to remove code.'}
+    if(!confirm('Turn off the unlock code on all devices?'))return;
+    const uid=activeUid,start=epoch,button=$('#appUnlockRemove');button.disabled=true;
+    try{await savePolicy({enabled:false,salt:'',hash:''},uid);if(activeUid===uid&&epoch===start){close(setupDialog);refreshSettings()}}
+    catch{setupError.textContent='Unable to sync removal. Reconnect and try again.'}finally{button.disabled=false}
   };
   $('#appUnlockCancel').onclick=()=>close(setupDialog);
   setupDialog.addEventListener('close',()=>{$('#appUnlockNew').value='';$('#appUnlockConfirm').value=''});
