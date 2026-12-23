@@ -395,14 +395,14 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  const adjustmentAmount=q=>q.adjustmentAmount??-(q.discountAmount||0);
  const validAdjustment=n=>typeof n==='number'&&Number.isFinite(n)&&n>=-100&&Number.isSafeInteger(Math.round(n*100));
  const signedCents=(gross,percent)=>Math.sign(percent)*Math.round(gross*Math.abs(Math.round(percent*100))/10000);
- const ADJUSTMENT_RULE='distance-surge-final-discount';
+ const PREVIOUS_ADJUSTMENT_RULE='distance-surge-final-discount',ADJUSTMENT_RULE='mileage-hourly-surge-final-discount';
  const fareSubtotalCents=q=>['base','distance','duration','extra','minimumAdjustment'].reduce((sum,k)=>sum+Math.round(q[k]*100),0)+Math.round((q.travelTimeAdjustment??0)*100);
  function adjustFare(q,percentValue){
-  const percent=Math.sign(percentValue)*amount(Math.abs(percentValue));
+  const percent=q.fareType==='rideshare'&&percentValue>0?0:Math.sign(percentValue)*amount(Math.abs(percentValue));
   const subtotal=fareSubtotalCents(q);
-  // Surge affects only the selected fare method's charge, not base/minimum,
+  // Surge affects mileage distance or booked hourly time, never the rideshare fare,
   // extras or travel time. Discounts include every charge before payment fees.
-  const surgeBase=Math.round((q.fareType==='mileage'?q.distance:q.fareType==='hourly'?q.duration:q.base)*100);
+  const surgeBase=Math.round((q.fareType==='mileage'?q.distance:q.fareType==='hourly'?q.duration:0)*100);
   const adjustment=signedCents(percent<0?subtotal:surgeBase,percent),totalCents=subtotal+adjustment;
   if(!Number.isSafeInteger(totalCents)||totalCents<0)return null;
   const result={...q,adjustmentRule:ADJUSTMENT_RULE,adjustmentPercent:percent||0,adjustmentAmount:adjustment/100||0,total:totalCents/100};
@@ -434,7 +434,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const percent=adjustmentPercent(q),adjustment=percent?[[ (percent<0?'Discount':'Surge')+' ('+Math.abs(percent)+'%)',(percent<0?'-':'+')+money(Math.abs(adjustmentAmount(q)))]]:[];
   // Keep the old receipt order for historical quotes; the new order reflects
   // the new calculation (discount after extras and additional time).
-  if(q.adjustmentRule!==ADJUSTMENT_RULE)return [...rows,...minimum,...adjustment,...travel,...extra];
+  if(![ADJUSTMENT_RULE,PREVIOUS_ADJUSTMENT_RULE].includes(q.adjustmentRule))return [...rows,...minimum,...adjustment,...travel,...extra];
   return [...rows,...minimum,...(percent>0?adjustment:[]),...extra,...travel,...(percent<0?adjustment:[])];
  }
  const DEFAULT_TRAVEL_TIME={enabled:true,includedMinutesPerMile:1.3,ratePerMinute:.70};
@@ -593,7 +593,10 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   for(const [id,show] of [['rideMiles',mode==='mileage'],['rideMinutes',mode==='hourly'],['rideAppFare',mode==='rideshare']]){
    const f=el(id);f.closest('label').hidden=!show;f.disabled=!show;f.required=show;
   }
-
+  const rideAdjustment=el('rideAdjustmentValue'),discountOnly=mode==='rideshare';
+  el('rideAdjustmentLabel').textContent=discountOnly?'Discount (%)':'Surge/Discount (%)';
+  el('rideAdjustmentHint').textContent=discountOnly?(Number(rideAdjustment.value)>0?'Positive surge ignored for rideshare':'Use a negative value for discount · no surge'):'− Discount on subtotal · + Surge on distance/hourly charge';
+  rideAdjustment.title=discountOnly?'Negative discount only; positive surge is ignored':'Discount applies before payment fees; surge applies to distance or hourly charge only';
  }
  function currentQuote(){
   const type=el('rideFareType').value;
@@ -621,14 +624,14 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const q=r.quote,type=q.fareType||'mileage';
   const numeric=(name,label,value,max)=>'<label>'+label+'<input name="'+name+'" type="number" inputmode="decimal" min="0" max="'+max+'" step=".01" required value="'+esc(value)+'"></label>';
   const fields=type==='hourly'?numeric('minutes','Booked time (minutes)',r.minutes,100000):type==='rideshare'?numeric('appFare','Rideshare app fare ($)',q.appFare,100000):numeric('miles','Total distance (miles)',r.miles,10000);
-  return '<form class="ride-method-editor" data-edit-ride-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Pickup address<input name="pickup" maxlength="200" required value="'+esc(r.pickup)+'"></label><label>Drop-off address<input name="dropoff" maxlength="200" required value="'+esc(r.dropoff)+'"></label>'+fields+ '<label>Surge/Discount (%)<input name="adjustmentPercent" type="text" inputmode="text" pattern="[+\\-]?(?:[0-9]+(?:\\.[0-9]{1,2})?|\\.[0-9]{1,2})" title="Discount applies before payment fees; surge applies to the distance, hourly or rideshare charge only" value="'+esc(adjustmentPercent(q))+'"></label>'+numeric('extras','Extra charges ($)',q.extra,100000)+'</div><p data-edit-total class="muted" aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-edit-cancel>Cancel</button><button class="primary" type="submit">Save changes</button></div></form>';
+  return '<form class="ride-method-editor" data-edit-ride-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Pickup address<input name="pickup" maxlength="200" required value="'+esc(r.pickup)+'"></label><label>Drop-off address<input name="dropoff" maxlength="200" required value="'+esc(r.dropoff)+'"></label>'+fields+ '<label>'+(type==='rideshare'?'Discount (%)':'Surge/Discount (%)')+'<input name="adjustmentPercent" type="text" inputmode="text" pattern="[+\\-]?(?:[0-9]+(?:\\.[0-9]{1,2})?|\\.[0-9]{1,2})" title="Negative discount; positive surge applies only to mileage or hourly fares" value="'+esc(type==='rideshare'?Math.min(0,adjustmentPercent(q)):adjustmentPercent(q))+'"></label>'+numeric('extras','Extra charges ($)',q.extra,100000)+'</div><p data-edit-total class="muted" aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-edit-cancel>Cancel</button><button class="primary" type="submit">Save changes</button></div></form>';
  }
  function editCandidate(f,r){
   if(!f.checkValidity())return null;
   return reviseRide(r,{pickup:f.elements.pickup.value,dropoff:f.elements.dropoff.value,miles:Number(f.elements.miles?.value??r.miles),minutes:Number(f.elements.minutes?.value??r.minutes),extras:Number(f.elements.extras.value),appFare:f.elements.appFare?Number(f.elements.appFare.value):undefined,adjustmentPercent:Number(f.elements.adjustmentPercent.value||0)},getRates());
  }
  function updateRideEditor(f,r){
-  const next=editCandidate(f,r);f.querySelector('[data-edit-total]').textContent=next?'Updated fare: '+money(next.quote.total)+' · '+fareChargeRows(next.quote).map(([label,value])=>label+' '+value).join(' · '):'Enter valid fare details.';
+  const next=editCandidate(f,r);f.querySelector('[data-edit-total]').textContent=next?'Updated fare: '+money(next.quote.total)+' · '+fareChargeRows(next.quote).map(([label,value])=>label+' '+value).join(' · ')+(r.quote.fareType==='rideshare'&&Number(f.elements.adjustmentPercent.value)>0?' · Positive surge ignored for rideshare':''):'Enter valid fare details.';
  }
  function methodEditor(r){
   const q=r.quote,opts=[['','Select method'],['cash','Cash'],['credit','Credit card'],['custom','Other / custom']];
