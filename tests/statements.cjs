@@ -424,7 +424,6 @@ assert.equal(rides.updateTripTiming(started,start,'2026-12-23T13:26:30.000Z').qu
 assert.equal(rides.updateTripTiming(started,start,'2026-12-23T12:59:00.000Z'),null);
 assert.equal(rides.updateTripTiming(finished,start,null),null);
 assert.equal(rides.updateTripTiming({...timedRide,pricingRates:{...travelRates,travelTime:{...travelRates.travelTime,enabled:false}}},start),null);
-assert.equal(rides.updateTripTiming({...timedRide,quote:rides.calculateFare(configured,'hourly',0,60)},start,end),null);
 const corrected=rides.reviseRide(finished,{pickup:'A',dropoff:'B',miles:30,minutes:0,extras:0,adjustmentPercent:0}, {...travelRates,travelTime:{enabled:true,includedMinutesPerMile:0,ratePerMinute:99}});
 assert.equal(corrected.quote.travelTimeAdjustment,.7);assert.equal(corrected.pricingRates.travelTime.ratePerMinute,.7);
 const discountedTimed={...timedRide,quote:rides.applyPayment(rides.calculateFare(travelRates,'mileage',20,0,0,0,-10),'cash')};
@@ -486,3 +485,19 @@ assert.ok(!Object.hasOwn(Object.fromEntries(rides.documentRows(ride)),'Trip end'
 assert.ok(!Object.hasOwn(Object.fromEntries(rides.documentRows(started)),'Trip end'));
 assert.equal(timestampRows['Total fare'],'$51.54');
 console.log('PASS recorded trip start/end timestamps in receipt PDF and text, midnight dates and unchanged fare');
+{
+ const tariff={...travelRates,mile:2.5,minimum:20,hourlyRate:75,mileageBrackets:{...travelRates.mileageBrackets,progressive:true,secondRate:1.5,thirdRate:1.25}};
+ for(const [mi,cost] of [[5,20],[10,25],[11,26.5],[30,55],[31,56.25],[100,142.5]])assert.equal(rides.calculateFare(tariff,'mileage',mi,0).total,cost);
+ const hourlyRide={...timedRide,miles:0,minutes:60,pricingRates:tariff,quote:rides.applyPayment(rides.calculateFare(tariff,'hourly',0,60),'credit')};
+ const timed=rides.updateTripTiming(hourlyRide,start,end);
+ assert.equal(timed.minutes,40);
+ assert.equal(timed.quote.duration,50);
+ assert.equal(timed.quote.total,51.75);
+ assert.equal(timed.quote.travelTimeAdjustment,undefined);
+ assert.equal(rides.updateTripTiming(hourlyRide,end,start),null);
+ assert.equal(rides.updateTripTiming(hourlyRide,start,start),null);
+ const overnight=rides.updateTripTiming(timed,'2026-12-23T23:30:00.000Z','2026-12-24T01:00:00.000Z');
+ assert.equal(overnight.minutes,90);
+ assert.equal(overnight.quote.duration,112.5);
+ assert.ok(rides.documentRows(overnight).some(([label])=>label==='Trip end'));
+}
