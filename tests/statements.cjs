@@ -333,11 +333,16 @@ const quoteMarkup=ridesMarkup.split('id="rideQuoteForm"')[1].split('</form>')[0]
 assert.match(quoteMarkup,/<div class="ride-field-row">[\s\S]*?id="rideMiles"[\s\S]*?id="rideMinutes"[\s\S]*?id="rideAppFare"[\s\S]*?id="rideAdjustmentValue"[^>]*><\/label>\s*<\/div>\s*<small id="rideAdjustmentHint"/);
 assert.match(quoteMarkup,/<div class="ride-field-row">\s*<label>[\s\S]*?id="rideExtras"[\s\S]*?id="ridePaymentMethod"/);
 const ratesMarkup=ridesMarkup.split('id="rideRateForm"')[1].split('</form>')[0];
-for(const heading of ['Mileage pricing','Hourly pricing','Fare adjustments','Receipt identity'])assert.ok(ratesMarkup.includes(heading));
+for(const heading of ['Mileage pricing','Hourly rates &amp; fare adjustments','Travel Time Adjustment','Receipt identity'])assert.ok(ratesMarkup.includes(heading));
 for(const name of ['base','minimum','firstLimit','mile','secondLimit','secondRate','thirdRate','hourlyRate','defaultAdjustment','cardFeeRate','business','driver'])assert.ok(ratesMarkup.includes('name="'+name+'"'));
 assert.match(ratesMarkup,/id="rideSecondMileageFrom"/);assert.match(ratesMarkup,/id="rideThirdMileageFrom"/);
 assert.match(ridesMarkup,/#rides \.ride-field-row\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-console.log('PASS grouped rate settings and paired quote fields with independent helper text');
+for(const id of ['rideTier1','rideTier2']){
+ const tier=ratesMarkup.split('id="'+id+'"')[1].split('class="ride-tier-slider"')[0];
+ assert.match(tier,/class="ride-tier-distance"[\s\S]*class="ride-tier-rate"/);
+}
+assert.match(ridesMarkup,/#rides #rideRateForm \.ride-tier\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+console.log('PASS compact paired tier fields, grouped rate settings, independent quote helper text');
 const one={...tiers,mileageBrackets:{firstLimit:null,secondLimit:null,secondRate:2,thirdRate:1.5}};
 const two={...tiers,mileageBrackets:{firstLimit:40,secondLimit:null,secondRate:2,thirdRate:1.5}};
 const three={...tiers,mileageBrackets:{firstLimit:40,secondLimit:100,secondRate:2,thirdRate:1.5}};
