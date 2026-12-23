@@ -788,8 +788,8 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
         <div class="ride-rate-header"><h3 id="rideRateTitle">Rate &amp; receipt settings</h3><button class="ride-rate-close" id="rideCloseRates" type="button" aria-label="Close settings" autofocus>×</button></div>
         <form id="rideRateForm">
           <div class="ride-rate-tabs" role="tablist" aria-label="Fare settings">
-            <button id="rideMileageTab" class="secondary" type="button" role="tab" aria-selected="true" aria-controls="rideMileagePanel">Mileage</button>
-            <button id="rideHourlyTab" class="secondary" type="button" role="tab" aria-selected="false" aria-controls="rideHourlyPanel" tabindex="-1">Hourly</button>
+            <button id="rideMileageTab" type="button" role="tab" aria-selected="true" aria-controls="rideMileagePanel">Mileage</button>
+            <button id="rideHourlyTab" type="button" role="tab" aria-selected="false" aria-controls="rideHourlyPanel" tabindex="-1">Hourly</button>
           </div>
           <div class="ride-settings-sections">
             <div class="ride-rate-mode" id="rideMileagePanel" role="tabpanel" aria-labelledby="rideMileageTab">
@@ -818,7 +818,7 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
                   <div class="ride-tier-rate"><label for="rideThirdRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Third bracket rate per mile" id="rideThirdRate" name="thirdRate" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
                 </div>
               </div>
-              <p class="muted ride-setting-note">One rate applies to all trip miles. Crossing a tier can lower the fare. ∞ = unlimited.</p>
+              <p class="muted ride-setting-note">One rate applies to all trip miles. Crossing a tier can lower the fare. Minimum fare before extras. ∞ = unlimited.</p>
             </section>
             <section class="ride-setting-group" aria-labelledby="rideTravelTimeHeading">
               <div class="ride-setting-heading"><h4 id="rideTravelTimeHeading">Travel Time Adjustment</h4><label class="ride-travel-toggle"><input type="checkbox" name="travelEnabled" aria-label="Enable Travel Time Adjustment for mileage fares" checked> Enabled</label></div>
@@ -838,8 +838,11 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
             <div class="ride-rate-shared">
             <section class="ride-setting-group" aria-labelledby="rideAdjustmentsHeading">
               <h4 id="rideAdjustmentsHeading">Shared fare settings</h4>
-              <div class="ride-setting-line"><div><label for="rideDefaultAdjustment">Default Surge/Discount</label><small class="muted" id="rideDefaultAdjustmentHint">− Discount on subtotal · + Surge on distance/hourly charge</small></div><span class="ride-unit-field has-suffix"><input id="rideDefaultAdjustment" name="defaultAdjustment" aria-describedby="rideDefaultAdjustmentHint" type="text" inputmode="text" pattern="[+\-]?(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})" value="0" title="Discount applies before payment fees; surge applies to distance or hourly charge only"><span class="ride-unit-suffix" aria-hidden="true">%</span></span></div>
+              <div class="ride-shared-fields">
+              <div class="ride-setting-line"><div><label for="rideDefaultAdjustment">Default Surge/Discount</label></div><span class="ride-unit-field has-suffix"><input id="rideDefaultAdjustment" name="defaultAdjustment" aria-describedby="rideDefaultAdjustmentHint" type="text" inputmode="text" pattern="[+\-]?(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})" value="0" title="Discount applies before payment fees; surge applies to distance or hourly charge only"><span class="ride-unit-suffix" aria-hidden="true">%</span></span></div>
               <div class="ride-setting-line"><label for="rideCardFeeRate">Transaction Processing Fee</label><span class="ride-unit-field has-suffix"><input id="rideCardFeeRate" name="cardFeeRate" type="number" inputmode="decimal" min="0" max="10" step=".01" value="3.5" required><span class="ride-unit-suffix" aria-hidden="true">%</span></span></div>
+              </div>
+              <small class="muted" id="rideDefaultAdjustmentHint">− Discount on subtotal · + Surge on distance/hourly charge</small>
             </section>
             <section class="ride-setting-group" aria-labelledby="rideIdentityHeading">
               <h4 id="rideIdentityHeading">Receipt identity</h4>
@@ -851,7 +854,7 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
             </section>
             </div>
           </div>
-          <p class="muted">Minimum fare before extras. Only apply card fees permitted by your processor and card network; no debit or prepaid surcharge.</p>
+          <p class="muted">Only apply card fees permitted by your processor and card network; no debit or prepaid surcharge.</p>
           <div class="form-actions ride-rate-footer"><button id="rideCancelRates" class="secondary" type="button">Cancel</button><button class="primary" type="submit">Save settings</button></div>
         </form>
     </dialog>
@@ -899,7 +902,7 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
         <select id="debtTheme"><option value="graphite">Graphite</option><option value="midnight">Midnight Blue</option><option value="slate">Slate</option><option value="obsidian">Obsidian Amber</option></select>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 243</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 244</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
@@ -1061,7 +1064,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=243;
+const installedBuild=244;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
@@ -2027,8 +2030,8 @@ html body #bills .bill-inline-field input[type=date]::-webkit-calendar-picker-in
 #rides .ride-rate-header{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;background:var(--dm-accent-top,#e9ba59);color:#172028}
 #rides .ride-rate-header h3{margin:0;font-size:16px;font-weight:750;color:inherit}
 #rides .ride-rate-close{min-width:40px;min-height:40px;border:0!important;background:transparent!important;color:#172028!important;box-shadow:none!important;font-size:24px;line-height:1;padding:0}
-#rides #rideRateForm{padding:14px 16px 0;margin:0}
-#rides .ride-rate-footer{position:sticky;bottom:0;z-index:4;display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:0 -16px;padding:12px 16px;background:var(--dm-panel,#171d23);border-top:1px solid var(--dm-edge,#424951)}
+#rides #rideRateForm{padding:10px 12px 0;margin:0;min-width:0}
+#rides .ride-rate-footer{position:sticky;bottom:0;z-index:4;display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:0 -12px;padding:10px 12px;background:var(--dm-panel,#171d23);border-top:1px solid var(--dm-edge,#424951)}
 #rides .ride-rate-footer button{width:100%;min-width:0}
 
 #rides #rideRateForm .ride-settings-sections{gap:0}
@@ -2060,23 +2063,41 @@ html body #bills .bill-inline-field input[type=date]::-webkit-calendar-picker-in
 #rides #rideRateForm .ride-identity-toggle{gap:4px}
 #rides #rideRateForm .ride-identity-toggle span{padding:8px 5px;min-height:36px;display:grid;place-items:center;box-sizing:border-box}
 #rides #rideRateForm>p.muted{line-height:1.3;margin:5px 0 8px}
-@container (min-width:430px){
- #rides #rideRateForm .ride-tier{grid-template-columns:minmax(0,.85fr) repeat(2,minmax(0,1fr));align-items:center}
- #rides #rideRateForm .ride-tier-head{grid-column:1;flex-direction:column;align-items:flex-start;gap:2px}
- #rides #rideRateForm .ride-tier-slider{grid-column:2/-1}
+/* One sliding, theme-colored selection indicator; buttons are transparent above it. */
+#rides #rideRateForm .ride-rate-tabs{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;background:var(--dm-bg,#151b21);border:1px solid var(--dm-edge,#424951);border-radius:10px;padding:4px;margin-bottom:10px}
+#rides #rideRateForm .ride-rate-tabs::before{content:"";position:absolute;z-index:0;pointer-events:none;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/2);border-radius:7px;background:var(--dm-accent-top,#f6c86a);box-shadow:0 2px 5px #0003;transform:translateX(0);transition:transform 220ms cubic-bezier(.2,.8,.2,1)}
+#rides #rideRateForm .ride-rate-tabs:has(#rideHourlyTab[aria-selected="true"])::before{transform:translateX(100%)}
+html body #rides #rideRateForm .ride-rate-tabs button[role="tab"]{position:relative;z-index:1;display:grid;place-items:center;width:100%!important;min-width:0!important;min-height:40px!important;margin:0!important;padding:6px 8px!important;border:0!important;border-radius:7px!important;box-shadow:none!important;background:transparent!important;background-image:none!important;color:var(--dm-muted,#a4adb5)!important;font:650 13px/1.2 system-ui,sans-serif!important}
+html body #rides #rideRateForm .ride-rate-tabs button[aria-selected="true"]{color:#172028!important;font-weight:750!important}
+#rides #rideRateForm .ride-rate-tabs button:focus-visible{outline:2px solid var(--dm-text,#e8edf1);outline-offset:-3px}
+@supports not selector(:has(*)){
+ #rides #rideRateForm .ride-rate-tabs::before{display:none}
+ html body #rides #rideRateForm .ride-rate-tabs button[aria-selected="true"]{background:var(--dm-accent-top,#f6c86a)!important}
 }
-#rides #rideRateForm .ride-rate-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:var(--dm-bg,#151b21);border:1px solid var(--dm-edge,#424951);border-radius:9px;padding:4px;margin-bottom:12px}
-#rides #rideRateForm .ride-rate-tabs button{min-width:0;min-height:40px;margin:0!important;padding:6px 8px!important;border:1px solid transparent!important;box-shadow:none!important;background:transparent!important;color:var(--dm-muted,#a4adb5)!important;font-weight:650}
-#rides #rideRateForm .ride-rate-tabs button[aria-selected=true]{background:var(--dm-panel2,#242b33)!important;border-color:var(--dm-edge,#424951)!important;color:var(--dm-accent-top,#e9ba59)!important}
-#rides #rideRateForm .ride-rate-tabs button:focus-visible{outline:2px solid var(--dm-accent-top,#e9ba59);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){#rides #rideRateForm .ride-rate-tabs::before{transition:none}}
+#rides #rideRateForm .ride-settings-sections{grid-template-columns:minmax(0,1fr)}
 #rides #rideRateForm :is(.ride-rate-mode,.ride-rate-shared){min-width:0}
 #rides #rideRateForm .ride-rate-shared{border-top:1px solid var(--dm-edge,#424951);padding-top:9px}
+#rides #rideRateForm .ride-shared-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;min-width:0}
+#rides #rideRateForm .ride-shared-fields .ride-setting-line{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;align-items:end;gap:3px;min-width:0}
+#rides #rideRateForm .ride-shared-fields .ride-setting-line label{display:block}
+#rides #rideRateForm #rideDefaultAdjustmentHint{font-size:10px;line-height:1.3;margin:0}
+#rides #rideRateForm .ride-tier-head span{overflow-wrap:anywhere}
+@container (min-width:320px){
+ #rides #rideRateForm .ride-tier{grid-template-columns:minmax(62px,.72fr) repeat(2,minmax(0,1fr));align-items:end;gap:4px 8px}
+ #rides #rideRateForm .ride-tier-head{grid-column:1;grid-row:1;flex-direction:column;align-items:flex-start;justify-content:center;align-self:stretch;gap:3px}
+ #rides #rideRateForm .ride-tier-slider{grid-column:2/-1}
+ #rides #rideRateForm .ride-tier-distance input{font-size:14px}
+ #rides #rideRateForm .ride-tier-infinity{font-size:12px}
+}
 @container (min-width:650px){
- #rides #rideRateForm .ride-settings-sections{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
- #rides #rideRateForm .ride-rate-shared{border-top:0;border-left:1px solid var(--dm-edge,#424951);padding:0 0 0 12px}
- #rides #rideRateForm .ride-tier{grid-template-columns:repeat(2,minmax(0,1fr))}
- #rides #rideRateForm .ride-tier-head{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px}
+ #rides #rideRateForm .ride-mileage-tiers{grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px}
+ #rides #rideRateForm .ride-tier{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto 28px;align-items:end;border:1px solid var(--dm-edge,#424951);border-radius:8px;padding:8px;gap:4px 6px}
+ #rides #rideRateForm .ride-tier-head{grid-column:1/-1;grid-row:auto;flex-direction:row;align-items:center;justify-content:space-between;gap:4px}
  #rides #rideRateForm .ride-tier-slider{grid-column:1/-1}
+ #rides #rideRateForm .ride-rate-shared{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+ #rides #rideRateForm .ride-rate-shared>.ride-setting-group{padding-top:0}
+ #rides #rideRateForm .ride-rate-shared>.ride-setting-group+.ride-setting-group{border-top:0;border-left:1px solid var(--dm-edge,#424951);padding-left:12px}
 }
 @container (max-width:250px){
  #rides #rideRateForm .ride-tier-distance input{font-size:14px}
@@ -2085,7 +2106,7 @@ html body #bills .bill-inline-field input[type=date]::-webkit-calendar-picker-in
  #rides #rideRateForm .ride-setting-line .ride-unit-prefix{left:7px}
  #rides #rideRateForm .ride-identity-fields{grid-template-columns:minmax(0,1fr)}
 }
-@container (max-width:210px){#rides .ride-field-row,#rides #rideRateForm .ride-setting-line{grid-template-columns:minmax(0,1fr)}#rides .ride-adjustment-hint{text-align:left}#rides #rideRateForm .ride-tier{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:210px){#rides .ride-field-row,#rides #rideRateForm .ride-setting-line,#rides #rideRateForm .ride-shared-fields{grid-template-columns:minmax(0,1fr)}#rides .ride-adjustment-hint{text-align:left}#rides #rideRateForm .ride-tier{grid-template-columns:minmax(0,1fr)}}
 
 }
 </style>
