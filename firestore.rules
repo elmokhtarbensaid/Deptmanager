@@ -18,5 +18,27 @@ service cloud.firestore {
       allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;
       allow list, delete: if false;
     }
+    // Account privacy preferences are separate from the financial database.
+    match /users/{uid}/privacy/lock {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function valid() {
+        let p = request.resource.data;
+        return p.keys().hasOnly(['enabled','salt','hash','revision','updatedAt'])
+          && p.keys().hasAll(['enabled','salt','hash','revision','updatedAt'])
+          && p.enabled is bool
+          && p.salt is string
+          && p.hash is string
+          && p.revision is int
+          && p.updatedAt == request.time
+          && ((p.enabled == true && p.salt.matches('^[0-9a-f]{32}) && p.hash.matches('^[0-9a-f]{64}))
+            || (p.enabled == false && p.salt == '' && p.hash == ''));
+      }
+      allow get: if owner();
+      allow create: if owner() && valid() && request.resource.data.revision == 1;
+      allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
   }
 }
