@@ -31,6 +31,16 @@ jobs:
           node tests/bill-editor.cjs
       - name: Prepare hosting files
         run: node prepare-hosting.mjs
+      - name: Deploy account lock security rules
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PERSONAL_FINANCE_MANAGER_6FDAF }}
+        run: |
+          umask 077
+          credentials="$RUNNER_TEMP/firebase-rules-credentials.json"
+          trap 'rm -f "$credentials"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$credentials"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials"
+          npx --yes firebase-tools@15.39.0 deploy --only firestore:rules --project personal-finance-manager-6fdaf --non-interactive
       - name: Deploy live site
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
