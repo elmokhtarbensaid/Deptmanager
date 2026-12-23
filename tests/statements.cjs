@@ -424,3 +424,24 @@ const newFare=rides.reviseRide(pastSurge,{pickup:'A',dropoff:'B',miles:0,minutes
 assert.equal(newFare.quote.total,110);assert.equal(newFare.quote.adjustmentPercent,0);
 assert.match(ridesMarkup,/id="rideAdjustmentLabel"/);
 console.log('PASS rideshare ignores positive surge, discounts total, preserves historical quotes and reprices revised rides');
+
+const receiptTimestamp=iso=>new Intl.DateTimeFormat('en-US',{year:'numeric',month:'2-digit',day:'2-digit',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(new Date(iso));
+const timestampRows=Object.fromEntries(rides.documentRows(finished));
+assert.equal(timestampRows['Trip start'],receiptTimestamp(start));
+assert.equal(timestampRows['Trip end'],receiptTimestamp(end));
+assert.ok(rides.message(finished).includes('Trip start: '+receiptTimestamp(start)));
+assert.ok(rides.message(finished).includes('Trip end: '+receiptTimestamp(end)));
+const timePDF=Buffer.from(rides.pdf(finished)).toString();
+assert.match(timePDF,/Trip start/);assert.match(timePDF,/Trip end/);
+const ops=rides.receiptLayout(finished).flat().filter(o=>o.type==='text').map(o=>o.s);
+assert.ok(ops.includes(receiptTimestamp(start)));assert.ok(ops.includes(receiptTimestamp(end)));
+const midnightStart='2026-12-24T04:50:00.000Z',midnightEnd='2026-12-24T05:20:00.000Z';
+const overnight=rides.updateTripTiming(timedRide,midnightStart,midnightEnd);
+const overnightRows=Object.fromEntries(rides.documentRows(overnight));
+assert.equal(overnightRows['Trip start'],receiptTimestamp(midnightStart));
+assert.equal(overnightRows['Trip end'],receiptTimestamp(midnightEnd));
+assert.ok(!Object.hasOwn(Object.fromEntries(rides.documentRows(ride)),'Trip start'));
+assert.ok(!Object.hasOwn(Object.fromEntries(rides.documentRows(ride)),'Trip end'));
+assert.ok(!Object.hasOwn(Object.fromEntries(rides.documentRows(started)),'Trip end'));
+assert.equal(timestampRows['Total fare'],'$51.54');
+console.log('PASS recorded trip start/end timestamps in receipt PDF and text, midnight dates and unchanged fare');
