@@ -76,7 +76,7 @@ function validateFinancialData(state){
     if(elapsed<0||elapsed>100000||!fareValue(fare.travelTimeAdjustment)||cents(fare.travelTimeAdjustment)!==expected)throw Error('Invalid ride travel time adjustment.');
    }else if(fare.travelTimeAdjustment!=null)throw Error('Invalid unfinished ride travel time adjustment.');
   }else if(fare.travelTimeAdjustment!=null)throw Error('Invalid ride travel time adjustment.');
-  if(fare.adjustmentRule!=null&&fare.adjustmentRule!=='distance-surge-final-discount')throw Error('Invalid ride adjustment rule.');
+  if(fare.adjustmentRule!=null&&!['distance-surge-final-discount','mileage-hourly-surge-final-discount'].includes(fare.adjustmentRule))throw Error('Invalid ride adjustment rule.');
   if(fare.fareType!=null){
    if(!['mileage','hourly','rideshare'].includes(fare.fareType))throw Error('Invalid ride fare calculation type.');
    if(fare.fareType==='mileage'&&(fare.duration!==0||r.miles<=0))throw Error('Invalid mileage fare.');
@@ -85,8 +85,8 @@ function validateFinancialData(state){
    const gross=['base','distance','duration','minimumAdjustment'].reduce((sum,k)=>sum+cents(fare[k]),0);
    if(fare.adjustmentPercent!=null||fare.adjustmentAmount!=null){
     const p=fare.adjustmentPercent,a=fare.adjustmentAmount;
-    const basis=fare.adjustmentRule==='distance-surge-final-discount'?(p<0?gross+cents(fare.extra)+cents(fare.travelTimeAdjustment??0):cents(fare.fareType==='mileage'?fare.distance:fare.fareType==='hourly'?fare.duration:fare.base)):gross;
-    if(fare.discountPercent!=null||fare.discountAmount!=null||!validAdjustment(p)||typeof a!=='number'||!Number.isFinite(a)||cents(a)!==Math.sign(p)*Math.round(basis*Math.abs(cents(p))/10000))throw Error('Invalid ride surge/discount.');
+    const basis=fare.adjustmentRule!=null?(p<0?gross+cents(fare.extra)+cents(fare.travelTimeAdjustment??0):cents(fare.fareType==='mileage'?fare.distance:fare.fareType==='hourly'?fare.duration:fare.base)):gross;
+    if(fare.adjustmentRule==='mileage-hourly-surge-final-discount'&&fare.fareType==='rideshare'&&p>0||fare.discountPercent!=null||fare.discountAmount!=null||!validAdjustment(p)||typeof a!=='number'||!Number.isFinite(a)||cents(a)!==Math.sign(p)*Math.round(basis*Math.abs(cents(p))/10000))throw Error('Invalid ride surge/discount.');
    }else if(fare.adjustmentRule!=null||!fareValue(fare.discountPercent)||fare.discountPercent>100||!fareValue(fare.discountAmount)||cents(fare.discountAmount)!==Math.round(gross*cents(fare.discountPercent)/10000))throw Error('Invalid ride discount.');
   }else if(fare.adjustmentRule!=null||fare.discountAmount!=null||fare.discountPercent!=null||fare.adjustmentAmount!=null||fare.adjustmentPercent!=null)throw Error('Invalid legacy ride discount.');
 
