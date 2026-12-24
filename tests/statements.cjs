@@ -526,3 +526,24 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  for(const value of ['00:00','1:60','90','-1:30','1666:41','1:2'])assert.equal(rides.estimateMinutes(value),null);
  assert.match(ratesMarkup,/ride-rate-tabs[\s\S]*id="rideRateScroll"[\s\S]*ride-rate-shared[\s\S]*ride-rate-footer/);
 }
+{
+ for(const type of ['hourly','mileage','rideshare']){
+  const pricingRates={...travelRates,hourlyRate:75,travelTime:{...travelRates.travelTime,enabled:false}};
+  const miles=type==='mileage'?10:0,minutes=type==='hourly'?60:0;
+  const quote=rides.applyPayment(rides.calculateFare(pricingRates,type,miles,minutes,0,40),'cash');
+  const saved={...ride,pickup:'Café Midtown',dropoff:'',dropoffAtEnd:true,requiresTripCompletion:true,quote,pricingRates,miles,minutes};
+  assert.equal(rides.receiptReady(saved),false);
+  assert.equal(rides.setDropoff(saved,'Too early'),null);
+  const started=rides.updateTripTiming(saved,start);
+  assert.equal(rides.setDropoff(started,'Too early'),null);
+  const stopped=rides.updateTripTiming(started,start,end);
+  assert.equal(rides.receiptReady(stopped),false);
+  assert.equal(rides.setDropoff(stopped,'   '),null);
+  const done=rides.setDropoff(stopped,' Airport Terminal N ');
+  assert.equal(rides.receiptReady(done),true);
+  assert.equal(done.tripTiming.endedAt,end);
+  assert.equal(done.quote.total,type==='hourly'?50:quote.total);
+  assert.equal(done.quote.travelTimeAdjustment,undefined);
+  assert.match(rides.message(done),/Airport Terminal N/);
+ }
+}

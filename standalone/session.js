@@ -152,11 +152,14 @@ function run({state,previous,unsaved,theme},port){
  if(state.rideRates!=null&&!validPricing(state.rideRates))throw Error('Invalid private ride mileage brackets. Original records are protected.');
  if(state.privateRides!=null&&!Array.isArray(state.privateRides))throw Error('Invalid private rides collection.');
  for(const r of state.privateRides||[]){
-  if(!r||!validReceiptIdentity(r)||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||!r.dropoff.trim()||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total<=0)throw Error('Invalid private ride record. Original records are protected.');
+  if(!r||!validReceiptIdentity(r)||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||(r.dropoffAtEnd===true?r.dropoff.length>200||(!r.tripTiming?.endedAt&&r.dropoff!==''):!r.dropoff.trim())||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total<=0)throw Error('Invalid private ride record. Original records are protected.');
   if(r.pricingRates!=null&&!validPricing(r.pricingRates))throw Error('Invalid saved ride pricing rates. Original records are protected.');
   const validTimestamp=t=>typeof t==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(t)&&Number.isFinite(Date.parse(t));
   const fare=r.quote,cents=n=>Math.round(n*100);
-  if(r.tripTiming!=null&&fare.fareType==='hourly'){
+  if(r.tripTiming!=null&&r.dropoffAtEnd===true&&(fare.fareType==='rideshare'||fare.fareType==='mileage'&&!r.pricingRates?.travelTime?.enabled)){
+   const t=r.tripTiming;
+   if(!validTimestamp(t.startedAt)||t.endedAt!=null&&(!validTimestamp(t.endedAt)||Date.parse(t.endedAt)<Date.parse(t.startedAt))||fare.travelTimeAdjustment!=null)throw Error('Invalid trip timing.');
+  }else if(r.tripTiming!=null&&fare.fareType==='hourly'){
    const t=r.tripTiming;
    if(!validTimestamp(t.startedAt)||fare.travelTimeAdjustment!=null)throw Error('Invalid hourly trip start.');
    if(t.endedAt!=null){
