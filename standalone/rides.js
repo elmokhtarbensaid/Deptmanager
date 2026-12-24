@@ -372,6 +372,27 @@ function buildPdf(pages,logo=null){
  function receiptFinePrint(r){
   const trips=r.trips||[r],payments=trips.map(t=>t.quote),clauses=[];
   if(r.trips&&r.quote.method)payments.push(r.quote);
+  // Group identical saved rules, identifying the trips when rates differ.
+  const rules=new Map();
+  function addRule(text,index){
+   if(!rules.has(text))rules.set(text,[]);
+   rules.get(text).push(index+1);
+  }
+  trips.forEach((t,i)=>{
+   const q=t.quote,pricing=t.pricingRates;
+   if(q.fareType&&q.fareType!=='mileage')return;
+   const minimum=pricing?.minimum??(q.minimumAdjustment>0?amount(q.base+q.distance+q.duration+q.minimumAdjustment):0);
+   if(minimum>0)addRule('The minimum fare is '+money(minimum)+' before extras and discounts.',i);
+   const time=pricing?.travelTime;
+   if(q.fareType!=='mileage'||!validTravelTime(time)||!time.enabled||!time.ratePerMinute)return;
+   const n=time.includedMinutesPerMile;
+   const included=n?'Each mile includes '+n+(n===1?' minute':' minutes')+' of travel time. Additional time':'Travel time';
+   addRule(included+' is charged at '+money(time.ratePerMinute)+' per minute.',i);
+  });
+  for(const [text,ids] of rules){
+   const prefix=ids.length===trips.length?'':(ids.length===1?'Trip ':'Trips ')+ids.join(', ')+' · ';
+   clauses.push(prefix+text);
+  }
   if(trips.some(t=>adjustmentAmount(t.quote)<0))clauses.push('Fare includes applicable discounts.');
   if(payments.some(q=>q.method==='cash'&&q.cashRoundingRule==='nearest'))clauses.push('Cash payments are rounded to the nearest dollar.');
   const rates=new Map();
@@ -407,7 +428,7 @@ function buildPdf(pages,logo=null){
   const ensure=h=>{if(y+h>744)newPage()};
   function section(label){ensure(34);text(label.toUpperCase(),40,y,10,true,teal);y+=20}
   function row(label,value){
-   const lines=wrap(value,34),h=Math.max(24,lines.length*13+8);ensure(h);
+   const lines=wrap(value,34),h=lines.length*13+(r.trips?11:7);ensure(h);
    text(label,40,y+4,10,true,muted);lines.forEach((v,i)=>text(v,226,y+4+i*13,10));y+=h;line(y);
   }
   function paragraphs(value){for(const v of wrap(value,53)){ensure(16);text(v,40,y,10,false,muted);y+=14}y+=6}
@@ -522,18 +543,18 @@ function buildPdf(pages,logo=null){
   y+=6;section('Charge details');
   const q=r.quote,charges=[...fareChargeRows(q,r.extraCharges),...adjustmentRows(q)];
   for(const [k,v] of charges){
-   const lines=wrap(k,39),h=23+14*(lines.length-1);
+   const lines=wrap(k,39),h=20+14*(lines.length-1);
    ensure(h);lines.forEach((label,i)=>text(label,40,y+3+14*i,11));text(v,572,y+3,11,false,ink,'right');y+=h;line(y);
   }
   ensure(64);rect(40,y+8,532,51,pale);text('TOTAL FARE',54,y+22,11,true,teal);text(money(q.total),558,y+16,25,true,teal,'right');y+=70;
   row('Payment method',receiptMethod(r));
   }
   y+=15;paragraphs('Thank you for choosing '+(r.identityMode==='driver'?'our transportation service':r.business||'our transportation service')+'.');
-  if(!r.trips&&!r.quote.splitCash)paragraphs('Payment collection is not recorded in this receipt.');
+  if(!r.trips&&!r.quote.splitCash)finePrint.push('Payment collection is not recorded in this receipt.');
   if(finePrint.length){
    const lines=finePrint.flatMap(s=>fitLines(s,8.5));
-   ensure(10+13*lines.length);y+=8;
-   for(const s of lines){text(s,40,y,8.5,false,muted);y+=13}
+   ensure(10+13*Math.min(lines.length,6));y+=8;
+   for(const s of lines){ensure(13);text(s,40,y,8.5,false,muted);y+=13}
   }
   for(let i=0;i<pages.length;i++){ops=pages[i];line(756);text(receiptIdentity(r)[0].slice(0,75),40,765,8,false,muted);text('Page '+(i+1)+' / '+pages.length,572,765,8,false,muted,'right')}
   return pages;

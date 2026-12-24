@@ -686,3 +686,27 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  }
  console.log('PASS receipt formulas, saved rates, exact card fee clause and historical fallback');
 }
+{
+ const mileage={...finished,pricingRates:{...finished.pricingRates,minimum:20}};
+ const lines=t=>rides.receiptLayout(t).flat().filter(o=>o.type==='text'&&o.size===8.5).map(o=>o.s);
+ const minimum='The minimum fare is $20.00 before extras and discounts.';
+ const time='Each mile includes 1.3 minutes of travel time. Additional time is charged at $0.70 per minute.';
+ assert(lines(mileage).includes(minimum)&&lines(mileage).includes(time));
+ const other={...mileage,id:'R-2'};
+ const group=trips=>({...ride,trips,quote:rides.combinedFare(trips)});
+ for(const format of ['compact','detailed']){
+  const out=lines({...group([mileage,other]),format});
+  assert.equal(out.filter(s=>s===minimum).length,1);
+  assert.equal(out.filter(s=>s===time).length,1);
+ }
+ for(const quote of [hourly,appFare]){
+  const nonMileage={...other,quote};
+  assert(!lines(nonMileage).some(s=>s.includes('minimum fare')||s.includes('per minute')));
+  const mixed=lines(group([mileage,nonMileage]));
+  assert(mixed.includes('Trip 1 · '+minimum)&&mixed.includes('Trip 1 · '+time));
+ }
+ const changed={...other,pricingRates:{...other.pricingRates,minimum:35,travelTime:{enabled:true,includedMinutesPerMile:1,ratePerMinute:1.25}}};
+ assert(lines(group([mileage,changed])).includes('Trip 2 · Each mile includes 1 minute of travel time. Additional time is charged at $1.25 per minute.'));
+ assert(!lines({...changed,pricingRates:{minimum:0,travelTime:{...changed.pricingRates.travelTime,enabled:false}}}).some(s=>s.includes('minimum fare')||s.includes('per minute')));
+ console.log('PASS mileage fine print uses saved minimums and time rules by trip');
+}
