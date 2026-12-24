@@ -1,7 +1,21 @@
 <section id="rides" >
   <div class="panel">
-    <div class="panel-head ride-page-head"><h2><img alt="" src="LOGO_SRC">Private Luxury Ride</h2><div class="controls"><button class="secondary" id="rideOpenRates" type="button" aria-haspopup="dialog" aria-controls="rideRateDetails"><span aria-hidden="true">⚙</span> Rate &amp; receipt settings</button><button id="clear" class="secondary" type="button">Clear session</button></div></div>
-    <div class="notice"><span id="scope">Rides and settings stay in this tab only. Download receipts before closing.</span></div>
+    <div class="panel-head ride-page-head"><h2><img alt="" src="LOGO_SRC">Private Luxury Ride</h2><div class="controls"><button class="secondary" id="rideOpenRates" type="button" aria-haspopup="dialog" aria-controls="rideRateDetails"><span aria-hidden="true">⚙</span> Rate &amp; receipt settings</button><button id="manageData" class="secondary" type="button">Data &amp; backup</button></div></div>
+    <div class="notice"><span id="scope" role="status">Checking device storage…</span></div>
+    <dialog id="backup" aria-labelledby="backupTitle">
+      <div class="panel-head"><h3 id="backupTitle">Data &amp; backup</h3><button type="button" id="closeData" aria-label="Close">×</button></div>
+      <p id="summary"></p>
+      <p>Saved rides, trip times and fare settings are stored in this browser. Anyone using this browser profile can see them.</p>
+      <p>Export a backup before clearing website data or switching phones. The JSON file contains customer details and is unencrypted. Keep it private.</p>
+      <div class="backup-actions">
+       <button id="exportData" type="button" class="primary">Export Data</button>
+       <button id="importData" type="button">Import Data</button>
+       <input id="backupInput" hidden type="file" accept=".json,application/json">
+       <button id="previousData" hidden type="button">Export previous tab data</button>
+       <button id="clear" type="button">Delete All Data</button>
+      </div>
+      <p id="dataResult" role="status"></p>
+    </dialog>
     <div class="ride-layout">
       <div class="ride-box">
         <h3>Ride quote</h3>
@@ -125,5 +139,5 @@
     <div class="ride-box ride-history"><h3>Saved rides</h3><div id="rideList"></div></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 247</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 247.1</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>
