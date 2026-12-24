@@ -648,17 +648,17 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  const group={...ride,trips,quote:rides.combinedFare(trips)};
  const strings=r=>rides.receiptLayout(r).flat().filter(x=>x.type==='text').map(x=>x.s);
  const full=strings(group),compact=strings({...group,format:'compact'});
- assert(full.indexOf('TRIP NOTES')>0&&full.indexOf('TRIP NOTES')<full.indexOf('PAYMENT SUMMARY'));
+ assert(full.indexOf('EXTRA CHARGES')>0&&full.indexOf('EXTRA CHARGES')<full.indexOf('PAYMENT SUMMARY'));
  assert(full.indexOf('Balance due')<full.indexOf('Fare includes applicable discounts.'));
  assert(full.includes('Credit card payments are subject to a 3.5% processing fee, applied only to the amount paid by card.')&&full.some(s=>s.includes('nearest dollar')));
  for(const values of [full,compact]){
   const table=values.slice(0,values.indexOf('FARE CALCULATION'));
   assert(table.includes('Rideshare')&&table.includes('$43.80')&&table.includes('$12.00'));
-  const formulas=values.slice(values.indexOf('FARE CALCULATION')+1,values.indexOf('TRIP NOTES'));
+  const formulas=values.slice(values.indexOf('FARE CALCULATION')+1,values.indexOf('EXTRA CHARGES'));
   assert.deepEqual(Array.from(formulas),['Trip 1 · $50.00 - $6.20 discount (10%) = $43.80','Trip 2 · $50.00']);
  }
  assert(compact.includes('Extras')&&compact.includes('$12.00')&&compact.includes('$43.80'));
- assert(compact.indexOf('TRIP NOTES')>0&&compact.indexOf('TRIP NOTES')<compact.indexOf('PAYMENT SUMMARY'));
+ assert(compact.indexOf('EXTRA CHARGES')>0&&compact.indexOf('EXTRA CHARGES')<compact.indexOf('PAYMENT SUMMARY'));
  assert(compact.some(s=>s.includes('Trip 1')&&s.includes('Toll $12.00')));
  assert(!compact.some(s=>/Pickup to drop-off|123 Main|Airport Road/.test(s)));
  assert.equal(full[full.indexOf('Grand total')+1],compact[compact.indexOf('Grand total')+1]);
@@ -703,10 +703,10 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
   const nonMileage={...other,quote};
   assert(!lines(nonMileage).some(s=>s.includes('minimum fare')||s.includes('per minute')));
   const mixed=lines(group([mileage,nonMileage]));
-  assert(mixed.includes('Trip 1 · '+minimum)&&mixed.includes('Trip 1 · '+time));
+  assert(mixed.includes(minimum)&&mixed.includes(time));
  }
  const changed={...other,pricingRates:{...other.pricingRates,minimum:35,travelTime:{enabled:true,includedMinutesPerMile:1,ratePerMinute:1.25}}};
- assert(lines(group([mileage,changed])).includes('Trip 2 · Each mile includes 1 minute of travel time. Additional time is charged at $1.25 per minute.'));
+ assert(lines(group([mileage,changed])).includes('Each mile includes 1 minute of travel time. Additional time is charged at $1.25 per minute.'));
  assert(!lines({...changed,pricingRates:{minimum:0,travelTime:{...changed.pricingRates.travelTime,enabled:false}}}).some(s=>s.includes('minimum fare')||s.includes('per minute')));
  console.log('PASS mileage fine print uses saved minimums and time rules by trip');
 }
@@ -724,4 +724,20 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
   assert.equal(range(format,'2027-01-02'),'Dec 24, 2026 – Jan 2, 2027  ·  2 trips');
  }
  console.log('PASS trip date range and count directly below reference');
+}
+{
+ const trips=[finished,{...finished,id:'R-OTHER',pickup:'W'.repeat(180)}];
+ const report={...ride,trips,quote:rides.combinedFare(trips)};
+ const issued='Issued: '+new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric'}).format(new Date());
+ const lines=r=>rides.receiptLayout(r).flat().filter(o=>o.type==='text').map(o=>o.s);
+ for(const r of [finished,report,{...report,format:'compact'}])assert(lines(r).includes(issued));
+ const compact={...report,format:'compact'};
+ assert(!lines(compact).includes('ADDRESSES'));
+ for(const r of [report,{...compact,includeAddresses:true}]){
+  const out=lines(r);
+  assert(out.includes('ADDRESSES')&&out.includes(finished.pickup)&&out.includes(finished.dropoff));
+  assert.equal(out.filter(x=>/^W+$/.test(x)).join(''),trips[1].pickup);
+  assert(!out.includes('EXTRA CHARGES')&&!out.includes('TRIP NOTES'));
+ }
+ console.log('PASS receipt issue date, address selection and long addresses');
 }

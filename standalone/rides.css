@@ -10,6 +10,8 @@
 #rides #multiTrips label{display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:10px;padding:12px 0;border-top:1px solid var(--dm-edge,#424951);overflow-wrap:anywhere;cursor:pointer}
 #rides #multiTrips input{width:20px;height:20px;margin:0}
 #rides #multiTrips small{display:block;font-size:13px;margin-top:4px}
+#rides #multiAddressOption:not([hidden]){display:flex;align-items:center;gap:8px;padding:8px 0}
+#rides #multiAddresses{width:19px;height:19px;margin:0}
 #rides .multiFoot{overflow-y:auto;max-height:55dvh;border-top:1px solid var(--dm-edge,#424951);padding:10px 0}
 #rides #multiSummary{font-size:13px;margin:10px 0;line-height:1.6}
 #rides #multiSummary div:last-child{font-size:16px;font-weight:700}

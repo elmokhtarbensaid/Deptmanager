@@ -171,7 +171,8 @@
         <div id="multiTrips"></div>
       </div>
       <div class="multiFoot">
-        <label>Receipt format<select id="multiFormat"><option value="detailed">Detailed</option><option value="compact">Compact · No addresses</option></select></label>
+        <label>Receipt format<select id="multiFormat"><option value="detailed">Detailed</option><option value="compact">Compact</option></select></label>
+        <label id="multiAddressOption" hidden><input id="multiAddresses" type="checkbox"> Include pickup and drop-off addresses</label>
         <label hidden>Payment for unpaid balance<select id="multiMethod"></select></label>
         <label hidden>Cash paid ($)<input id="multiCash" type="number" min=".01" step=".01" inputmode="decimal" placeholder="0.00"></label>
         <div id="multiSummary" aria-live="polite"></div>
@@ -181,5 +182,5 @@
     <div id="rideList"></div></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 263</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 264</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

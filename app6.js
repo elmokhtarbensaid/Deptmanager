@@ -697,42 +697,31 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  function receiptFinePrint(r){
   const trips=r.trips||[r],payments=trips.map(t=>t.quote),clauses=[];
   if(r.trips&&r.quote.method)payments.push(r.quote);
-  // Group identical saved rules, identifying the trips when rates differ.
-  const rules=new Map();
-  function addRule(text,index){
-   if(!rules.has(text))rules.set(text,[]);
-   rules.get(text).push(index+1);
-  }
-  trips.forEach((t,i)=>{
+  const minimums=new Set(),timeRules=new Set();
+  for(const t of trips){
    const q=t.quote,pricing=t.pricingRates;
-   if(q.fareType&&q.fareType!=='mileage')return;
+   if(q.fareType&&q.fareType!=='mileage')continue;
    const minimum=pricing?.minimum??(q.minimumAdjustment>0?amount(q.base+q.distance+q.duration+q.minimumAdjustment):0);
-   if(minimum>0)addRule('The minimum fare is '+money(minimum)+' before extras and discounts.',i);
+   if(minimum>0)minimums.add(money(minimum));
    const time=pricing?.travelTime;
-   if(q.fareType!=='mileage'||!validTravelTime(time)||!time.enabled||!time.ratePerMinute)return;
+   if(q.fareType!=='mileage'||!validTravelTime(time)||!time.enabled||!time.ratePerMinute)continue;
    const n=time.includedMinutesPerMile;
    const included=n?'Each mile includes '+n+(n===1?' minute':' minutes')+' of travel time. Additional time':'Travel time';
-   addRule(included+' is charged at '+money(time.ratePerMinute)+' per minute.',i);
-  });
-  for(const [text,ids] of rules){
-   const prefix=ids.length===trips.length?'':(ids.length===1?'Trip ':'Trips ')+ids.join(', ')+' · ';
-   clauses.push(prefix+text);
+   timeRules.add(included+' is charged at '+money(time.ratePerMinute)+' per minute.');
   }
+  if(minimums.size===1)clauses.push('The minimum fare is '+[...minimums][0]+' before extras and discounts.');
+  else if(minimums.size)clauses.push('Mileage minimums before extras and discounts vary ('+[...minimums].join(', ')+').');
+  if(timeRules.size>1)clauses.push('Different travel time rates apply.');
+  for(const rule of timeRules)clauses.push(rule);
   if(trips.some(t=>adjustmentAmount(t.quote)<0))clauses.push('Fare includes applicable discounts.');
   if(payments.some(q=>q.method==='cash'&&q.cashRoundingRule==='nearest'))clauses.push('Cash payments are rounded to the nearest dollar.');
-  const rates=new Map();
-  payments.forEach((q,i)=>{
-   let rate;
-   if(q.method==='credit'&&q.processingFee>0)rate=q.processingRate;
-   if(q.method==='custom'&&q.customFeeType==='percent'&&q.customFee>0&&/\bcard\b/i.test(q.customMethod))rate=q.customFeeValue;
-   if(!rate)return;
-   if(!rates.has(rate))rates.set(rate,[]);
-   rates.get(rate).push(i<trips.length?'Trip '+(i+1):'Balance');
-  });
-  for(const [rate,labels] of rates){
-   const prefix=rates.size===1?'':labels.join(', ')+' · ';
-   clauses.push(prefix+'Credit card payments are subject to a '+rate+'% processing fee, applied only to the amount paid by card.');
+  const rates=new Set();
+  for(const q of payments){
+   if(q.method==='credit'&&q.processingFee>0)rates.add(q.processingRate);
+   if(q.method==='custom'&&q.customFeeType==='percent'&&q.customFee>0&&/\bcard\b/i.test(q.customMethod))rates.add(q.customFeeValue);
   }
+  if(rates.size===1)clauses.push('Credit card payments are subject to a '+[...rates][0]+'% processing fee, applied only to the amount paid by card.');
+  else if(rates.size)clauses.push('Credit card processing fees ('+[...rates].map(n=>n+'%').join(', ')+') apply only to the amounts paid by card.');
   return clauses;
  }
  function receiptLayout(r){
@@ -743,6 +732,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const line=(top)=>ops.push({type:'line',x:40,x2:572,top,color:edge});
   const wrap=(s,n)=>{const out=[];let row='';for(const word of String(s??'').split(/\s+/)){if(row&&row.length+word.length+1>n){out.push(row);row=''}if(word.length>n){if(row){out.push(row);row=''}for(let i=0;i<word.length;i+=n){const part=word.slice(i,i+n);if(part.length===n)out.push(part);else row=part}}else row+=(row?' ':'')+word}if(row||!out.length)out.push(row);return out};
   const heading=documentTitle(r);
+  const issued=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric'}).format(new Date());
   let period='';
   if(r.trips){
    const first=r.trips[0].date,last=r.trips.at(-1).date;
@@ -753,7 +743,8 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   function newPage(){
    ops=[];pages.push(ops);rect(0,0,612,8,teal);
    let top=32;for(const [i,identity] of receiptIdentity(r).entries()){for(const v of wrap(identity,i?50:32)){text(v,40,top,i?11:15,!i,i?muted:teal);top+=i?14:18}}
-   text(heading,40,top+8,23,true);top+=40;
+   text(heading,40,top+8,23,true);
+   text('Issued: '+issued,572,top+17,10,true,teal,'right');top+=40;
    text('Reference: '+r.id,40,top,10,false,muted);
    if(period){top+=16;text(period,40,top,10,true,teal)}
    top+=20;line(top);y=top+16;
@@ -787,7 +778,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    const summary=paymentSummary(fare,payment);
    row('Customer',r.customer);
    const compact=r.format==='compact';
-   const notes=[];
+   const extras=[],details=[];
    function cell(value,x,w,align='left',bold=false){
     const s=String(value);
     let size=9,display=s;
@@ -802,7 +793,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    }
    function tableHead(){
     rect(40,y,532,22,pale);
-    const columns=compact?[['Start',121],['End',161],['Ride type',200],['Payment',261],['Fare',380,1],['Extras',440,1]]:[['Start - end',121],['Ride type',184],['Route',232],['Payment',306],['Fare',407,1],['Extras',455,1]];
+    const columns=[['Start',121],['End',161],['Ride type',200],['Payment',261],['Fare',380,1],['Extras',440,1]];
     for(const [v,x,right] of [['#',44],['Date',64],...columns,['Fee / round',512,1],['Total',568,1]]){
      text(v,x,y+6,9,true,teal,right?'right':'left');
     }
@@ -812,36 +803,28 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    for(const [i,t] of r.trips.entries()){
     if(y+22>744){newPage();tableHead()}
     const q=t.quote,base=tripCents(q),total=lineCents(t),method=settled(t)?receiptMethod(t):'Unpaid';
-    const route=t.pickup+' to '+t.dropoff;
     cell(i+1,44,17);cell(t.date,64,53);
     const start=localDateTime(t.tripTiming?.startedAt),end=localDateTime(t.tripTiming?.endedAt);
     const type=q.fareType==='rideshare'?'Rideshare':!q.fareType&&q.duration?'Miles + time':rideType(t);
-    let longRoute=false;
-    if(compact){
-     cell(start?start.slice(11,16):'-',121,36);cell(end?end.slice(11,16):'-',161,35);
-    }else{
-     cell(start&&end?start.slice(11,16)+' - '+end.slice(11,16):'-',121,56);
-     longRoute=cell(route,232,69);
-    }
-    cell(type,compact?200:184,compact?57:44);
-    const longMethod=cell(method,compact?261:306,compact?64:54);
-    cell(money(fareOnlyCents(q)/100),compact?380:407,compact?51:43,'right');
-    cell(money(q.extra),compact?440:455,compact?56:44,'right');
+    cell(start?start.slice(11,16):'-',121,36);cell(end?end.slice(11,16):'-',161,35);
+    cell(type,200,57);
+    const longMethod=cell(method,261,64);
+    cell(money(fareOnlyCents(q)/100),380,51,'right');
+    cell(money(q.extra),440,56,'right');
     cell(total===base?'-':money((total-base)/100),512,53,'right');
     cell(money(total/100),568,52,'right',true);
     y+=22;line(y);
     const detail=[];
     if(start&&end&&start.slice(0,10)!==end.slice(0,10))detail.push(receiptTripTime(t.tripTiming.startedAt)+' to '+receiptTripTime(t.tripTiming.endedAt));
-    if(longRoute)detail.push(route);
     if(longMethod)detail.push(method);
     if(q.splitCash)detail.push(...adjustmentRows(q).map(([k,v])=>k+' '+v));
-    if(t.extraCharges?.length)detail.push(...t.extraCharges.map(x=>x.description+' '+money(x.amount)));
-    else if(q.extra>0)detail.push('Extra charges '+money(q.extra)+' (no description saved)');
+    const charges=chargeItems(t).map(x=>x.description+' '+money(x.amount));
     if(receiptIdentity(t).join()!==receiptIdentity(r).join())detail.push(...receiptIdentity(t));
-    if(detail.length){
+    for(const [items,notes] of [[charges,extras],[detail,details]]){
+     if(!items.length)continue;
      const prefix='Trip '+(i+1)+' · ';
      let note='';
-     for(const item of detail){
+     for(const item of items){
       const next=note?note+' / '+item:prefix+item;
       if(width(next,10)<=528){note=next;continue}
       if(note)notes.push(note);
@@ -855,9 +838,43 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
      notes.push(note);
     }
    }
+   if(!compact||r.includeAddresses){
+    function addressesHead(){
+     rect(40,y,532,21,pale);
+     for(const [label,x] of [['#',44],['Pickup',74],['Drop-off',328]])text(label,x,y+5,9,true,teal);
+     y+=21;
+    }
+    function addressLines(value){
+     const lines=[];let line='';
+     for(const word of value.trim().split(/\s+/)){
+      if(line&&width(line+' '+word,9)>237){lines.push(line);line=''}
+      if(line)line+=' ';
+      for(const ch of word){
+       if(width(line+ch,9)>237){lines.push(line);line=''}
+       line+=ch;
+      }
+     }
+     lines.push(line);
+     return lines;
+    }
+    for(const [i,t] of r.trips.entries()){
+     const pickup=addressLines(t.pickup),dropoff=addressLines(t.dropoff);
+     const h=Math.max(pickup.length,dropoff.length)*12+9;
+     if(!i||y+h>744){
+      if(i)newPage();else {y+=12;ensure(41+h)}
+      section('Addresses');addressesHead();
+     }
+     text(i+1,44,y+5,9);
+     pickup.forEach((s,k)=>text(s,74,y+5+k*12,9));
+     dropoff.forEach((s,k)=>text(s,328,y+5+k*12,9));
+     y+=h;line(y);
+    }
+   }
    y+=12;ensure(60);section('Fare calculation');
    r.trips.forEach((t,i)=>formula(t,'Trip '+(i+1)+' · '));
-   if(notes.length){y+=12;section('Trip notes');for(const note of notes){ensure(17);text(note,40,y,10,false,muted);y+=17}}
+   for(const [heading,notes] of [['Extra charges',extras],['Trip details',details]]){
+    if(notes.length){y+=12;section(heading);for(const note of notes){ensure(17);text(note,40,y,10,false,muted);y+=17}}
+   }
    if(payment)summary.splice(3,0,['Payment for balance',methodName(payment)]);
    ensure(96+summary.length*22+finePrint.length*13);y+=14;section('Payment summary');
    for(const [label,value] of summary){
@@ -1330,7 +1347,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   el('multiAll').textContent=n&&n===tripList.childElementCount?'Clear all':'Select all';
   if(!quote)return null;
   const {business,identityMode,driver,customer}=trips[0];
-  return {business,identityMode,driver,customer,trips,quote,format:el('multiFormat').value,id:'Multi-'+Date.now().toString(36).toUpperCase()};
+  return {business,identityMode,driver,customer,trips,quote,format:el('multiFormat').value,includeAddresses:el('multiAddresses').checked,id:'Multi-'+Date.now().toString(36).toUpperCase()};
  }
  function showGroupTrips(){
   el('multiCash').value=groupMethod.value='';
@@ -1340,7 +1357,12 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(!trips.length)tripList.textContent=!groupCustomer.value?'Complete trips with the same customer name and contact details. You can add a name using Edit ride.':from&&to&&from>to?'Choose an end date on or after the start date.':'No completed trips in this date range.';
   el('multiAll').disabled=!trips.length;groupSummary();
  }
+ el('multiFormat').onchange=()=>{
+  el('multiAddressOption').hidden=el('multiFormat').value!=='compact';
+  el('multiAddresses').checked=false;
+ };
  el('multiOpen').onclick=()=>{
+  el('multiFormat').onchange();
   const choices=customerChoices((data.privateRides||[]).filter(groupEligible));
   groupCustomer.replaceChildren(...choices.map(t=>new Option(customerLabel(t),customerKey(t))));
   groupMethod.replaceChildren(new Option('Select payment method',''),...methodsFor(getRates()).map(m=>new Option(m.name+(m.kind==='cash'?' · Nearest dollar':m.fee?' · '+(m.kind==='percent'?m.fee+'%':money(m.fee)):''),m.id)),...splitOptions().map(([id,label])=>new Option(label,id)));
