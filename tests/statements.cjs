@@ -173,10 +173,12 @@ test('Settings cards preserve all controls, theme persistence and account action
  assert.match(markup,/id="settingsToolbar" hidden/);
  const script=html.split('<script id="settings-bindings-v241">')[1].split('</script>')[0];
  const nodes=Object.fromEntries(['debtTheme','syncNowBtn','accountBtn','settingsSignOutBtn','signOutBtn'].map(k=>[k,{}]));
+ assert.deepEqual([...markup.split('id="debtTheme">')[1].split('</select>')[0].matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),['graphite','obsidian','ivory']);
+ const bar={};
  let watcher,clicked=0;nodes.signOutBtn.click=()=>clicked++;
- const theme=new Map([['debt-theme','obsidian']]),ctx={user:{uid:'test'},document:{documentElement:{dataset:{}},getElementById:id=>nodes[id]},localStorage:{getItem:k=>theme.get(k),setItem:(k,v)=>theme.set(k,v)},MutationObserver:class{constructor(fn){watcher=fn}observe(){}}};
+ const theme=new Map([['debt-theme','obsidian']]),ctx={user:{uid:'test'},document:{querySelector:s=>s==='meta[name=theme-color]'?bar:null,documentElement:{dataset:{}},getElementById:id=>nodes[id]},localStorage:{getItem:k=>theme.get(k),setItem:(k,v)=>theme.set(k,v)},MutationObserver:class{constructor(fn){watcher=fn}observe(){}}};
  vm.runInNewContext(script,ctx);assert.equal(ctx.document.documentElement.dataset.debtTheme,'obsidian');
- nodes.debtTheme.value='slate';nodes.debtTheme.onchange();assert.equal(theme.get('debt-theme'),'slate');assert.equal(ctx.document.documentElement.dataset.debtTheme,'slate');
+ nodes.debtTheme.value='ivory';nodes.debtTheme.onchange();assert.equal(theme.get('debt-theme'),'ivory');assert.equal(ctx.document.documentElement.dataset.debtTheme,'ivory');assert.equal(bar.content,'#e6e3dc');
  assert.equal(nodes.accountBtn.hidden,true);assert.equal(nodes.syncNowBtn.hidden,false);assert.equal(nodes.settingsSignOutBtn.hidden,false);nodes.settingsSignOutBtn.onclick();assert.equal(clicked,1);
  ctx.user=null;watcher();assert.equal(nodes.accountBtn.hidden,false);assert.equal(nodes.syncNowBtn.hidden,true);assert.equal(nodes.settingsSignOutBtn.hidden,true);
 });

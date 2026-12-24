@@ -1,5 +1,39 @@
 <!DOCTYPE html><html data-app-access="pending"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Personal Finance Manager</title><link rel="manifest" href="manifest.webmanifest?v=128"><link rel="icon" type="image/png" href="finance-icon-512-v120.png?v=128"><link rel="apple-touch-icon" sizes="180x180" href="finance-icon-180-v120.png?v=129"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Personal Finance"><meta name="theme-color" content="#141518"><link rel="stylesheet" href="style1.css?v=7"><link rel="stylesheet" href="style2.css?v=9">
 
+<style id="soft-ivory-theme">
+@layer softIvory {
+@media screen {
+html[data-debt-theme="ivory"]{
+ color-scheme:light!important;
+ --dm-bg:#e6e3dc!important;--dm-panel:#f1eee7!important;--dm-panel2:#f5f2ea!important;
+ --dm-edge:#c7c2b7!important;--dm-text:#292e36!important;--dm-muted:#575c64!important;
+ --dm-accent:#795024!important;--dm-accent-top:#e5c99e!important;--dm-accent-bottom:#c89f69!important;
+ --dm-secondary-top:#f7f4ed!important;--dm-secondary-bottom:#e6e2d9!important;
+ --dm-glow:transparent!important;--dm-end:#dfdcd5!important;
+ --bg:var(--dm-bg)!important;--surface:var(--dm-panel)!important;--edge:var(--dm-edge)!important;--muted:var(--dm-muted)!important;
+ --blue:#235d79!important;--rd-gr:#216346!important;--rd-rd:#982f2d!important;
+ background:var(--dm-bg)!important;
+}
+html[data-debt-theme="ivory"] body{background:linear-gradient(#eeeae2,#dfdcd5) fixed!important;color:var(--dm-text)!important}
+html[data-debt-theme="ivory"] :is(.topbar,#safeTopCover,#mainNav,.panel,.settings-card,.ride-box,dialog,.modal-box,.stat,.planner-stat,.planner-column,.planner-section-head,.payoff-period,.payoff-details,.account-card,.dash-panel,.dash-util-card,.dash-alert-panel,.summary-box,.finance-dash-section,.credit-tile,.bill-tile,.finance-statement-filters){color:var(--dm-text)!important;background:var(--dm-panel)!important;border-color:var(--dm-edge)!important;box-shadow:0 5px 14px #4631120d!important}
+html[data-debt-theme="ivory"] :is(h1,h2,h3,h4,strong,label,legend,th,td,summary,.balance,.panel-head,.bill-tile-menu-items button,.planner-metric-label){color:var(--dm-text)!important;text-shadow:none!important}
+html[data-debt-theme="ivory"] :is(.muted,small,.topbar p,.stat span,.credit-tile-meta,.planner-stat span){color:var(--dm-muted)!important}
+html[data-debt-theme="ivory"] :is(.topbar h1,.finance-dash-heading,a,.ride-total strong){color:var(--dm-accent)!important}
+html[data-debt-theme="ivory"] :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range],.popup-money input,.bill-editor-money input){color:var(--dm-text)!important;background:#ece9e1!important;border-color:#aaa598!important;box-shadow:none!important}
+html[data-debt-theme="ivory"] input::placeholder{color:#696962!important;opacity:1}
+html[data-debt-theme="ivory"] :is(button.secondary,.settings-actions button,.settings-footer-actions button,#railToggle,.icon,.settings-json-select){color:var(--dm-text)!important;background:linear-gradient(#f7f4ed,#e6e2d9)!important;box-shadow:0 2px 3px #342b1910!important;border-color:var(--dm-edge)!important}
+html[data-debt-theme="ivory"] :is(button.primary,#syncNowBtn,#signInBtn,#appUnlockSubmit,.tx-filter-pill.active,.payoff-frequency-toggle button.active){color:#faf5eb!important;background:#795024!important;border-color:#68421a!important;box-shadow:none!important}
+html[data-debt-theme="ivory"] :is(.planner-metric-info,.planner-metric-edit svg,.payoff-info-toggle){color:var(--dm-accent)!important}
+html[data-debt-theme="ivory"] body :is(button.danger,#settingsSignOutBtn,#signOutBtn,.bill-chip.overdue){background:#f3dfd9!important;color:#882e28!important;border-color:#c69c93!important}
+html[data-debt-theme="ivory"] #mainNav .tab.active{background:#e9d8be!important;color:#68421a!important}
+html[data-debt-theme="ivory"] :is(.finance-dash-green,.finance-paid-sign,.positive,.credit-tile-metric .low,.planner-metric-weekly strong){color:var(--rd-gr)!important}
+html[data-debt-theme="ivory"] :is(.finance-dash-red,.negative,.credit-tile-metric .high,.bill-inline-error,[data-bill-definition-status]){color:var(--rd-rd)!important}
+html[data-debt-theme="ivory"] :is(.finance-dash-blue,.planner-metric-income strong,.planner-metric-daily strong){color:var(--blue)!important}
+html[data-debt-theme="ivory"] :is(.card-minimum-toggle.is-confirmed,.payoff-period:has(.payoff-paid-label)){background:#dcebdd!important;color:var(--rd-gr)!important;border-color:#99baa4!important}
+html[data-debt-theme="ivory"] :focus-visible{outline:2px solid #87501b!important;outline-offset:2px}
+}
+}
+</style>
 <style id="debt-manager-styles">
 
 :root{color-scheme:dark;--bg:#061329;--surface:#102644;--edge:#294a73;--muted:#a7bad4;--blue:#0867f9}
@@ -936,10 +970,10 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
       <section class="settings-card settings-appearance" aria-labelledby="settingsAppearanceTitle">
         <div class="settings-card-heading"><h3 id="settingsAppearanceTitle">Appearance</h3></div>
         <label for="debtTheme" class="settings-visually-hidden">Theme</label>
-        <select id="debtTheme"><option value="graphite">Graphite</option><option value="midnight">Midnight Blue</option><option value="slate">Slate</option><option value="obsidian">Obsidian Amber</option></select>
+        <select id="debtTheme"><option value="graphite">Graphite</option><option value="obsidian">Obsidian Amber</option><option value="ivory">Soft Ivory</option></select>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 254</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 255</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
@@ -1105,7 +1139,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=254;
+const installedBuild=255;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
@@ -1137,7 +1171,7 @@ body>header.topbar{min-height:0!important;padding-bottom:18px!important}
 const select=document.getElementById('debtTheme');
 try{select.value=localStorage.getItem('debt-theme')||'graphite'}catch(e){}
 if(!select.value)select.value='graphite';
-const apply=()=>{document.documentElement.dataset.debtTheme=select.value;try{localStorage.setItem('debt-theme',select.value)}catch(e){}};
+const apply=()=>{document.documentElement.dataset.debtTheme=select.value;document.querySelector('meta[name=theme-color]').content=select.value==='ivory'?'#e6e3dc':'#141518';try{localStorage.setItem('debt-theme',select.value)}catch(e){}};
 select.onchange=apply;apply();
 const sync=document.getElementById('syncNowBtn'),login=document.getElementById('accountBtn'),signout=document.getElementById('settingsSignOutBtn');
 signout.onclick=()=>document.getElementById('signOutBtn').click();
@@ -1163,10 +1197,6 @@ refresh();new MutationObserver(refresh).observe(sync,{attributes:true,attributeF
 #settings button[hidden]{display:none!important}
 #releaseStatus{color:#b8bec8;font-size:12px;max-width:220px}
 #debtTheme{min-height:42px;border-radius:9px;padding:8px 12px}
-html[data-debt-theme="midnight"] body{background:#101827!important}
-html[data-debt-theme="slate"] body{background:#20242b!important}
-html[data-debt-theme="midnight"] body :is(.panel,.account-card,.stat,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details),html[data-debt-theme="midnight"] body #stats .stat:nth-child(n){background:#202d40!important;border-color:#40516b!important}
-html[data-debt-theme="slate"] body :is(.panel,.account-card,.stat,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details),html[data-debt-theme="slate"] body #stats .stat:nth-child(n){background:#303640!important;border-color:#515a68!important}
 @media print{#settings{display:none!important}}
 </style><style>
 #settings .panel{padding:20px!important}
@@ -1183,8 +1213,6 @@ html[data-debt-theme="slate"] body :is(.panel,.account-card,.stat,.summary-box,.
 @media(max-width:600px){#settings .settings-row{flex-direction:row;align-items:center;gap:8px}#settings .settings-actions{width:auto;justify-content:flex-end}#settings .settings-actions select{min-width:105px;max-width:135px}#settings .settings-actions button{font-size:12px}#settings .panel{padding:14px!important}}
 </style><style id="dark-depth-palette">
 html{--dm-bg:#181c22;--dm-panel:#282e37;--dm-edge:#424c59;--dm-accent:#78b8bd;--dm-accent-top:#a2d5d7;--dm-accent-bottom:#57969d;--dm-text:#f4f6f8;--dm-muted:#bdc6d1}
-html[data-debt-theme="midnight"]{--dm-bg:#121a29;--dm-panel:#202c40;--dm-edge:#40516b;--dm-accent:#9cb9f2;--dm-accent-top:#bed2fa;--dm-accent-bottom:#7796d4}
-html[data-debt-theme="slate"]{--dm-bg:#20242b;--dm-panel:#303640;--dm-edge:#515a68;--dm-accent:#b5a4e0;--dm-accent-top:#d2c4f5;--dm-accent-bottom:#9480c8}
 html[data-debt-theme] body{background:radial-gradient(ellipse at top right,#ffffff09,transparent 55%),var(--dm-bg)!important;color:var(--dm-text)!important}
 html[data-debt-theme] body :is(.topbar,.tabs,.panel,.account-card,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details,.modal-box,dialog),html[data-debt-theme] body #stats .stat:nth-child(n){background:linear-gradient(145deg,#ffffff06,#00000012),var(--dm-panel)!important;border-color:var(--dm-edge)!important;box-shadow:inset 0 1px #ffffff13,0 5px 12px #0005!important}
 html[data-debt-theme] body :is(.primary,.tab.active,#syncNowBtn){background:linear-gradient(var(--dm-accent-top),var(--dm-accent-bottom))!important;color:#101a24!important;border:1px solid var(--dm-accent)!important;box-shadow:inset 0 1px #ffffff66,0 3px 8px #0006!important}
@@ -1197,8 +1225,6 @@ html body #settings .settings-footer-actions > [hidden]{display:none!important}
 @media print{html[data-debt-theme] body,html[data-debt-theme] body :is(.panel,.account-card,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details),html[data-debt-theme] body #stats .stat:nth-child(n){background:white!important;color:black!important;box-shadow:none!important}}
 </style><style>
 html[data-debt-theme]{min-height:100%;background:#17171c!important;color-scheme:dark;--dm-glow:#467e8138;--dm-end:#162322;--dm-secondary-top:#304344;--dm-secondary-bottom:#202e30}
-html[data-debt-theme="slate"]{--dm-glow:#7964a638;--dm-end:#231c30;--dm-secondary-top:#423950;--dm-secondary-bottom:#2d2539}
-html[data-debt-theme="midnight"]{--dm-glow:#416ca638;--dm-end:#182336;--dm-secondary-top:#303e55;--dm-secondary-bottom:#202c40}
 html[data-debt-theme] body{min-height:100vh!important;background:radial-gradient(ellipse at 94% 12%,var(--dm-glow),transparent 48%),radial-gradient(ellipse at 0% 45%,#62647d26,transparent 50%),linear-gradient(135deg,transparent 72%,#ffffff05 72%,#ffffff05 83%,transparent 83%),linear-gradient(145deg,#303039 0%,#15151b 52%,var(--dm-end) 100%)!important;background-attachment:fixed!important}
 html[data-debt-theme] body :is(.panel,.account-card,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details,.modal-box,dialog),html[data-debt-theme] body #stats .stat:nth-child(n){background:linear-gradient(155deg,#39383f,#232329 70%)!important;border-color:#514b52!important;box-shadow:0 8px 20px #0006,0 2px 4px #0005,inset 0 1px 0 #ffffff24!important}
 html[data-debt-theme] body .topbar{background:#29292f!important;border-bottom:1px solid var(--dm-accent)!important;box-shadow:0 5px 18px #0008,inset 0 1px #ffffff20!important}
@@ -1818,56 +1844,56 @@ html[data-debt-theme="obsidian"] body .topbar{background:var(--dm-panel)!importa
 html[data-debt-theme="obsidian"] body .topbar h1{color:var(--dm-accent)!important}
 html[data-debt-theme="obsidian"] body .topbar p{color:var(--dm-muted)!important}
 html[data-debt-theme="obsidian"] body #mainNav{background:var(--dm-panel)!important;border-color:var(--dm-edge)!important;box-shadow:none!important}
-html[data-debt-theme="obsidian"] body #mainNav .tab{background:transparent!important;color:var(--dm-muted)!important;border:0!important;box-shadow:none!important;border-radius:8px!important}
-html[data-debt-theme="obsidian"] body #mainNav .tab:hover{color:var(--dm-text)!important}
-html[data-debt-theme="obsidian"] body #mainNav .tab.active{background:var(--dm-panel2)!important;color:var(--dm-accent)!important;box-shadow:inset 3px 0 0 var(--dm-accent)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #mainNav .tab{background:transparent!important;color:var(--dm-muted)!important;border:0!important;box-shadow:none!important;border-radius:8px!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #mainNav .tab:hover{color:var(--dm-text)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #mainNav .tab.active{background:var(--dm-panel2)!important;color:var(--dm-accent)!important;box-shadow:inset 3px 0 0 var(--dm-accent)!important}
 html[data-debt-theme="obsidian"] body :is(.panel,.account-card,.summary-box,.planner-column,.planner-stat,.payoff-period,.payoff-details,.modal-box,dialog,.bill-tile,.credit-tile,.dash-panel,.dash-util-card,.dash-alert-panel,.finance-dash-section),html[data-debt-theme="obsidian"] body #stats .stat:nth-child(n){background:var(--dm-panel)!important;background-image:none!important;border:1px solid var(--dm-edge)!important;border-radius:10px!important;box-shadow:none!important}
-html[data-debt-theme="obsidian"] body :is(.planner-section-head,.payoff-period-head){background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.planner-section-head,.payoff-period-head){background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important}
 html[data-debt-theme="obsidian"] body :is(.primary,.tab.active,#syncNowBtn):not(#mainNav .tab){background:var(--dm-accent)!important;background-image:none!important;color:#1a1405!important;border:0!important;border-radius:6px!important;box-shadow:none!important;font-weight:650!important}
 html[data-debt-theme="obsidian"] body :is(.secondary,#settings .settings-actions button,#settings .settings-footer-actions button:not(#syncNowBtn)){background:var(--dm-panel2)!important;background-image:none!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;border-radius:6px!important;box-shadow:none!important}
 html[data-debt-theme="obsidian"] body :is(button.danger,#settingsSignOutBtn,#signOutBtn){background:transparent!important;background-image:none!important;color:var(--rd-rd)!important;border:1px solid #ff6b6b44!important;box-shadow:none!important}
 html[data-debt-theme="obsidian"] body :is(input,select,textarea):not([type=checkbox]):not([type=radio]){background:var(--dm-panel2)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;border-radius:6px!important;box-shadow:none!important}
-html[data-debt-theme="obsidian"] body th{color:var(--dm-muted)!important;font-weight:500!important;text-transform:none!important;letter-spacing:0!important}
-html[data-debt-theme="obsidian"] body :is(th,td){border-color:var(--dm-edge)!important}
-html[data-debt-theme="obsidian"] body :is(.progress,.goal-progress,.credit-tile-track){background:var(--dm-panel2)!important}
-html[data-debt-theme="obsidian"] body :is(.progress span,.goal-progress span){background:var(--rd-gr)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body th{color:var(--dm-muted)!important;font-weight:500!important;text-transform:none!important;letter-spacing:0!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(th,td){border-color:var(--dm-edge)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.progress,.goal-progress,.credit-tile-track){background:var(--dm-panel2)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.progress span,.goal-progress span){background:var(--rd-gr)!important}
 html[data-debt-theme="obsidian"] body :is(.positive){color:var(--rd-gr)!important}
 html[data-debt-theme="obsidian"] body .muted,html[data-debt-theme="obsidian"] body :is(.stat small,.planner-stat small,.summary-box small){color:var(--dm-muted)!important}
 html[data-debt-theme="obsidian"] body :is(.balance,#stats .stat strong,.planner-stat strong,.summary-box strong,.credit-tile-metric strong){font-family:Georgia,serif!important;font-variant-numeric:tabular-nums}
-html[data-debt-theme="obsidian"] body #transactions #txTable .tx-month-toggle{background:var(--dm-panel2)!important;background-image:none!important;border-color:var(--dm-edge)!important;box-shadow:none!important;color:var(--dm-accent)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #transactions #txTable .tx-month-toggle{background:var(--dm-panel2)!important;background-image:none!important;border-color:var(--dm-edge)!important;box-shadow:none!important;color:var(--dm-accent)!important}
 html[data-debt-theme="obsidian"] body :focus-visible{outline:2px solid var(--dm-accent)!important;outline-offset:2px}
 
 html[data-debt-theme="obsidian"]{--dm-secondary-top:#1e262e!important;--dm-secondary-bottom:#1e262e!important;--dm-glow:transparent!important;--dm-end:#0f1317!important;--bg:#0f1317!important;--surface:#171d23!important;--edge:#2a343e!important;--muted:#8e9ba7!important;--blue:#f2b84b!important;background:var(--dm-bg)!important}
-html[data-debt-theme="obsidian"] body :is(#railToggle,.settings-json-select,.tx-filter-pill,.tx-month-picker,.payoff-frequency-toggle,.bill-tile-menu-items,.bill-tile-menu>summary){background:var(--dm-panel2)!important;color:var(--dm-text)!important;border-color:var(--dm-edge)!important;box-shadow:none!important}
-html[data-debt-theme="obsidian"] body #settings .settings-json-select{appearance:auto!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(#railToggle,.settings-json-select,.tx-filter-pill,.tx-month-picker,.payoff-frequency-toggle,.bill-tile-menu-items,.bill-tile-menu>summary){background:var(--dm-panel2)!important;color:var(--dm-text)!important;border-color:var(--dm-edge)!important;box-shadow:none!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #settings .settings-json-select{appearance:auto!important}
 html[data-debt-theme="obsidian"] body #settings .settings-footer-actions>#settingsSignOutBtn,html[data-debt-theme="obsidian"] body #authDialog #signOutBtn{background:transparent!important;color:var(--rd-rd)!important;border:1px solid #ff6b6b44!important;box-shadow:none!important}
 html[data-debt-theme="obsidian"] body :is(.tx-filter-pill.active,.payoff-frequency-toggle button.active){background:var(--dm-accent)!important;color:#1a1405!important;border-color:var(--dm-accent)!important;box-shadow:none!important}
-html[data-debt-theme="obsidian"] body :is(.bill-schedule-tile,.finance-dash-hero,.credit-minimum-notices,.planner-overview-group,.tx-compact-row,#payoffSummary,.payoff-minimum-status,.planner-item){background:var(--dm-panel)!important;background-image:none!important;border-color:var(--dm-edge)!important;color:var(--dm-text)!important;box-shadow:none!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.bill-schedule-tile,.finance-dash-hero,.credit-minimum-notices,.planner-overview-group,.tx-compact-row,#payoffSummary,.payoff-minimum-status,.planner-item){background:var(--dm-panel)!important;background-image:none!important;border-color:var(--dm-edge)!important;color:var(--dm-text)!important;box-shadow:none!important}
 html[data-debt-theme="obsidian"] body :is(.bill-schedule-tile,.credit-tile,.finance-dash-hero,.tx-compact-row){border-radius:10px!important}
-html[data-debt-theme="obsidian"] body :is(.credit-tile-metric,.finance-dash-metric,.bill-chip,.finance-summary .bill-tile,.planner-period-bar){background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important;color:var(--dm-text)!important;box-shadow:none!important}
-html[data-debt-theme="obsidian"] body #dashboardFinance .finance-dash-hero .finance-dash-metric{background:transparent!important;border-color:transparent!important}
-html[data-debt-theme="obsidian"] body :is(.finance-dash-section>summary,.planner-section-head,.panel-head,.payoff-period-head){border-color:var(--dm-edge)!important}
-html[data-debt-theme="obsidian"] body :is(.bill-inline-field,.bill-inline-scopes label,.bill-recurrence,.credit-tile-meta>span,.credit-tile-metric>span,.planner-metric-label small,.planner-overview-group h3,.finance-dash-metric small,.bill-paid-group small,.bill-debt-summary span,.bill-tile small){color:var(--dm-muted)!important}
-html[data-debt-theme="obsidian"] body .credit-tile-meta>span{background:var(--dm-panel2)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.credit-tile-metric,.finance-dash-metric,.bill-chip,.finance-summary .bill-tile,.planner-period-bar){background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important;color:var(--dm-text)!important;box-shadow:none!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #dashboardFinance .finance-dash-hero .finance-dash-metric{background:transparent!important;border-color:transparent!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.finance-dash-section>summary,.planner-section-head,.panel-head,.payoff-period-head){border-color:var(--dm-edge)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.bill-inline-field,.bill-inline-scopes label,.bill-recurrence,.credit-tile-meta>span,.credit-tile-metric>span,.planner-metric-label small,.planner-overview-group h3,.finance-dash-metric small,.bill-paid-group small,.bill-debt-summary span,.bill-tile small){color:var(--dm-muted)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body .credit-tile-meta>span{background:var(--dm-panel2)!important}
 html[data-debt-theme="obsidian"] body :is(.finance-dash-metric strong,.planner-metric strong,.bill-tile strong,.bill-paid-group strong,.credit-tile-metric strong,.compact-payoff-stat strong,.payoff-period-summary-item strong){font-family:Georgia,"Iowan Old Style",serif!important;font-variant-numeric:tabular-nums}
 html[data-debt-theme="obsidian"] body :is(.finance-dash-green,.finance-paid-sign,.credit-tile-metric .low,.tx-row-amount.positive,.planner-metric-weekly strong){color:var(--rd-gr)!important}
 html[data-debt-theme="obsidian"] body :is(.finance-dash-red,.credit-tile-metric .high,.bill-inline-error){color:var(--rd-rd)!important}
 html[data-debt-theme="obsidian"] body :is(.finance-dash-blue,.planner-metric-income strong,.planner-metric-daily strong,.credit-tile-metric .medium){color:var(--dm-accent)!important}
 html[data-debt-theme="obsidian"] body .bill-chip.overdue{background:#432628!important;color:#ff9797!important}
-html[data-debt-theme="obsidian"] body :is(.credit-tile-track,.finance-dash-track){background:var(--dm-panel2)!important}
-html[data-debt-theme="obsidian"] body .credit-tile-track>span.low{background:var(--rd-gr)!important}
-html[data-debt-theme="obsidian"] body .credit-tile-track>span.medium{background:var(--dm-accent)!important}
-html[data-debt-theme="obsidian"] body .credit-tile-track>span.high{background:var(--rd-rd)!important}
-html[data-debt-theme="obsidian"] body .finance-dash-track>span:not(.danger):not(.warn):not(.personal):not(.business){background:var(--rd-gr)!important}
-html[data-debt-theme="obsidian"] body .finance-dash-track>span.danger{background:var(--rd-rd)!important}
-html[data-debt-theme="obsidian"] body .finance-dash-track>span.warn{background:var(--dm-accent)!important}
-html[data-debt-theme="obsidian"] body #cards #cardsTable .card-minimum-toggle{background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important;color:var(--dm-accent)!important;box-shadow:none!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.credit-tile-track,.finance-dash-track){background:var(--dm-panel2)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body .credit-tile-track>span.low{background:var(--rd-gr)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body .credit-tile-track>span.medium{background:var(--dm-accent)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body .credit-tile-track>span.high{background:var(--rd-rd)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body .finance-dash-track>span:not(.danger):not(.warn):not(.personal):not(.business){background:var(--rd-gr)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body .finance-dash-track>span.danger{background:var(--rd-rd)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body .finance-dash-track>span.warn{background:var(--dm-accent)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #cards #cardsTable .card-minimum-toggle{background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important;color:var(--dm-accent)!important;box-shadow:none!important}
 html[data-debt-theme="obsidian"] body #cards #cardsTable .card-minimum-toggle.is-confirmed{background:#173c2e!important;color:var(--rd-gr)!important;border-color:#2e6f52!important}
 html[data-debt-theme="obsidian"] body #payoff #amortizationTable .payoff-period:has(> .payoff-period-summary .payoff-paid-label){background:#173128!important;border-color:#2e6f52!important;border-left:5px solid var(--rd-gr)!important}
-html[data-debt-theme="obsidian"] body #payoff #payoffSummary :is(.summary-box,.compact-payoff-stat){background:transparent!important;box-shadow:none!important}
-html[data-debt-theme="obsidian"] body :is(.planner-metric-info,.planner-metric-edit,.payoff-info-toggle){color:var(--dm-accent)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body #payoff #payoffSummary :is(.summary-box,.compact-payoff-stat){background:transparent!important;box-shadow:none!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(.planner-metric-info,.planner-metric-edit,.payoff-info-toggle){color:var(--dm-accent)!important}
 html[data-debt-theme="obsidian"] body .bill-tile-menu-items button.danger{color:var(--rd-rd)!important}
-html[data-debt-theme="obsidian"] body :is(input[type=checkbox],input[type=radio]){accent-color:var(--dm-accent)!important}
+html:is([data-debt-theme="obsidian"],[data-debt-theme="ivory"]) body :is(input[type=checkbox],input[type=radio]){accent-color:var(--dm-accent)!important}
 
 }
 }
