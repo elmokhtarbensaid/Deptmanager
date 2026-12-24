@@ -939,7 +939,7 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
         <select id="debtTheme"><option value="graphite">Graphite</option><option value="midnight">Midnight Blue</option><option value="slate">Slate</option><option value="obsidian">Obsidian Amber</option></select>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 253</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 254</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
@@ -1105,7 +1105,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=253;
+const installedBuild=254;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
@@ -2008,8 +2008,10 @@ html body #bills .bill-inline-field input[type=date]::-webkit-calendar-picker-in
 #rides .ride-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:end}
 #rides label{min-width:0;display:block;font-size:13px}
 #rides :is(input:not([type=checkbox]),select){display:block;min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;margin:5px 0 0;min-height:44px;font-size:16px}
-#rides label:has(>input[type=datetime-local]){grid-column:1/-1}
-#rides input[type=datetime-local]{min-width:0;width:100%;box-sizing:border-box}
+#rides [data-trip-id] .ride-grid{grid-template-columns:minmax(0,1fr);min-width:0}
+#rides [data-trip-id] label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+#rides [data-trip-id] input[type=datetime-local]{-webkit-appearance:none;appearance:none;width:auto!important;justify-self:stretch;min-inline-size:0!important;max-inline-size:100%!important;box-sizing:border-box!important;padding:9px 10px;margin-inline:0}
+#rides [data-trip-id] input[type=datetime-local]::-webkit-date-and-time-value{min-width:0;text-align:left;margin:0}
 #rides input[type=date]{appearance:none;-webkit-appearance:none;overflow:hidden;text-align:left}
 #rides input[type=date]::-webkit-date-and-time-value{text-align:left}
 #rides .ride-total{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;margin:15px 0 10px;padding:16px 8px;border-radius:10px;border:1px solid var(--dm-edge,#424951);background:var(--dm-bg,#151b21)}
