@@ -94,13 +94,8 @@ function run({state,previous,unsaved,theme},port){
  byId('closeData').onclick=()=>byId('backup').close();
  const format='private-luxury-ride';
  function backup(snapshot){
-  const savedAt=new Date().toISOString();
-  const file={format,version:1,savedAt,privateRides:snapshot.privateRides||[],rideRates:snapshot.rideRates??null};
-  const url=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:'application/json'}));
-  const a=document.createElement('a');
-  a.href=url;a.download='Private-Luxury-Ride-'+savedAt.replace(/[:.]/g,'-')+'.json';
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-  result('Check your downloads and keep the file somewhere safe.');
+  result('');
+  port.postMessage({type:'backup',snapshot:{privateRides:snapshot.privateRides||[],rideRates:snapshot.rideRates??null}});
  }
  byId('exportData').onclick=()=>backup(data);
  byId('previousData').hidden=!previous;

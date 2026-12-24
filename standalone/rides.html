@@ -12,11 +12,11 @@
       <div class="panel-head"><h3 id="backupTitle">Data &amp; backup</h3><button type="button" id="closeData" aria-label="Close">×</button></div>
       <p id="summary"></p>
       <p>Saved rides, trip times and fare settings are stored in this browser. Anyone using this browser profile can see them.</p>
-      <p>Export a backup before clearing website data or switching phones. The JSON file contains customer details and is unencrypted. Keep it private.</p>
+      <p>Export a backup before clearing website data or switching phones. The backup contains customer details and is unencrypted. Keep it private.</p>
       <div class="backup-actions">
        <button id="exportData" type="button" class="primary">Export Data</button>
        <button id="importData" type="button">Import Data</button>
-       <input id="backupInput" hidden type="file" accept=".json,application/json">
+       <input id="backupInput" hidden type="file" accept=".json,application/json,.txt,text/plain">
        <button id="previousData" hidden type="button">Export previous tab data</button>
        <button id="clear" type="button">Delete All Data</button>
       </div>
@@ -180,5 +180,5 @@
     <div id="rideList"></div></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 257</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 258</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

@@ -68,6 +68,7 @@
     try{localStorage.setItem(themeKey,data.value)}catch{send('themeError')}
     return;
    }
+   if(data.type==='backup'){showBackup(data);return}
    if(data.type==='receipt'){
     showReceipt(data);return;
    }
@@ -158,4 +159,56 @@ function showReceipt({bytes,pages,id,action,recipient}){
  }catch{
   note.textContent=download.hidden?'Unable to prepare the receipt. Please close and try again.':'Preview unavailable. Use Save PDF to open the receipt.';
  }
+}
+
+// Use a direct tap in the top-level window for file sharing in installed apps.
+function showBackup({snapshot}){
+ const dialog=document.getElementById('backupViewer');
+ if(dialog.open)return;
+ const share=dialog.querySelector('#shareBackup'),download=dialog.querySelector('a');
+ const note=dialog.querySelector('[role=status]'),info=dialog.querySelector('small');
+ let url;
+ dialog.querySelector('#closeBackup').onclick=()=>dialog.close();
+ dialog.onclose=()=>{
+  if(url)setTimeout(()=>URL.revokeObjectURL(url),60000);
+  share.onclick=download.onclick=dialog.onclose=null;
+  download.removeAttribute('href');info.textContent=note.textContent='';
+ };
+ share.hidden=download.hidden=true;
+ dialog.showModal();
+ try{
+  const stamp=new Date().toISOString();
+  const name='Private-Luxury-Ride-'+stamp.replace(/[:.]/g,'-');
+  const rides=snapshot.privateRides||[];
+  const body=JSON.stringify({format:'private-luxury-ride',version:1,savedAt:stamp,privateRides:rides,rideRates:snapshot.rideRates??null});
+  const json=new File([body],name+'.json',{type:'application/json'});
+  if(json.size>12*1024*1024){note.textContent='This backup exceeds the 12 MB import limit. Keep the app data on this device.';return}
+  url=URL.createObjectURL(json);
+  download.download=json.name;download.href=url;download.hidden=false;
+  const supported=file=>{
+   try{return !!navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))}catch{return false}
+  };
+  let file=json;
+  const plain=()=>new File([body],name+'.txt',{type:'text/plain'});
+  if(!supported(file)&&navigator.share)file=plain();
+  info.textContent=rides.length+' saved '+(rides.length===1?'ride':'rides')+' and settings · '+Math.ceil(json.size/1024)+' KB';
+  share.hidden=!supported(file);share.disabled=false;
+  note.textContent=share.hidden?'Tap Download JSON, then verify the file in your downloads.':'Tap Share backup, then choose Save to Files on iPhone and tap Save.';
+  if(!share.hidden&&file!==json)note.textContent+=' This device uses a .txt backup. Import Data accepts it directly.';
+  share.onclick=async()=>{
+   share.disabled=true;
+   try{
+    await navigator.share({files:[file]});
+    if(dialog.open&&download.href===url)note.textContent='Check that the backup appears in your chosen folder before switching apps or clearing data.';
+   }catch(e){
+    if(!dialog.open||download.href!==url)return;
+    if(e.name==='AbortError')note.textContent='Sharing canceled. Tap Share backup to try again.';
+    else if(file===json&&supported(plain())){
+     file=plain();note.textContent='Could not share JSON. Tap Share backup again for a .txt copy that Import Data can read.';
+    }else note.textContent='Sharing did not start. Try Download JSON instead.';
+   }finally{if(download.href===url)share.disabled=false}
+  };
+  download.onclick=()=>{note.textContent='Download requested. Verify the .json file in Downloads.'+(share.hidden?'':' If it is missing, use Share backup.')};
+  if(share.hidden&&!matchMedia('(pointer: coarse)').matches&&!navigator.standalone)download.click();
+ }catch{note.textContent='Unable to prepare a backup. Keep your data on this device and try again.'}
 }

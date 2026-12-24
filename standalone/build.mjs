@@ -30,11 +30,25 @@ writeFileSync('public/rides/index.html',`<!doctype html><html lang="en"><head>
 #receiptViewer button,#receiptViewer a{font:600 15px system-ui,sans-serif;color:inherit;background:#233248;border:1px solid #405169;border-radius:10px;padding:11px 15px;text-align:center;cursor:pointer;text-decoration:none}
 #receiptViewer footer div>*{flex:1}
 #receiptViewer #shareReceipt{background:#ebc77e;color:#151c27}
+#backupViewer{box-sizing:border-box;width:min(92vw,410px);padding:18px;border-radius:16px;border:1px solid #405169;background:#101925;color:#f1f3f8;font:15px/1.45 system-ui,sans-serif}
+#backupViewer::backdrop{background:#030711c9}
+#backupViewer header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#backupViewer small{color:#cfdae7}
+#backupViewer button,#backupViewer a{box-sizing:border-box;padding:11px;border:1px solid #405169;border-radius:10px;font:600 15px system-ui,sans-serif;background:#233248;color:inherit;text-align:center;text-decoration:none;cursor:pointer}
+#backupViewer #shareBackup{width:100%;background:#ebc77e;color:#151c27}
+#backupViewer a:not([hidden]){display:block;margin-top:10px}
 </style></head>
 <body><iframe title="Private Luxury Ride" sandbox="allow-scripts allow-forms allow-downloads" allow="web-share *"></iframe><dialog id="receiptViewer" aria-labelledby="receiptTitle">
  <header><strong id="receiptTitle">Receipt PDF</strong><button type="button" id="closeReceipt">Close</button></header>
  <main aria-label="Receipt preview"></main>
  <footer><p role="status"></p><div><a id="saveReceipt" download>Save PDF</a><button id="shareReceipt" type="button">Share PDF</button></div></footer>
+</dialog>
+<dialog id="backupViewer" aria-labelledby="backupHeading">
+ <header><strong id="backupHeading">Save ride backup</strong><button id="closeBackup" type="button">Close</button></header>
+ <small></small>
+ <p role="status"></p>
+ <button id="shareBackup" type="button" hidden>Share backup</button>
+ <a download hidden>Download JSON</a>
 </dialog>
 <script>${host}</script></body></html>`);
 for(const [file,source] of [['mark.png','mark'],['apple-touch-icon.png','touch'],['icon-192.png','small']]){
