@@ -231,14 +231,14 @@ assert.equal(rides.calculate(rate,1,2,5).minimumAdjustment,11.5);
 assert.equal(rides.calculate(rate,-1,20),null);
 assert.equal(rides.calculate(null,1,20),null);
 const ride={id:'R-TEST',business:'Example Transportation',customer:'Test Customer',pickup:'123 Main (North) Street',dropoff:'456 Airport Road',date:'2026-12-22',miles:12,minutes:25,quote,paidOn:null};
-assert.equal(rides.documentTitle(ride),'Ride receipt');
+assert.equal(rides.documentTitle(ride),'Receipt');
 assert.doesNotMatch(rides.message(ride),/Not paid|Payment status/);
 assert.match(rides.message(ride),/\$50\.50/);
 let bytes=rides.pdf(ride);assert.match(Buffer.from(bytes).toString(),/%PDF-1.4/);
 const paid={...ride,paidOn:'2026-12-22'};
-assert.equal(rides.documentTitle(paid),'Ride receipt');
+assert.equal(rides.documentTitle(paid),'Receipt');
 assert.doesNotMatch(rides.message(paid),/Paid on|Payment status/);
-bytes=rides.pdf(paid);assert.match(Buffer.from(bytes).toString(),/Ride receipt/);
+bytes=rides.pdf(paid);assert.match(Buffer.from(bytes).toString(),/Receipt/);
 assert.doesNotMatch(Buffer.from(bytes).toString(),/Paid on|PAYMENT PENDING/);
 console.log('PASS Private ride quote math, minimum fare, invalid inputs, payment status and PDF generation');
 
@@ -288,8 +288,8 @@ assert.equal(rides.disputePdf,undefined);
 const longRide={...authorized,business:'W'.repeat(100),pickup:'W'.repeat(200),dropoff:'W'.repeat(200),customer:'W'.repeat(100)};
 assert(rides.receiptLayout(longRide).every(page=>page.every(o=>o.top==null||o.top<792)));
 const driverReceipt={...authorized,identityMode:'driver',driver:'Jordan Example'};
-assert.match(rides.message(driverReceipt),/^Driver: Jordan Example\nRide receipt/);
-assert.match(rides.message({...driverReceipt,identityMode:'company'}),/^Example Transportation\nDriver: Jordan Example\nRide receipt/);
+assert.match(rides.message(driverReceipt),/^Driver: Jordan Example\nReceipt/);
+assert.match(rides.message({...driverReceipt,identityMode:'company'}),/^Example Transportation\nDriver: Jordan Example\nReceipt/);
 console.log('PASS simplified receipts, legacy metadata retained but never displayed, driver/company identities');
 const tiers={base:0,mile:3,minute:0,minimum:0,mileageBrackets:{firstLimit:10,secondLimit:30,secondRate:2,thirdRate:1.5}};
 for(const [m,c] of [[0,0],[5,15],[10,30],[10.01,20.02],[20,40],[30,60],[30.02,45.03],[40,60]])assert.equal(rides.calculate(tiers,m,0).distance,c);
@@ -632,7 +632,7 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(lines.filter(s=>s==='Unpaid').length,7);
  assert.equal(lines.filter(s=>s==='Card fee (3.5%)').length,1);
  assert.ok(lines.includes('$55.30')&&lines.includes('Grand total')&&!lines.includes('Cash rounding'));
- assert.match(Buffer.from(rides.pdf(report)).toString(),/Multi-trip receipt/);
+ assert.match(Buffer.from(rides.pdf(report)).toString(),/Receipt/);
  assert.equal(rides.combinedFare([trips[0],trips[0]]),null);
  for(const change of [{customer:'Other'},{email:'other@example.com'},{tripTiming:{startedAt:start}},{dropoff:''}]){
   assert.equal(rides.combinedFare([trips[0],{...trips[1],...change}]),null);
@@ -651,6 +651,12 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert(full.indexOf('TRIP NOTES')>0&&full.indexOf('TRIP NOTES')<full.indexOf('PAYMENT SUMMARY'));
  assert(full.indexOf('Balance due')<full.indexOf('Fare includes applicable discounts.'));
  assert(full.includes('Credit card payments are subject to a 3.5% processing fee, applied only to the amount paid by card.')&&full.some(s=>s.includes('nearest dollar')));
+ for(const values of [full,compact]){
+  const table=values.slice(0,values.indexOf('FARE CALCULATION'));
+  assert(table.includes('Rideshare')&&table.includes('$43.80')&&table.includes('$12.00'));
+  const formulas=values.slice(values.indexOf('FARE CALCULATION')+1,values.indexOf('TRIP NOTES'));
+  assert.deepEqual(Array.from(formulas),['Trip 1 · $50.00 - $6.20 discount (10%) = $43.80','Trip 2 · $50.00']);
+ }
  assert(compact.includes('Extras')&&compact.includes('$12.00')&&compact.includes('$43.80'));
  assert(compact.indexOf('TRIP NOTES')>0&&compact.indexOf('TRIP NOTES')<compact.indexOf('PAYMENT SUMMARY'));
  assert(compact.some(s=>s.includes('Trip 1')&&s.includes('Toll $12.00')));
@@ -664,17 +670,19 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  const formula=t=>Object.fromEntries(rides.documentRows(t))['Fare calculation'];
  const tariff={...tiers,mileageBrackets:{...tiers.mileageBrackets,progressive:true}};
  const trip={...finished,miles:40,pricingRates:tariff,quote:rides.calculateFare(tariff,'mileage',40,0,5,0,10)};
- assert.equal(formula(trip),'10 mi × $3.00/mi + 20 mi × $2.00/mi + 10 mi × $1.50/mi + $8.50 surge (10%) + $5.00 extras = $98.50 before fees and rounding');
+ assert.equal(formula(trip),'10 mi × $3.00/mi + 20 mi × $2.00/mi + 10 mi × $1.50/mi + $8.50 surge (10%) = $93.50');
  assert.match(formula(finished),/20 mi × \$2\.00\/mi \+ 14 extra min × \$0\.70\/min = \$49\.80/);
  assert.match(formula(older),/\$85\.00 for 40 mi/);
  const timed={...finished,id:'R-SECOND',minutes:90,quote:rides.applyPayment(hourly,'credit')};
- assert.equal(formula(timed),'90 min ÷ 60 × $60.00/hr - $9.00 discount (10%) = $81.00 before fees and rounding');
+ assert.equal(formula(timed),'90 min ÷ 60 × $60.00/hr - $9.00 discount (10%) = $81.00');
  const lines=t=>rides.receiptLayout(t).flat().filter(o=>o.type==='text').map(o=>o.s);
  const clause='Credit card payments are subject to a 3.5% processing fee, applied only to the amount paid by card.';
  assert(lines(timed).includes(clause)&&lines(timed).includes('Hourly'));
  for(const format of ['compact','detailed']){
   const trips=[finished,timed],out=lines({...ride,format,trips,quote:rides.combinedFare(trips)});
-  assert(out.includes(clause)&&out.includes('Trip 1 · Mileage · '+formula(finished))&&out.includes('Trip 2 · Hourly · '+formula(timed)));
+  assert(out.includes(clause)&&out.includes('Trip 1 · '+formula(finished))&&out.includes('Trip 2 · '+formula(timed)));
+  const table=out.slice(0,out.indexOf('FARE CALCULATION'));
+  assert(['Ride type','Mileage','Hourly','Fare','Extras'].every(label=>table.includes(label)));
  }
  console.log('PASS receipt formulas, saved rates, exact card fee clause and historical fallback');
 }

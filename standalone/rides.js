@@ -203,7 +203,7 @@ function buildPdf(pages,logo=null){
   return [];
  }
  function receiptMethod(r){return methodName(r.quote)}
- function documentTitle(r){return r?.trips?'Multi-trip receipt':'Ride receipt'}
+ function documentTitle(){return 'Receipt'}
  const normalizedCustomer=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
  function customerKey(r){
   const name=normalizedCustomer(r.customer);
@@ -314,6 +314,7 @@ function buildPdf(pages,logo=null){
   if(!validPayable(quote))return null;
   return {...r,pickup:pickup.trim(),dropoff:dropoff.trim(),miles,minutes,pricingRates,quote};
  }
+ const fareOnlyCents=q=>tripCents(q)-Math.round(q.extra*100);
  function rideType(t){
   return fareTypes[t.quote.fareType]||(t.quote.duration?'Mileage and time':'Mileage');
  }
@@ -321,7 +322,7 @@ function buildPdf(pages,logo=null){
  function fareCalculation(t){
   const q=t.quote,r=t.pricingRates,parts=[];
   const product=(n,unit,rate,per)=>n+' '+unit+' × '+money(rate)+'/'+per;
-  if(q.fareType==='rideshare')parts.push(money(q.base)+' app fare');
+  if(q.fareType==='rideshare')parts.push(money(q.base));
   else if(q.fareType==='hourly'){
    parts.push(valid(q.hourlyRate)?t.minutes+' min ÷ 60 × '+money(q.hourlyRate)+'/hr':money(q.duration)+' time charge');
   }else{
@@ -343,9 +344,9 @@ function buildPdf(pages,logo=null){
    const time=travelTimeDetails(r,t.miles,t.tripTiming);
    parts.push(time?.charge===q.travelTimeAdjustment?product(Number(time.excess.toFixed(4)),'extra min',r.travelTime.ratePerMinute,'min'):money(q.travelTimeAdjustment)+' extra time');
   }
-  if(q.extra)parts.push(money(q.extra)+' extras');
   const discount=adjustment<0?' - '+money(-adjustment)+' discount ('+percent+'%)':'';
-  return parts.join(' + ')+discount+' = '+money(tripCents(q)/100)+' before fees and rounding';
+  const result=money(fareOnlyCents(q)/100),expression=parts.join(' + ')+discount;
+  return expression===result?result:expression+' = '+result;
  }
  function tripRows(r){
   const q=r.quote;
@@ -448,8 +449,8 @@ function buildPdf(pages,logo=null){
    }
    function tableHead(){
     rect(40,y,532,22,pale);
-    const columns=compact?[['Start',125],['End',166],['Payment',207],['Fare',369,1],['Extras',435,1]]:[['Start - end',125],['Pickup to drop-off',190],['Payment',307],['Fare',445,1]];
-    for(const [v,x,right] of [['#',44],['Date',68],...columns,['Fee / round',507,1],['Total',568,1]]){
+    const columns=compact?[['Start',121],['End',161],['Ride type',200],['Payment',261],['Fare',380,1],['Extras',440,1]]:[['Start - end',121],['Ride type',184],['Route',232],['Payment',306],['Fare',407,1],['Extras',455,1]];
+    for(const [v,x,right] of [['#',44],['Date',64],...columns,['Fee / round',512,1],['Total',568,1]]){
      text(v,x,y+6,9,true,teal,right?'right':'left');
     }
     y+=22;
@@ -459,21 +460,22 @@ function buildPdf(pages,logo=null){
     if(y+22>744){newPage();tableHead()}
     const q=t.quote,base=tripCents(q),total=lineCents(t),method=settled(t)?receiptMethod(t):'Unpaid';
     const route=t.pickup+' to '+t.dropoff;
-    cell(i+1,44,21);cell(t.date,68,54);
+    cell(i+1,44,17);cell(t.date,64,53);
     const start=localDateTime(t.tripTiming?.startedAt),end=localDateTime(t.tripTiming?.endedAt);
-    let longRoute=false,longMethod;
+    const type=q.fareType==='rideshare'?'Rideshare':!q.fareType&&q.duration?'Miles + time':rideType(t);
+    let longRoute=false;
     if(compact){
-     cell(start?start.slice(11,16):'-',125,38);cell(end?end.slice(11,16):'-',166,38);
-     longMethod=cell(method,207,96);
-     const extras=Math.round(q.extra*100);
-     cell(money((base-extras)/100),369,62,'right');cell(money(extras/100),435,62,'right');
+     cell(start?start.slice(11,16):'-',121,36);cell(end?end.slice(11,16):'-',161,35);
     }else{
-     cell(start&&end?start.slice(11,16)+' - '+end.slice(11,16):'-',125,61);
-     longRoute=cell(route,190,111);longMethod=cell(method,307,76);
-     cell(money(base/100),445,58,'right');
+     cell(start&&end?start.slice(11,16)+' - '+end.slice(11,16):'-',121,56);
+     longRoute=cell(route,232,69);
     }
-    cell(total===base?'-':money((total-base)/100),507,51,'right');
-    cell(money(total/100),568,57,'right',true);
+    cell(type,compact?200:184,compact?57:44);
+    const longMethod=cell(method,compact?261:306,compact?64:54);
+    cell(money(fareOnlyCents(q)/100),compact?380:407,compact?51:43,'right');
+    cell(money(q.extra),compact?440:455,compact?56:44,'right');
+    cell(total===base?'-':money((total-base)/100),512,53,'right');
+    cell(money(total/100),568,52,'right',true);
     y+=22;line(y);
     const detail=[];
     if(start&&end&&start.slice(0,10)!==end.slice(0,10))detail.push(receiptTripTime(t.tripTiming.startedAt)+' to '+receiptTripTime(t.tripTiming.endedAt));
@@ -501,7 +503,7 @@ function buildPdf(pages,logo=null){
     }
    }
    y+=12;ensure(60);section('Fare calculation');
-   r.trips.forEach((t,i)=>formula(t,'Trip '+(i+1)+' · '+rideType(t)+' · '));
+   r.trips.forEach((t,i)=>formula(t,'Trip '+(i+1)+' · '));
    if(notes.length){y+=12;section('Trip notes');for(const note of notes){ensure(17);text(note,40,y,10,false,muted);y+=17}}
    if(payment)summary.splice(3,0,['Payment for balance',methodName(payment)]);
    ensure(96+summary.length*22+finePrint.length*13);y+=14;section('Payment summary');
@@ -517,6 +519,7 @@ function buildPdf(pages,logo=null){
   row('Pickup',r.pickup);row('Drop-off',r.dropoff);if(r.quote.fareType==='hourly')row(r.tripTiming?.endedAt?'Trip duration':'Booked time',r.minutes+' minutes');else if(r.quote.fareType==='mileage')row('Distance',r.miles+' miles');else if(r.quote.fareType!=='rideshare')row('Distance / duration',r.miles+' miles / '+r.minutes+' minutes');
   for(const [label,value] of tripTimeRows(r))row(label,value);
   y+=15;ensure(60);section('Fare calculation');formula(r);
+  y+=6;section('Charge details');
   const q=r.quote,charges=[...fareChargeRows(q,r.extraCharges),...adjustmentRows(q)];
   for(const [k,v] of charges){
    const lines=wrap(k,39),h=23+14*(lines.length-1);

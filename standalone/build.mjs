@@ -39,7 +39,7 @@ writeFileSync('public/rides/index.html',`<!doctype html><html lang="en"><head>
 #backupViewer a:not([hidden]){display:block;margin-top:10px}
 </style></head>
 <body><iframe title="Private Luxury Ride" sandbox="allow-scripts allow-forms allow-downloads" allow="web-share *"></iframe><dialog id="receiptViewer" aria-labelledby="receiptTitle">
- <header><strong id="receiptTitle">Receipt PDF</strong><button type="button" id="closeReceipt">Close</button></header>
+ <header><strong id="receiptTitle">Receipt</strong><button type="button" id="closeReceipt">Close</button></header>
  <main aria-label="Receipt preview"></main>
  <footer><p role="status"></p><div><a id="saveReceipt" download>Save PDF</a><button id="shareReceipt" type="button">Share PDF</button></div></footer>
 </dialog>
