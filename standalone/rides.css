@@ -207,9 +207,9 @@ dialog::backdrop{background:#030610bb}
 @media(max-width:470px){h2{font-size:19px;gap:7px}h2 img{width:42px;height:42px}#rides #rideOpenRates{max-width:45%;font-size:12px;padding:6px 9px}#rides{padding-top:12px}}
 #rides .panel-head{align-items:center;justify-content:space-between;gap:12px}
 #rides h2{justify-content:flex-start;gap:14px;font-size:clamp(20px,4vw,26px);line-height:1.12;letter-spacing:-.5px}
-#rides h2 img{width:80px;height:80px;border-radius:18px}
+#rides h2 img{width:80px;height:80px;border-radius:0;box-shadow:none}
 .controls{display:flex;gap:8px}
 #rides .controls #rideOpenRates{max-width:none;justify-content:center;flex:1}
 .controls button{font-size:13px}
-@media(max-width:640px){.controls{width:100%}#rides h2 img{width:68px;height:68px;border-radius:15px}.controls button{font-size:12px}}
+@media(max-width:640px){.controls{width:100%}#rides h2 img{width:68px;height:68px;border-radius:0}.controls button{font-size:12px}}
 .notice{margin:9px 2px 15px}
