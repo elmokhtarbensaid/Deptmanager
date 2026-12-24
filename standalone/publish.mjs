@@ -31,6 +31,7 @@ const end='window.renderPrivateRides=refresh;refresh();\n})();';
 let ride=source.slice(start(source,'// Private ride estimates are separate'),start(source,end)+end.length);
 for(const [a,b] of [
  ['window.financeStatements.buildPdf','buildPdf'],
+ ['window.financeStatements.textWidth','textWidth'],
  ["const canWrite=()=>typeof databaseReady!=='undefined'&&databaseReady&&!databaseBlocked;","const canWrite=()=>true;"],
  ["if(changed())return true;","if(persist())return true;"],
  ["list.addEventListener('click',e=>{","list.addEventListener('click',async e=>{"],
