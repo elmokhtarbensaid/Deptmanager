@@ -501,3 +501,20 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(overnight.quote.duration,112.5);
  assert.ok(rides.documentRows(overnight).some(([label])=>label==='Trip end'));
 }
+{
+ const plan={...travelRates,hourlyRate:75};
+ const booked={...timedRide,requiresTripCompletion:true,minutes:60,miles:0,pricingRates:plan,quote:rides.applyPayment(rides.calculateFare(plan,'hourly',0,60),'credit')};
+ assert.doesNotMatch(quoteMarkup,/datetime-local|hourStart|hourEnd/);
+ assert.equal(rides.receiptReady(booked),false);
+ const running=rides.updateTripTiming(booked,'2026-12-24T04:30:00.000Z');
+ assert.equal(rides.receiptReady(running),false);
+ const complete=rides.updateTripTiming(JSON.parse(JSON.stringify(running)),running.tripTiming.startedAt,'2026-12-24T06:00:00.000Z');
+ assert.equal(rides.receiptReady(complete),true);
+ assert.equal(complete.minutes,90);
+ assert.equal(complete.quote.total,116.44);
+ assert.equal(complete.hourlyEstimate.minutes,60);
+ for(const label of ['Trip start','Trip end','Trip duration','Hourly rate','Original estimate']){
+  assert.ok(rides.documentRows(complete).some(row=>row[0]===label));
+  assert.ok(Buffer.from(rides.pdf(complete)).toString().includes(label));
+ }
+}
