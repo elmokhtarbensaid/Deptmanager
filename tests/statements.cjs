@@ -352,8 +352,8 @@ assert.match(quoteMarkup,/<div class="ride-field-row">[\s\S]*?id="rideMiles"[\s\
 assert.match(quoteMarkup,/<div class="ride-field-row">\s*<label>[\s\S]*?id="rideExtras"[\s\S]*?id="ridePaymentMethod"/);
 const ratesMarkup=ridesMarkup.split('id="rideRateForm"')[1].split('</form>')[0];
 for(const heading of ['Mileage pricing','Hourly pricing','Shared fare settings','Travel Time Adjustment','Receipt identity'])assert.ok(ratesMarkup.includes(heading));
-for(const name of ['base','minimum','firstLimit','mile','secondLimit','secondRate','thirdRate','hourlyRate','defaultAdjustment','cardFeeRate','business','driver'])assert.ok(ratesMarkup.includes('name="'+name+'"'));
-assert.match(ratesMarkup,/id="rideSecondMileageFrom"/);assert.match(ratesMarkup,/id="rideThirdMileageFrom"/);
+for(const name of ['base','minimum','firstLimit','mile','secondLimit','secondRate','thirdRate','hourlyRate','defaultAdjustment','business','driver'])assert.ok(ratesMarkup.includes('name="'+name+'"'));
+assert.match(ratesMarkup,/id="rideAddMethod"[\s\S]*id="rideMethods"/);assert.match(ratesMarkup,/id="rideSecondMileageFrom"/);assert.match(ratesMarkup,/id="rideThirdMileageFrom"/);
 assert.match(ridesMarkup,/#rides \.ride-field-row\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 for(const id of ['rideTier1','rideTier2']){
  const tier=ratesMarkup.split('id="'+id+'"')[1].split('class="ride-tier-slider"')[0];
@@ -546,4 +546,13 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
   assert.equal(done.quote.travelTimeAdjustment,undefined);
   assert.match(rides.message(done),/Airport Terminal N/);
  }
+}
+{
+ const q=rides.applyPayment(rides.calculateFare(configured,'hourly',0,60),'credit','',2.5,'fixed',0,'Business card');
+ const trip={...ride,miles:0,minutes:60,pricingRates:configured,quote:q};
+ const complete=rides.updateTripTiming(trip,start,end);
+ assert.equal(rides.methodName(complete.quote),'Business card');
+ assert.equal(complete.quote.total,41);
+ assert.match(rides.message(complete),/Business card/);
+ assert.equal(rides.methodName(rides.applyPayment(complete.quote,'cash')),'Cash');
 }

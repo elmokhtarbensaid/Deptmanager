@@ -30,6 +30,8 @@ function validateFinancialData(state){
  const fareValue=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
  if(state.rideRates!=null&&(!validReceiptIdentity(state.rideRates)||!['base','mile','minute','minimum'].every(k=>fareValue(state.rideRates[k]))||typeof state.rideRates.business!=='string'||state.rideRates.cardFeeRate!=null&&(!fareValue(state.rideRates.cardFeeRate)||state.rideRates.cardFeeRate>10)))throw Error('Invalid private ride rates.');
  const validAdjustment=n=>typeof n==='number'&&Number.isFinite(n)&&n>=-100&&Number.isSafeInteger(Math.round(n*100));
+ const methods=state.rideRates?.paymentMethods;
+ if(methods!=null&&(!Array.isArray(methods)||methods.some(m=>!m||typeof m.id!=='string'||!(/^(cash|credit|pm-[a-z0-9-]+)$/i.test(m.id))||typeof m.name!=='string'||!m.name.trim()||m.name.length>60||!['none','cash','credit','percent','fixed'].includes(m.kind)||!fareValue(m.fee)||m.fee>({none:0,cash:0,credit:10,percent:100,fixed:100000})[m.kind])||new Set(methods.map(m=>m.id)).size!==methods.length))throw Error('Invalid payment methods.');
  const validPricing=r=>{
   if(!r||!['base','mile','minute','minimum'].every(k=>fareValue(r[k])))return false;
   if(r.hourlyRate!=null&&(!fareValue(r.hourlyRate)||r.hourlyRate<=0||r.hourlyRate>100000)||r.defaultDiscount!=null&&(!fareValue(r.defaultDiscount)||r.defaultDiscount>100)||r.defaultAdjustment!=null&&!validAdjustment(r.defaultAdjustment))return false;
@@ -67,6 +69,7 @@ function validateFinancialData(state){
    }
   }
   const fare=r.quote,cents=n=>Math.round(n*100);
+  if(fare.methodLabel!=null&&(typeof fare.methodLabel!=='string'||fare.methodLabel.length>60))throw Error('Invalid payment method name.');
   if(r.tripTiming!=null&&r.dropoffAtEnd===true&&(fare.fareType==='rideshare'||fare.fareType==='mileage'&&!r.pricingRates?.travelTime?.enabled)){
    const t=r.tripTiming;
    if(!validTimestamp(t.startedAt)||t.endedAt!=null&&(!validTimestamp(t.endedAt)||Date.parse(t.endedAt)<Date.parse(t.startedAt))||fare.travelTimeAdjustment!=null)throw Error('Invalid trip timing.');

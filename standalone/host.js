@@ -68,8 +68,8 @@
     try{localStorage.setItem(themeKey,data.value)}catch{send('themeError')}
     return;
    }
-   if(data.type==='link'&&typeof data.url==='string'&&/^(mailto|sms):/.test(data.url)){
-    location.href=data.url;return;
+   if(data.type==='receipt'){
+    showReceipt(data);return;
    }
    if(!['save','restore','clear'].includes(data.type))return;
    try{
@@ -96,3 +96,66 @@
  },{once:true});
  frame.srcdoc=/* DOCUMENT */;
 })();
+
+// Render from the same pages used to generate the PDF. No external PDF service.
+function showReceipt({bytes,pages,id,action,recipient}){
+ const viewer=document.getElementById('receiptViewer');
+ if(viewer.open)return;
+ const body=viewer.querySelector('main'),note=viewer.querySelector('p');
+ const share=viewer.querySelector('#shareReceipt'),download=viewer.querySelector('a');
+ viewer.querySelector('#closeReceipt').onclick=()=>viewer.close();
+ viewer.showModal();
+ let url;
+ viewer.onclose=()=>{
+  if(url)URL.revokeObjectURL(url);
+  body.replaceChildren();note.textContent='';download.removeAttribute('href');
+  share.onclick=null;download.onclick=null;viewer.onclose=null;
+ };
+ share.hidden=download.hidden=true;
+ try{
+  if(!(bytes instanceof Uint8Array)||String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-'||!Array.isArray(pages)||!pages.length)throw Error();
+  const name='Receipt-'+String(id).replace(/[^A-Za-z0-9-]/g,'').slice(0,60)+'.pdf';
+  const file=new File([bytes],name,{type:'application/pdf'});
+  url=URL.createObjectURL(file);
+  download.href=url;download.download=name;download.hidden=false;
+  const app=action==='email'?'Mail':action==='sms'?'Messages':'';
+  const to=recipient?' Recipient: '+String(recipient).slice(0,150):'';
+  const manual='Save the PDF, then attach it in '+(app||'your messaging app')+'.'+to;
+  let supported=false;
+  try{supported=!!navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))}catch{}
+  const prompt=app?'Choose '+app+' in the share sheet, then select the recipient.'+to:'Share the PDF or save a copy on this device.';
+  note.textContent=supported?prompt:manual;
+  share.hidden=!supported;share.disabled=false;
+  share.onclick=async()=>{
+   share.disabled=true;
+   try{
+    await navigator.share({files:[file]});
+   }catch(error){
+    if(viewer.open&&download.href===url)note.textContent=error.name==='AbortError'?prompt:'Tap Share PDF to retry. '+manual;
+   }finally{if(download.href===url)share.disabled=false}
+  };
+  download.onclick=()=>{note.textContent=supported?'Check your downloads or use Share PDF to save to Files.':'Check your downloads. '+manual};
+  for(const page of pages){
+   const canvas=document.createElement('canvas');
+   canvas.width=1224;canvas.height=1584;
+   const ctx=canvas.getContext('2d');ctx.scale(2,2);
+   for(const op of page){
+    if(op.type==='text'){
+     ctx.font=(op.bold?'bold ':'')+op.size+'px Arial, sans-serif';
+     ctx.fillStyle=op.color;ctx.textBaseline='top';ctx.textAlign=op.align;
+     ctx.fillText(op.s,op.x,op.top);
+    }else if(op.type==='rect'){
+     ctx.fillStyle=op.fill;ctx.fillRect(op.x,op.top,op.w,op.h);
+    }else if(op.type==='line'){
+     ctx.strokeStyle=op.color;ctx.lineWidth=.5;ctx.beginPath();
+     ctx.moveTo(op.x,op.top);ctx.lineTo(op.x2,op.top);ctx.stroke();
+    }
+   }
+   body.append(canvas);
+  }
+  body.scrollTop=0;
+  if(action!=='pdf'&&supported&&navigator.userActivation?.isActive!==false)share.click();
+ }catch{
+  note.textContent=download.hidden?'Unable to prepare the receipt. Please close and try again.':'Preview unavailable. Use Save PDF to open the receipt.';
+ }
+}

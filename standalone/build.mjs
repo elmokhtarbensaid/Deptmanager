@@ -18,8 +18,25 @@ writeFileSync('public/rides/index.html',`<!doctype html><html lang="en"><head>
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0c111b">
 <link rel="icon" type="image/png" href="./mark.png?v=3"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=3"><link rel="manifest" href="./manifest.webmanifest?v=3"><meta name="apple-mobile-web-app-title" content="Private Luxury Ride">
-<title>Private Luxury Ride</title><style>body{margin:0;background:#0c111b}iframe{width:100%;height:100%;position:fixed;inset:0;border:0}</style></head>
-<body><iframe title="Private Luxury Ride" sandbox="allow-scripts allow-forms allow-downloads" allow="web-share *"></iframe><script>${host}</script></body></html>`);
+<title>Private Luxury Ride</title><style>body{margin:0;background:#0c111b}iframe{width:100%;height:100%;position:fixed;inset:0;border:0}#receiptViewer{box-sizing:border-box;width:min(100%,740px);height:100vh;height:100dvh;max-height:100dvh;max-width:100%;margin:auto;background:#101925;color:#f1f3f8;padding:0;border:0;font:15px system-ui,sans-serif}
+#receiptViewer[open]{display:flex;flex-direction:column}
+#receiptViewer::backdrop{background:#030711db}
+#receiptViewer header,#receiptViewer footer div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#receiptViewer header{padding:calc(8px + env(safe-area-inset-top)) 14px 8px}
+#receiptViewer main{min-height:0;overflow:auto;flex:1;background:#253140;overscroll-behavior:contain}
+#receiptViewer canvas{display:block;width:100%;height:auto;background:white;margin-bottom:10px}
+#receiptViewer footer{padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
+#receiptViewer p{margin:0 0 10px;font-size:14px;line-height:1.4;color:#cfdae7;overflow-wrap:anywhere}
+#receiptViewer button,#receiptViewer a{font:600 15px system-ui,sans-serif;color:inherit;background:#233248;border:1px solid #405169;border-radius:10px;padding:11px 15px;text-align:center;cursor:pointer;text-decoration:none}
+#receiptViewer footer div>*{flex:1}
+#receiptViewer #shareReceipt{background:#ebc77e;color:#151c27}
+</style></head>
+<body><iframe title="Private Luxury Ride" sandbox="allow-scripts allow-forms allow-downloads" allow="web-share *"></iframe><dialog id="receiptViewer" aria-labelledby="receiptTitle">
+ <header><strong id="receiptTitle">Receipt PDF</strong><button type="button" id="closeReceipt">Close</button></header>
+ <main aria-label="Receipt preview"></main>
+ <footer><p role="status"></p><div><a id="saveReceipt" download>Save PDF</a><button id="shareReceipt" type="button">Share PDF</button></div></footer>
+</dialog>
+<script>${host}</script></body></html>`);
 for(const [file,source] of [['mark.png','mark'],['apple-touch-icon.png','touch'],['icon-192.png','small']]){
  writeFileSync('public/rides/'+file,Buffer.from(read(source+'.b64'),'base64'));
 }

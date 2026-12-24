@@ -11,8 +11,10 @@ function run({state,previous,unsaved,theme},port){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const billISO=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
  const billDateValid=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v));
- const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
- const sendLink=url=>port.postMessage({type:'link',url});
+ function presentReceipt(action,ride,pages,bytes){
+  const recipient=action==='email'?ride.email:action==='sms'?ride.phone:'';
+  port.postMessage({type:'receipt',action,id:ride.id,recipient,pages,bytes},[bytes.buffer]);
+ }
  let timer;
  function notifyDebt(text){
   const status=document.getElementById('status');
@@ -136,6 +138,8 @@ function run({state,previous,unsaved,theme},port){
  const fareValue=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
  if(state.rideRates!=null&&(!validReceiptIdentity(state.rideRates)||!['base','mile','minute','minimum'].every(k=>fareValue(state.rideRates[k]))||typeof state.rideRates.business!=='string'||state.rideRates.cardFeeRate!=null&&(!fareValue(state.rideRates.cardFeeRate)||state.rideRates.cardFeeRate>10)))throw Error('Invalid private ride rates.');
  const validAdjustment=n=>typeof n==='number'&&Number.isFinite(n)&&n>=-100&&Number.isSafeInteger(Math.round(n*100));
+ const methods=state.rideRates?.paymentMethods;
+ if(methods!=null&&(!Array.isArray(methods)||methods.some(m=>!m||typeof m.id!=='string'||!(/^(cash|credit|pm-[a-z0-9-]+)$/i.test(m.id))||typeof m.name!=='string'||!m.name.trim()||m.name.length>60||!['none','cash','credit','percent','fixed'].includes(m.kind)||!fareValue(m.fee)||m.fee>({none:0,cash:0,credit:10,percent:100,fixed:100000})[m.kind])||new Set(methods.map(m=>m.id)).size!==methods.length))throw Error('Invalid payment methods.');
  const validPricing=r=>{
   if(!r||!['base','mile','minute','minimum'].every(k=>fareValue(r[k])))return false;
   if(r.hourlyRate!=null&&(!fareValue(r.hourlyRate)||r.hourlyRate<=0||r.hourlyRate>100000)||r.defaultDiscount!=null&&(!fareValue(r.defaultDiscount)||r.defaultDiscount>100)||r.defaultAdjustment!=null&&!validAdjustment(r.defaultAdjustment))return false;
@@ -156,6 +160,7 @@ function run({state,previous,unsaved,theme},port){
   if(r.pricingRates!=null&&!validPricing(r.pricingRates))throw Error('Invalid saved ride pricing rates. Original records are protected.');
   const validTimestamp=t=>typeof t==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(t)&&Number.isFinite(Date.parse(t));
   const fare=r.quote,cents=n=>Math.round(n*100);
+  if(fare.methodLabel!=null&&(typeof fare.methodLabel!=='string'||fare.methodLabel.length>60))throw Error('Invalid payment method name.');
   if(r.tripTiming!=null&&r.dropoffAtEnd===true&&(fare.fareType==='rideshare'||fare.fareType==='mileage'&&!r.pricingRates?.travelTime?.enabled)){
    const t=r.tripTiming;
    if(!validTimestamp(t.startedAt)||t.endedAt!=null&&(!validTimestamp(t.endedAt)||Date.parse(t.endedAt)<Date.parse(t.startedAt))||fare.travelTimeAdjustment!=null)throw Error('Invalid trip timing.');

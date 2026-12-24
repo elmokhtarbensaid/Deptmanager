@@ -35,11 +35,19 @@ for(const [a,b] of [
  ["if(changed())return true;","if(persist())return true;"],
  ["list.addEventListener('click',e=>{","list.addEventListener('click',async e=>{"],
  ["&&confirm('Delete this saved ride and any historical records associated with it?')","&&await ask('Delete this ride?')"],
- ["location.href='mailto:'","sendLink('mailto:'"],["location.href='sms:'","sendLink('sms:'"]
+
 ]){
  start(ride,a);ride=ride.replace(a,b);
 }
-ride=ride.replaceAll('encodeURIComponent(message(r));','encodeURIComponent(message(r)));');
+// The public page uses its own top-level PDF viewer and file share sheet.
+ride=ride.replace(part(ride,' function downloadBytes(',' function onMethodChange('),'');
+const links=part(ride,"}else if(action==='pdf')download(r);","\n });\n window.renderPrivateRides=refresh;");
+ride=ride.replace(links,` }else if(['pdf','share','email','sms'].includes(action)){
+   try{
+    const pages=receiptLayout(r);
+    presentReceipt(action,r,pages,buildPdf(pages));
+   }catch{notifyDebt('Could not generate this receipt. Please check the ride details.')}
+  }`);
 const js=pdf+'\n'+ride+'\n';
 assert(!/<script|<iframe|<object|<embed|\son\w+=|javascript:|https?:\/\//i.test(html+styles));
 assert(!/firebase|firestore|localStorage|sessionStorage|indexedDB|databaseReady|databaseBlocked|\bfetch\s*\(|XMLHttpRequest|\bimport\s*\(|<\/script|\bdata\.(?!privateRides\b|rideRates\b)/i.test(js));
