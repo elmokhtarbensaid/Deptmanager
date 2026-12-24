@@ -122,7 +122,7 @@ function buildPdf(pages,logo=null){
   if(cents>10000000)return null;
   const base=adjustFare({...r.quote,extra:cents/100},adjustmentPercent(r.quote));
   const quote=repriceTimedQuote(base,r.pricingRates,r.miles,r.tripTiming,r.quote);
-  return quote?.total>0?{...r,quote,extraCharges:items.map(x=>({description:x.description.trim(),amount:x.amount}))}:null;
+  return validPayable(quote)?{...r,quote,extraCharges:items.map(x=>({description:x.description.trim(),amount:x.amount}))}:null;
  }
  function fareChargeRows(q,items){
   const rows=q.fareType==='hourly'?[['Hourly rate',money(q.hourlyRate)+'/hr'],['Hourly charge',money(q.duration)]]:q.fareType==='rideshare'?[['Rideshare app fare',money(q.appFare)]]:[['Base fare',money(q.base)],['Distance charge',money(q.distance)],...(q.fareType==='mileage'?[]:[['Time charge',money(q.duration)]])];
@@ -180,12 +180,17 @@ function buildPdf(pages,logo=null){
   const customFee=method==='custom'?(type==='percent'?Math.round(subtotalCents*Math.round(value*100)/10000):Math.round(value*100)):0;
   const rate=method==='credit'?amount(cardRate):0;
   const fee=method==='credit'?Math.round(subtotalCents*Math.round(rate*100)/10000):0;
-  const rounding=method==='cash'?(100-subtotalCents%100)%100:0;
-  return {...q,method,methodLabel,customMethod:method==='custom'?customMethod:'',processingRate:rate,processingFee:fee/100,cashRounding:rounding/100,customFeeType:type,customFeeValue:value,customFee:customFee/100,total:(subtotalCents+fee+rounding+customFee)/100};
+  // Round the final cash subtotal once, in cents. A half dollar rounds up.
+  const remainder=subtotalCents%100;
+  const rounding=method==='cash'?(remainder>=50?100-remainder:-remainder):0;
+  return {...q,method,methodLabel,customMethod:method==='custom'?customMethod:'',processingRate:rate,processingFee:fee/100,cashRounding:rounding/100||0,cashRoundingRule:method==='cash'?'nearest':null,customFeeType:type,customFeeValue:value,customFee:customFee/100,total:(subtotalCents+fee+rounding+customFee)/100};
+ }
+ function validPayable(q){
+  return !!q&&(q.total>0||q.total===0&&q.method==='cash'&&q.cashRoundingRule==='nearest'&&q.cashRounding<0);
  }
  function adjustmentRows(q){
   if(q.method==='credit')return [['Transaction Processing Fee ('+q.processingRate+'%)',money(q.processingFee)]];
-  if(q.method==='cash'&&q.cashRounding>0)return [['Cash rounding',money(q.cashRounding)]];
+  if(q.method==='cash'&&q.cashRounding!==0)return [['Cash rounding',money(q.cashRounding)]];
   if(q.method==='custom'&&(q.customFee||0)>0)return [['Transaction Processing Fee'+(q.customFeeType==='percent'?' ('+q.customFeeValue+'%)':''),money(q.customFee)]];
   return [];
  }
@@ -236,10 +241,10 @@ function buildPdf(pages,logo=null){
    if(minutes<=0||minutes>100000)return null;
    const q=r.quote,base=calculateFare({hourlyRate:q.hourlyRate},'hourly',0,minutes,q.extra,0,adjustmentPercent(q));
    const quote=repriceTimedQuote(base,r.pricingRates,0,timing,q);
-   return quote?.total>0?{...next,minutes,quote}:null;
+   return validPayable(quote)?{...next,minutes,quote}:null;
   }
   const quote=repriceTimedQuote(r.quote,r.pricingRates,r.miles,timing,r.quote);
-  return quote&&quote.total>0?{...r,tripTiming:timing,quote}:null;
+  return validPayable(quote)?{...r,tripTiming:timing,quote}:null;
  }
  function setDropoff(r,value){
   if(!editableRide(r)||!needsDropoff(r)||!r.tripTiming?.endedAt||typeof value!=='string'||!value.trim()||value.length>200)return null;
@@ -255,7 +260,7 @@ function buildPdf(pages,logo=null){
   if(!pricingRates)return null;
   const q=r.quote,base=calculateFare(pricingRates,type,miles,minutes,extras,changes.appFare??q.appFare,changes.adjustmentPercent??adjustmentPercent(q));
   const quote=repriceTimedQuote(base,pricingRates,miles,r.tripTiming,q);
-  if(!quote||quote.total<=0)return null;
+  if(!validPayable(quote))return null;
   return {...r,pickup:pickup.trim(),dropoff:dropoff.trim(),miles,minutes,pricingRates,quote};
  }
  function documentRows(r){
@@ -339,9 +344,11 @@ function buildPdf(pages,logo=null){
   travelTime:DEFAULT_TRAVEL_TIME
  };
  function methodsFor(r){
-  return r?.paymentMethods??[
+  // Existing card presets become regular percentage presets without changing past quotes.
+  if(r?.paymentMethods)return r.paymentMethods.map(m=>m.kind==='credit'?{...m,kind:'percent'}:m);
+  return [
    {id:'cash',name:'Cash',kind:'cash',fee:0},
-   {id:'credit',name:'Credit card',kind:'credit',fee:r?.cardFeeRate??DEFAULT_CARD_RATE}
+   {id:'credit',name:'Credit card',kind:'percent',fee:r?.cardFeeRate??DEFAULT_CARD_RATE}
   ];
  }
  function methodOptions(){
@@ -351,19 +358,19 @@ function buildPdf(pages,logo=null){
   if(id==='custom')return applyPayment(base,'custom',name,0,type,fee);
   const m=methodsFor(getRates()).find(x=>x.id===id);
   if(!m)return null;
-  const kind=m.kind==='cash'||m.kind==='credit'?m.kind:'custom';
+  const kind=m.kind==='cash'?'cash':'custom';
   return applyPayment(base,kind,m.name,m.fee,m.kind==='percent'?'percent':'fixed',m.fee,m.name);
  }
  const methodList=el('rideMethods');
  function methodRow(m){
   const row=document.createElement('div');row.className='ride-pay-row';row.dataset.key=m.id;
-  row.innerHTML='<label>Method name<input maxlength="60" required placeholder="e.g. Zelle"></label><label>Pricing<select><option value="none">No fee</option><option value="cash">Cash round up</option><option value="credit">Card %</option><option value="fixed">Fixed $</option><option value="percent">Percent %</option></select></label><label><span>Fee</span><input type="number" min="0" step=".01" inputmode="decimal" required></label><button type="button" class="secondary">Delete</button>';
+  row.innerHTML='<label>Method name<input maxlength="60" required placeholder="e.g. Zelle"></label><label>Pricing<select><option value="none">No fee</option><option value="cash">Cash (nearest $1)</option><option value="fixed">Fixed amount ($)</option><option value="percent">Percentage (%)</option></select></label><label><span>Fee</span><input type="number" min="0" step=".01" inputmode="decimal" required></label><button type="button" class="secondary">Delete</button>';
   const [name,kind,fee,remove]=row.querySelectorAll('input,select,button');
   name.value=m.name;kind.value=m.kind;fee.value=m.fee;
   function update(){
-   const pct=['percent','credit'].includes(kind.value);
+   const pct=kind.value==='percent';
    fee.disabled=['cash','none'].includes(kind.value);
-   fee.max=kind.value==='credit'?10:pct?100:100000;
+   fee.max=pct?100:100000;
    fee.previousElementSibling.textContent=pct?'Fee (%)':'Fee ($)';
    if(fee.disabled)fee.value=0;
   }
@@ -413,7 +420,7 @@ function buildPdf(pages,logo=null){
   const fee=el('rideCustomFee');
   if(el('ridePaymentMethod').value==='custom'&&!fee.validity.valid)return null;
   const q=chargeMethod(base,el('ridePaymentMethod').value,el('rideCustomMethod').value,el('rideCustomFeeType').value,Number(fee.value||0));
-  return q&&q.total>0?{miles,minutes,quote:q,pricingRates:pricingSnapshot({...r,travelTime:r.travelTime??DEFAULT_TRAVEL_TIME}),business:r.business||'',...(r.identityMode?{identityMode:r.identityMode,driver:r.driver}:{})}:null;
+  return validPayable(q)?{miles,minutes,quote:q,pricingRates:pricingSnapshot({...r,travelTime:r.travelTime??DEFAULT_TRAVEL_TIME}),business:r.business||'',...(r.identityMode?{identityMode:r.identityMode,driver:r.driver}:{})}:null;
  }
  function updateQuote(){
   syncQuoteMethod();syncFareMode();
@@ -678,8 +685,6 @@ function buildPdf(pages,logo=null){
   r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
   if(!r.driver||r.identityMode==='company'&&!r.business){notifyDebt('Enter the driver name and company name if applicable.','error');return}
   r.paymentMethods=readMethods();if(!r.paymentMethods)return;
-  r.cardFeeRate=r.paymentMethods.find(m=>m.kind==='credit')?.fee??DEFAULT_CARD_RATE;
-  if(!valid(r.cardFeeRate)||r.cardFeeRate>10)return;
   if(savePatch({rideRates:r})){clearBooking();rateDialog.close()}
  });
  quoteForm.addEventListener('input',()=>{clearBooking();updateQuote()});
@@ -745,7 +750,7 @@ function buildPdf(pages,logo=null){
   const editor=e.target.closest('[data-method-id]');if(!editor)return;e.preventDefault();
   const r=(data.privateRides||[]).find(r=>r.id===editor.dataset.methodId);
   if(!editableRide(r)||!canWrite()||!editor.reportValidity())return;
-  const quote=editedQuote(editor,r);if(!quote||quote.total<=0)return;
+  const quote=editedQuote(editor,r);if(!validPayable(quote))return;
   if(savePatch({privateRides:data.privateRides.map(x=>x.id===r.id?{...x,quote}:x)}))editor.hidden=true;
  });
  list.addEventListener('click',async e=>{

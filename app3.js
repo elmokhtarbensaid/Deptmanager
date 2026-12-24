@@ -48,7 +48,7 @@ function validateFinancialData(state){
  if(state.rideRates!=null&&!validPricing(state.rideRates))throw Error('Invalid private ride mileage brackets. Original records are protected.');
  if(state.privateRides!=null&&!Array.isArray(state.privateRides))throw Error('Invalid private rides collection.');
  for(const r of state.privateRides||[]){
-  if(!r||!validReceiptIdentity(r)||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||(r.dropoffAtEnd===true?r.dropoff.length>200||(!r.tripTiming?.endedAt&&r.dropoff!==''):!r.dropoff.trim())||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total<=0)throw Error('Invalid private ride record. Original records are protected.');
+  if(!r||!validReceiptIdentity(r)||!['id','pickup','dropoff','customer','business','email','phone'].every(k=>typeof r[k]==='string')||!r.id||!r.pickup.trim()||(r.dropoffAtEnd===true?r.dropoff.length>200||(!r.tripTiming?.endedAt&&r.dropoff!==''):!r.dropoff.trim())||!billDateValid(r.date)||r.paidOn!=null&&!billDateValid(r.paidOn)||!fareValue(r.miles)||!fareValue(r.minutes)||!r.quote||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(r.quote[k]))||r.quote.total===0&&!(r.quote.method==='cash'&&r.quote.cashRoundingRule==='nearest'&&r.quote.cashRounding<0))throw Error('Invalid private ride record. Original records are protected.');
   if(r.pricingRates!=null&&!validPricing(r.pricingRates))throw Error('Invalid saved ride pricing rates. Original records are protected.');
   if(r.cardPayment!=null){
    const c=r.cardPayment;
@@ -111,10 +111,12 @@ function validateFinancialData(state){
   if(!Number.isSafeInteger(subtotal)||subtotal<0)throw Error('Invalid ride subtotal.');
   let adjustment=0;
   if(q.method!=null){
-   if(!['cash','credit','custom'].includes(q.method)||typeof q.customMethod!=='string'||q.method==='custom'&&(!q.customMethod.trim()||q.customMethod.length>60)||!fareValue(q.processingRate)||q.processingRate>10||!fareValue(q.processingFee)||!fareValue(q.cashRounding))throw Error('Invalid ride payment method. Original records are protected.');
+   if(!['cash','credit','custom'].includes(q.method)||typeof q.customMethod!=='string'||q.method==='custom'&&(!q.customMethod.trim()||q.customMethod.length>60)||!fareValue(q.processingRate)||q.processingRate>10||!fareValue(q.processingFee)||!Number.isFinite(q.cashRounding)||q.cashRoundingRule!=null&&(q.method!=='cash'||q.cashRoundingRule!=='nearest'))throw Error('Invalid ride payment method. Original records are protected.');
    const fee=q.method==='credit'?Math.round(subtotal*Math.round(q.processingRate*100)/10000):0;
-   const rounding=q.method==='cash'?(100-subtotal%100)%100:0;
-   if(Math.round(q.processingFee*100)!==fee||Math.round(q.cashRounding*100)!==rounding||q.method!=='credit'&&q.processingRate!==0)throw Error('Invalid ride payment adjustment. Original records are protected.');
+   // Unmarked legacy receipts used ceiling rounding.
+   const remainder=subtotal%100;
+   const rounding=q.method!=='cash'?0:q.cashRoundingRule==='nearest'&&remainder<50?-remainder:(100-remainder)%100;
+   if(Math.round(q.processingFee*100)!==fee||q.cashRounding!==rounding/100||q.method!=='credit'&&q.processingRate!==0)throw Error('Invalid ride payment adjustment. Original records are protected.');
    const type=q.customFeeType??'fixed',value=q.customFeeValue??0,customFee=q.customFee??0;
    if(!['fixed','percent'].includes(type)||!fareValue(value)||value>(type==='percent'?100:100000)||!fareValue(customFee)||q.method!=='custom'&&value!==0)throw Error('Invalid custom payment fee. Original records are protected.');
    const custom=q.method==='custom'?(type==='percent'?Math.round(subtotal*Math.round(value*100)/10000):Math.round(value*100)):0;

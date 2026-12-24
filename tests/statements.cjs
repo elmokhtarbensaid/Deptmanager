@@ -261,7 +261,7 @@ assert.match(rides.message({...paid,quote:custom}),/Payment method: Zelle/);
 assert.match(rides.message(paid),/Payment method: Not specified/);
 const cardPDF=Buffer.from(rides.pdf({...paid,quote:card})).toString();
 assert.match(cardPDF,/Transaction Processing Fee/);assert.match(cardPDF,/\$52\.27/);
-console.log('PASS Cash round-up, card fee, custom methods, payment method changes without compounding, legacy records and PDF');
+console.log('PASS Nearest-dollar cash rounding, card fee, custom methods, payment method changes without compounding, legacy records and PDF');
 const customFixed=rides.applyPayment(quote,'custom','Zelle',3.5,'fixed',2);
 assert.equal(customFixed.total,52.5);assert.equal(customFixed.customFee,2);
 const customPercent=rides.applyPayment(customFixed,'custom','Zelle',3.5,'percent',4);
@@ -319,7 +319,7 @@ const appFare=rides.calculateFare(configured,'rideshare',0,0,5,100,-15);
 assert.equal(appFare.adjustmentAmount,-15.75);assert.equal(appFare.total,89.25);
 const discountedCard=rides.applyPayment(appFare,'credit','',3.5);
 assert.equal(discountedCard.total,92.37);assert.equal(discountedCard.processingFee,3.12);
-assert.equal(rides.applyPayment(discountedCard,'cash').total,90);
+assert.equal(rides.applyPayment(discountedCard,'cash').total,89);
 assert.equal(rides.calculateFare(configured,'rideshare',0,0,0,100,-101),null);
 assert.equal(rides.calculateFare({...configured,hourlyRate:undefined},'hourly',0,60),null);
 assert.equal(rides.calculateFare(configured,'mileage',0,90),null);
@@ -576,4 +576,23 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(revised.extraCharges.length,2);
  assert.equal(revised.quote.total,53);
  assert.match(Buffer.from(rides.pdf(revised)).toString(),/Tolls/);
+}
+{
+ const code=fs.readFileSync('app3.js','utf8');
+ const check=vm.runInNewContext(code.slice(code.indexOf('function validateFinancialData('),code.indexOf('function toast('))+'\nvalidateFinancialData',{billDateValid:()=>true});
+ const saved=q=>({cards:[],privateRides:[{...ride,email:'',phone:'',miles:0,minutes:0,quote:q}]});
+ for(const [fare,total,round] of [[10,10,0],[10.01,10,-.01],[10.49,10,-.49],[10.50,11,.5],[10.99,11,.01],[.25,0,-.25]]){
+  const q=rides.applyPayment(rides.calculateFare(configured,'rideshare',0,0,0,fare),'cash');
+  assert.equal(q.total,total);assert.equal(q.cashRounding,round);
+  check(saved(q));
+  if(round<0){
+   const legacy={...q,total:total+1,cashRounding:Math.round((1+round)*100)/100};
+   delete legacy.cashRoundingRule;
+   check(saved(legacy));
+   assert.throws(()=>check(saved({...q,cashRounding:0})));
+  }
+ }
+ const rounded=rides.applyPayment(rides.calculateFare(configured,'rideshare',0,0,0,10.49),'cash');
+ assert.match(rides.message({...ride,quote:rounded}),/Cash rounding: -\$0\.49/);
+ assert.equal(rides.applyPayment(rounded,'custom','Card',0,'percent',3.5).total,10.86);
 }
