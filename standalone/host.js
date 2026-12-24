@@ -14,6 +14,30 @@
  frame.addEventListener('load',()=>{
   const {port1,port2}=new MessageChannel();
   const send=(type,extra={})=>port1.postMessage({type,...extra});
+  const installed=/* RELEASE */;
+  let available=null,pending=null;
+  async function check(manual=false){
+   try{
+    if(!pending)pending=(async()=>{
+     const controller=new AbortController();
+     const timeout=setTimeout(()=>controller.abort(),10000);
+     try{
+      const response=await fetch('/rides/version.json?check='+Date.now(),{cache:'no-store',credentials:'omit',signal:controller.signal});
+      if(!response.ok)throw Error();
+      const latest=await response.json();
+      if(!/^[a-f0-9]{20}$/.test(latest.release)||!/^\d+(?:\.\d+)*$/.test(latest.build))throw Error();
+      return latest;
+     }finally{clearTimeout(timeout)}
+    })();
+    const latest=await pending;
+    available=latest.release!==installed?latest:null;
+    send('version',{build:available?.build,manual});
+   }catch{if(manual)send('checkFailed')}
+   finally{pending=null}
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+  window.addEventListener('pageshow',e=>{if(e.persisted)check()});
+  window.addEventListener('online',()=>check());
   let baseline=null,state=null,unsaved=false,stale=false,previous=null;
   try{previous=JSON.parse(sessionStorage.getItem(legacy))}catch{}
   try{
@@ -34,6 +58,11 @@
    if(event.key===key||event.key===null)conflict();
   });
   port1.onmessage=({data})=>{
+   if(data.type==='check'){check(true);return}
+   if(data.type==='update'&&available){
+    location.replace('/rides/?release='+available.release+'&refresh='+Date.now());
+    return;
+   }
    if(data.type==='theme'&&Object.hasOwn(colors,data.value)){
     paint(data.value);
     try{localStorage.setItem(themeKey,data.value)}catch{send('themeError')}
@@ -63,6 +92,7 @@
   };
   frame.contentWindow.postMessage('init','*',[port2]);
   send('load',{state,previous,unsaved,theme});
+  check();
  },{once:true});
  frame.srcdoc=/* DOCUMENT */;
 })();

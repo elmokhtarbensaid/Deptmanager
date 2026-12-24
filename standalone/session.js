@@ -47,12 +47,36 @@ function run({state,previous,unsaved,theme},port){
   byId('scope').textContent=message;
   byId('scope').classList.toggle('warning',warn);
  };
+ const footer=byId('rideVersion'),update=document.createElement('button'),info=document.createElement('span');
+ update.type='button';update.id='checkUpdate';update.textContent='Check for updates';
+ info.setAttribute('role','status');footer.append(update,info);
+ let newBuild=null,saving=0,saveError=unsaved;
+ update.onclick=async()=>{
+  if(!newBuild){
+   update.disabled=true;info.textContent='Checking…';port.postMessage({type:'check'});return;
+  }
+  if(saving||saveError||stale){info.textContent='Check your save status and export unsaved rides before refreshing.';return}
+  if(await ask('Load Build '+newBuild+' now? Saved rides and settings stay on this device. Unfinished form entries will be lost.')){
+   port.postMessage({type:'update'});
+  }
+ };
  const conflict='Another tab changed your data. Export any unsaved rides here, then refresh.';
  const warning='Automatic saving unavailable. Export Data before leaving.';
  let stale=false;
  const ready=()=>scope(previous?'Previous tab data also found. Export it in Data & backup.':'Rides and settings save automatically in this browser.',!!previous);
  if(unsaved)scope(warning,true);else ready();
  port.onmessage=({data:msg})=>{
+  if(msg.type==='version'){
+   const changed=msg.build!==newBuild;
+   newBuild=msg.build;update.disabled=false;
+   update.textContent=newBuild?'Update now':'Check for updates';
+   update.classList.toggle('primary',!!newBuild);
+   if(newBuild||msg.manual||changed)info.textContent=newBuild?'Build '+newBuild+' available':msg.manual?'You’re up to date.':'';
+  }
+  if(msg.type==='checkFailed'){update.disabled=false;info.textContent='Unable to check. Try again when online.'}
+  if(msg.type==='saved'||(msg.type==='failed'&&msg.action==='save')){
+   saving=Math.max(0,saving-1);saveError=msg.type==='failed';
+  }
   if(msg.type==='themeError')notifyDebt('Theme changed for this visit only.');
   if(msg.type==='conflict'){stale=true;scope(conflict,true);result(conflict)}
   if(msg.type==='failed'){
@@ -98,7 +122,7 @@ function run({state,previous,unsaved,theme},port){
  };
  function persist(){
   if(stale){scope(conflict,true);return false}
-  scope('Saving on this device…');
+  saving++;scope('Saving on this device…');
   port.postMessage({type:'save',state:{privateRides:data.privateRides,rideRates:data.rideRates}});
   window.renderPrivateRides();return true;
  }

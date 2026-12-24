@@ -3,11 +3,15 @@ import {createHash} from 'node:crypto';
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const logo='data:image/png;base64,'+read('mark.b64').trim();
 const child=read('session.js').replace('/* CALCULATOR */',()=>read('rides.js'));
-const doc='<!doctype html><html lang="en"><meta charset="utf-8"><style>'+read('rides.css')+'</style><body>'+read('rides.html').replace('LOGO_SRC',logo)+'<script>'+child+'</script></body></html>';
-const host=read('host.js').replace('/* DOCUMENT */',()=>JSON.stringify(doc).replaceAll('<','\\u003c'));
+const doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><style>'+read('rides.css')+'</style><body>'+read('rides.html').replace('LOGO_SRC',logo)+'<script>'+child+'</script></body></html>';
+const build=read('rides.html').match(/id="rideVersion">[^<]*Build ([0-9.]+)</)?.[1];
+if(!build)throw Error('Missing public build number');
+const release=createHash('sha256').update(doc).update(read('host.js')).update(read('build.mjs')).digest('hex').slice(0,20);
+const host=read('host.js').replace('/* RELEASE */',JSON.stringify(release)).replace('/* DOCUMENT */',()=>JSON.stringify(doc).replaceAll('<','\\u003c'));
 const hash=s=>"'sha256-"+createHash('sha256').update(s).digest('base64')+"'";
-const policy="default-src 'none'; script-src "+hash(host)+" "+hash(child)+"; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; connect-src 'none'; object-src 'none'";
+const policy="default-src 'none'; script-src "+hash(host)+" "+hash(child)+"; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; connect-src 'self'; object-src 'none'";
 mkdirSync('public/rides',{recursive:true});
+writeFileSync('public/rides/version.json',JSON.stringify({release,build}));
 writeFileSync('public/rides/icon.png',Buffer.from(read('logo.b64'),'base64'));
 writeFileSync('public/rides/index.html',`<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -261,3 +261,7 @@ dialog::backdrop{background:#030610bb}
 [data-theme=ivory] :focus-visible{outline-color:#87501b}
 [data-theme=ivory]{--accent:#e5c99e;--border:#aaa598}
 [data-theme=obsidian]{--accent:#f2b84b;--border:#48535d}
+#rideVersion{display:flex;align-items:center;justify-content:center;gap:6px 12px;flex-wrap:wrap}
+#rideVersion button{font-size:12px;padding:7px 10px;min-height:38px}
+#rideVersion span{flex-basis:100%;color:var(--dm-text)}
+#rideVersion span:empty{display:none}

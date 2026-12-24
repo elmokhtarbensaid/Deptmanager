@@ -39,6 +39,24 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/rides",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store, max-age=0, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/rides/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store, max-age=0, must-revalidate"
+          }
+        ]
       }
     ],
     "target": "personalfinance"
