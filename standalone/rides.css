@@ -19,6 +19,18 @@
 #rides .ride-total span{font-size:13px;color:var(--dm-muted,inherit)}
 #rides .ride-total strong{font-size:34px;line-height:1.15;font-weight:800;color:var(--dm-accent-top,#e9ba59);overflow-wrap:anywhere}
 #rides .ride-breakdown{font-size:12px;line-height:1.5;min-height:20px;margin-bottom:12px;text-align:center}
+#rides #rideCharges{width:min(460px,94vw);max-height:86dvh;overflow-y:auto;padding:16px;box-sizing:border-box}
+#rides .charge-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+#rides .charge-head h3{margin:0}
+#rides #chargeSum{font-size:22px;color:var(--dm-accent-top)}
+#rides #chargeFare{font-size:13px}
+#rides .charge-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,.52fr);gap:8px;margin:0 0 10px}
+#rides .charge-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:7px;font-size:13px;padding:10px 0;border-top:1px solid var(--dm-edge)}
+#rides .charge-line span{overflow-wrap:anywhere}
+#rides .charge-line button{font-size:12px;min-height:38px;padding:6px 8px}
+#rides #chargeRows{margin-top:12px}
+#rides .ride-record .ride-actions button.charge-total{flex:1 0 100%;font-weight:700}
+@media(max-width:430px){#rides .charge-line{grid-template-columns:repeat(2,minmax(0,1fr))}#rides .charge-line strong{text-align:right}#rides .charge-line button{width:100%}}
 #rides .ride-wide{width:100%;min-height:44px}
 #rides .ride-box+.ride-box.ride-history,#rides #rideBooking,#rides .ride-history{margin-top:12px}
 #rides .ride-quote-fields,#rides .ride-settings-sections{display:grid;gap:12px;min-width:0}

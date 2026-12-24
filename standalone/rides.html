@@ -36,8 +36,7 @@
             </div>
             <small id="rideAdjustmentHint" class="muted ride-adjustment-hint">− Discount on subtotal · + Surge on distance/hourly charge</small>
             <div class="ride-field-row">
-              <label><span class="ride-field-label">Extra charges ($)</span><input id="rideExtras" type="number" inputmode="decimal" min="0" max="100000" step="0.01" value="0"></label>
-              <label><span class="ride-field-label">Payment method</span><select id="ridePaymentMethod" required><option value="">Select method</option><option value="cash">Cash</option><option value="credit">Credit card</option><option value="custom">Other / custom</option></select></label>
+              <label style="grid-column:1/-1"><span class="ride-field-label">Payment method</span><select id="ridePaymentMethod" required><option value="">Select method</option><option value="cash">Cash</option><option value="credit">Credit card</option><option value="custom">Other / custom</option></select></label>
             </div>
             <label id="rideCustomMethodWrap" hidden><span class="ride-field-label">Payment method name</span><input id="rideCustomMethod" maxlength="60" placeholder="e.g. Zelle, debit card"></label>
             <div class="ride-field-row ride-custom-fees">
@@ -131,6 +130,19 @@
           <div class="form-actions ride-rate-footer"><button id="rideCancelRates" class="secondary" type="button">Cancel</button><button class="primary" type="submit">Save settings</button></div>
         </form>
     </dialog>
+    <dialog id="rideCharges" aria-labelledby="chargeTitle">
+      <div class="charge-head"><h3 id="chargeTitle">Extra charges</h3><button id="chargeDone" class="secondary" type="button">Done</button></div>
+      <div class="charge-head"><strong id="chargeSum"></strong><span id="chargeFare"></span></div>
+      <form id="rideChargeForm">
+        <div class="charge-fields">
+          <label>Description<input id="chargeDescription" required maxlength="100" placeholder="Toll, parking…" autocomplete="off"></label>
+          <label>Amount ($)<input id="chargeAmount" type="number" inputmode="decimal" min="0.01" max="100000" step="0.01" required placeholder="0.00"></label>
+        </div>
+        <div class="ride-actions"><button type="button" class="secondary" hidden id="chargeCancel">Cancel</button><button class="primary" id="chargeSubmit" type="submit">Add charge</button></div>
+        <small id="chargeError" role="alert"></small>
+      </form>
+      <div id="chargeRows"></div>
+    </dialog>
     <div id="rideBooking" class="ride-box" hidden>
       <h3>Confirm ride</h3>
       <div id="rideAcceptedAmount" class="ride-total"></div>
@@ -148,5 +160,5 @@
     <div class="ride-box ride-history"><h3>Saved rides</h3><div id="rideList"></div></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 250</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 251</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

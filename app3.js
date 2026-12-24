@@ -69,6 +69,10 @@ function validateFinancialData(state){
    }
   }
   const fare=r.quote,cents=n=>Math.round(n*100);
+  if(r.extraCharges!=null){
+   const items=r.extraCharges;
+   if(!Array.isArray(items)||!r.tripTiming?.startedAt||items.some(x=>typeof x?.description!=='string'||!x.description.trim()||x.description.length>100||!fareValue(x.amount)||x.amount<=0||cents(x.amount)/100!==x.amount)||items.reduce((n,x)=>n+cents(x.amount),0)!==cents(fare.extra)||fare.extra>100000)throw Error('Invalid itemized ride charges.');
+  }
   if(fare.methodLabel!=null&&(typeof fare.methodLabel!=='string'||fare.methodLabel.length>60))throw Error('Invalid payment method name.');
   if(r.tripTiming!=null&&r.dropoffAtEnd===true&&(fare.fareType==='rideshare'||fare.fareType==='mileage'&&!r.pricingRates?.travelTime?.enabled)){
    const t=r.tripTiming;

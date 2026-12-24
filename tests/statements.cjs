@@ -349,7 +349,7 @@ console.log('PASS signed surge and discount across all three fare modes, fee ord
 const ridesMarkup=fs.readFileSync('index.html','utf8');
 const quoteMarkup=ridesMarkup.split('id="rideQuoteForm"')[1].split('</form>')[0];
 assert.match(quoteMarkup,/<div class="ride-field-row">[\s\S]*?id="rideMiles"[\s\S]*?id="rideMinutes"[\s\S]*?id="rideAppFare"[\s\S]*?id="rideAdjustmentValue"[^>]*><\/label>\s*<\/div>\s*<small id="rideAdjustmentHint"/);
-assert.match(quoteMarkup,/<div class="ride-field-row">\s*<label>[\s\S]*?id="rideExtras"[\s\S]*?id="ridePaymentMethod"/);
+assert.doesNotMatch(quoteMarkup,/id="rideExtras"/);assert.match(quoteMarkup,/id="ridePaymentMethod"/);assert.match(ridesMarkup,/id="rideCharges"/);
 const ratesMarkup=ridesMarkup.split('id="rideRateForm"')[1].split('</form>')[0];
 for(const heading of ['Mileage pricing','Hourly pricing','Shared fare settings','Travel Time Adjustment','Receipt identity'])assert.ok(ratesMarkup.includes(heading));
 for(const name of ['base','minimum','firstLimit','mile','secondLimit','secondRate','thirdRate','hourlyRate','defaultAdjustment','business','driver'])assert.ok(ratesMarkup.includes('name="'+name+'"'));
@@ -555,4 +555,25 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(complete.quote.total,41);
  assert.match(rides.message(complete),/Business card/);
  assert.equal(rides.methodName(rides.applyPayment(complete.quote,'cash')),'Cash');
+}
+{
+ const items=[{description:'Parking',amount:5.25},{description:'Tolls',amount:7.25}];
+ assert.equal(rides.replaceCharges(timedRide,items),null);
+ assert.equal(rides.replaceCharges(started,[{description:' ',amount:2}]),null);
+ assert.equal(rides.replaceCharges(started,[{description:'Test',amount:-1}]),null);
+ const extraRide=rides.replaceCharges(started,items);
+ const complete=rides.updateTripTiming(extraRide,start,end);
+ assert.equal(complete.quote.extra,12.5);
+ assert.equal(complete.quote.total,64.48);
+ assert.equal(rides.replaceCharges(complete,[]).quote.total,finished.quote.total);
+ assert.equal(rides.replaceCharges(complete,items).quote.total,complete.quote.total);
+ const hourly={...timedRide,pricingRates:configured,miles:0,minutes:60,quote:rides.applyPayment(rides.calculateFare(configured,'hourly',0,60),'cash')};
+ const final=rides.updateTripTiming(rides.replaceCharges(rides.updateTripTiming(hourly,start),items),start,end);
+ assert.equal(final.quote.total,53);
+ assert.equal(final.quote.extra,12.5);
+ assert.match(rides.message(final),/Parking/);
+ const revised=rides.reviseRide(final,{pickup:'Hotel',dropoff:'Station',miles:0,minutes:40,extras:12.5,adjustmentPercent:0},configured);
+ assert.equal(revised.extraCharges.length,2);
+ assert.equal(revised.quote.total,53);
+ assert.match(Buffer.from(rides.pdf(revised)).toString(),/Tolls/);
 }

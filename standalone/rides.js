@@ -109,9 +109,24 @@ function buildPdf(pages,logo=null){
   }
   return adjustFare({...q,fareType:type},percentValue);
  }
- function fareChargeRows(q){
+ function chargeItems(r){
+  return r.extraCharges??(r.quote.extra?[{description:'Previous extra charge',amount:r.quote.extra}]:[]);
+ }
+ function replaceCharges(r,items){
+  if(!editableRide(r)||!r.tripTiming?.startedAt||!Array.isArray(items))return null;
+  let cents=0;
+  for(const item of items){
+   if(typeof item?.description!=='string'||!item.description.trim()||item.description.length>100||!valid(item.amount)||item.amount<=0||amount(item.amount)!==item.amount)return null;
+   cents+=Math.round(item.amount*100);
+  }
+  if(cents>10000000)return null;
+  const base=adjustFare({...r.quote,extra:cents/100},adjustmentPercent(r.quote));
+  const quote=repriceTimedQuote(base,r.pricingRates,r.miles,r.tripTiming,r.quote);
+  return quote?.total>0?{...r,quote,extraCharges:items.map(x=>({description:x.description.trim(),amount:x.amount}))}:null;
+ }
+ function fareChargeRows(q,items){
   const rows=q.fareType==='hourly'?[['Hourly rate',money(q.hourlyRate)+'/hr'],['Hourly charge',money(q.duration)]]:q.fareType==='rideshare'?[['Rideshare app fare',money(q.appFare)]]:[['Base fare',money(q.base)],['Distance charge',money(q.distance)],...(q.fareType==='mileage'?[]:[['Time charge',money(q.duration)]])];
-  const minimum=q.minimumAdjustment?[['Minimum fare adjustment',money(q.minimumAdjustment)]]:[],extra=q.extra?[['Extra charges',money(q.extra)]]:[],travel=q.travelTimeAdjustment>0?[['Travel Time Adjustment',money(q.travelTimeAdjustment)]]:[];
+  const minimum=q.minimumAdjustment?[['Minimum fare adjustment',money(q.minimumAdjustment)]]:[],extra=items?.length?items.map(x=>['Extra · '+x.description,money(x.amount)]):q.extra?[['Extra charges',money(q.extra)]]:[],travel=q.travelTimeAdjustment>0?[['Travel Time Adjustment',money(q.travelTimeAdjustment)]]:[];
   const percent=adjustmentPercent(q),adjustment=percent?[[ (percent<0?'Discount':'Surge')+' ('+Math.abs(percent)+'%)',(percent<0?'-':'+')+money(Math.abs(adjustmentAmount(q)))]]:[];
   // Keep the old receipt order for historical quotes; the new order reflects
   // the new calculation (discount after extras and additional time).
@@ -233,6 +248,7 @@ function buildPdf(pages,logo=null){
  function reviseRide(r,changes,currentRates){
   if(!editableRide(r))return null;
   const {pickup,dropoff,miles,minutes,extras}=changes,type=r.quote.fareType||'mileage';
+  if(r.extraCharges&&extras!==r.quote.extra)return null;
   if(typeof pickup!=='string'||typeof dropoff!=='string'||!pickup.trim()||(needsDropoff(r)?dropoff!=='':!dropoff.trim())||pickup.length>200||dropoff.length>200||![miles,minutes,extras].every(valid)||miles>10000||minutes>100000||extras>100000)return null;
   if(!r.pricingRates&&miles===r.miles&&minutes===r.minutes&&extras===r.quote.extra&&(changes.adjustmentPercent??0)===0&&!r.quote.fareType)return {...r,pickup:pickup.trim(),dropoff:dropoff.trim()};
   const pricingRates=pricingSnapshot(r.pricingRates||currentRates);
@@ -248,7 +264,7 @@ function buildPdf(pages,logo=null){
    ['Reference',r.id],['Ride date',r.date],...(r.customer?[['Customer',r.customer]]:[]),
    ['Pickup',r.pickup],['Drop-off',r.dropoff],
    ...(q.fareType==='rideshare'?[]:q.fareType==='hourly'?[[r.tripTiming?.endedAt?'Trip duration':'Booked time',r.minutes+' minutes']]:[['Distance',r.miles+' miles'],...(q.fareType==='mileage'?[]:[['Travel time',r.minutes+' minutes']])]),
-   ...tripTimeRows(r),...fareChargeRows(q),
+   ...tripTimeRows(r),...fareChargeRows(q,r.extraCharges),
    ['Payment method',receiptMethod(r)],...adjustmentRows(q),['Total fare',money(q.total)]
   ];
  }
@@ -285,8 +301,11 @@ function buildPdf(pages,logo=null){
   row('Pickup',r.pickup);row('Drop-off',r.dropoff);if(r.quote.fareType==='hourly')row(r.tripTiming?.endedAt?'Trip duration':'Booked time',r.minutes+' minutes');else if(r.quote.fareType==='mileage')row('Distance',r.miles+' miles');else if(r.quote.fareType!=='rideshare')row('Distance / duration',r.miles+' miles / '+r.minutes+' minutes');
   for(const [label,value] of tripTimeRows(r))row(label,value);
   y+=15;section('Fare breakdown');
-  const q=r.quote,charges=[...fareChargeRows(q),...adjustmentRows(q)];
-  for(const [k,v] of charges){ensure(23);text(k,40,y+3,11);text(v,572,y+3,11,false,ink,'right');y+=23;line(y)}
+  const q=r.quote,charges=[...fareChargeRows(q,r.extraCharges),...adjustmentRows(q)];
+  for(const [k,v] of charges){
+   const lines=wrap(k,39),h=23+14*(lines.length-1);
+   ensure(h);lines.forEach((label,i)=>text(label,40,y+3+14*i,11));text(v,572,y+3,11,false,ink,'right');y+=h;line(y);
+  }
   ensure(64);rect(40,y+8,532,51,pale);text('TOTAL FARE',54,y+22,11,true,teal);text(money(q.total),558,y+16,25,true,teal,'right');y+=70;
   row('Payment method',receiptMethod(r));
   y+=15;paragraphs('Thank you for choosing '+(r.identityMode==='driver'?'our transportation service':r.business||'our transportation service')+'.');
@@ -305,7 +324,7 @@ function buildPdf(pages,logo=null){
   const n=Math.round(minutes);
   return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  }
- window.rideQuotes={setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
+ window.rideQuotes={replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -387,10 +406,10 @@ function buildPdf(pages,logo=null){
  }
  function currentQuote(){
   const type=el('rideFareType').value;
-  const fields=['rideMiles','rideMinutes','rideExtras','rideAppFare','rideAdjustmentValue'].map(id=>el(id));
+  const fields=['rideMiles','rideMinutes','rideAppFare','rideAdjustmentValue'].map(id=>el(id));
   if(fields.some(f=>!f.disabled&&!f.validity.valid))return null;
-  const [miles,minutes,extras,appFare,adjustmentValue]=fields.map(f=>f.disabled?0:f.id==='rideMinutes'?estimateMinutes(f.value):Number(f.value||0));
-  const r=getRates(),base=calculateFare(r,type,miles,minutes,extras,appFare,adjustmentValue);
+  const [miles,minutes,appFare,adjustmentValue]=fields.map(f=>f.disabled?0:f.id==='rideMinutes'?estimateMinutes(f.value):Number(f.value||0));
+  const r=getRates(),base=calculateFare(r,type,miles,minutes,0,appFare,adjustmentValue);
   const fee=el('rideCustomFee');
   if(el('ridePaymentMethod').value==='custom'&&!fee.validity.valid)return null;
   const q=chargeMethod(base,el('ridePaymentMethod').value,el('rideCustomMethod').value,el('rideCustomFeeType').value,Number(fee.value||0));
@@ -411,11 +430,11 @@ function buildPdf(pages,logo=null){
   const q=r.quote,type=q.fareType||'mileage';
   const numeric=(name,label,value,max)=>'<label>'+label+'<input name="'+name+'" type="number" inputmode="decimal" min="0" max="'+max+'" step=".01" required value="'+esc(value)+'"></label>';
   const fields=type==='hourly'?(r.tripTiming?.endedAt?'':'<label>Estimated time (HH:MM)<input name="minutes" type="text" placeholder="01:30" maxlength="7" pattern="[0-9]{1,4}:[0-5][0-9]" title="Enter hours and minutes, for example 01:30" required value="'+estimateText(r.minutes)+'"></label>'):type==='rideshare'?numeric('appFare','Rideshare app fare ($)',q.appFare,100000):numeric('miles','Total distance (miles)',r.miles,10000);
-  return '<form class="ride-method-editor" data-edit-ride-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Pickup address or business name<input name="pickup" maxlength="200" required value="'+esc(r.pickup)+'"></label>'+(needsDropoff(r)?'':'<label>Drop-off address<input name="dropoff" maxlength="200" required value="'+esc(r.dropoff)+'"></label>')+fields+ '<label>'+(type==='rideshare'?'Discount (%)':'Surge/Discount (%)')+'<input name="adjustmentPercent" type="text" inputmode="text" pattern="[+\\-]?(?:[0-9]+(?:\\.[0-9]{1,2})?|\\.[0-9]{1,2})" title="Negative discount; positive surge applies only to mileage or hourly fares" value="'+esc(type==='rideshare'?Math.min(0,adjustmentPercent(q)):adjustmentPercent(q))+'"></label>'+numeric('extras','Extra charges ($)',q.extra,100000)+'</div><p data-edit-total class="muted" aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-edit-cancel>Cancel</button><button class="primary" type="submit">Save changes</button></div></form>';
+  return '<form class="ride-method-editor" data-edit-ride-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Pickup address or business name<input name="pickup" maxlength="200" required value="'+esc(r.pickup)+'"></label>'+(needsDropoff(r)?'':'<label>Drop-off address<input name="dropoff" maxlength="200" required value="'+esc(r.dropoff)+'"></label>')+fields+ '<label>'+(type==='rideshare'?'Discount (%)':'Surge/Discount (%)')+'<input name="adjustmentPercent" type="text" inputmode="text" pattern="[+\\-]?(?:[0-9]+(?:\\.[0-9]{1,2})?|\\.[0-9]{1,2})" title="Negative discount; positive surge applies only to mileage or hourly fares" value="'+esc(type==='rideshare'?Math.min(0,adjustmentPercent(q)):adjustmentPercent(q))+'"></label></div><p data-edit-total class="muted" aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-edit-cancel>Cancel</button><button class="primary" type="submit">Save changes</button></div></form>';
  }
  function editCandidate(f,r){
   if(!f.checkValidity())return null;
-  return reviseRide(r,{pickup:f.elements.pickup.value,dropoff:f.elements.dropoff?.value??r.dropoff,miles:Number(f.elements.miles?.value??r.miles),minutes:f.elements.minutes&&f.elements.minutes.value!==estimateText(r.minutes)?estimateMinutes(f.elements.minutes.value):r.minutes,extras:Number(f.elements.extras.value),appFare:f.elements.appFare?Number(f.elements.appFare.value):undefined,adjustmentPercent:Number(f.elements.adjustmentPercent.value||0)},getRates());
+  return reviseRide(r,{pickup:f.elements.pickup.value,dropoff:f.elements.dropoff?.value??r.dropoff,miles:Number(f.elements.miles?.value??r.miles),minutes:f.elements.minutes&&f.elements.minutes.value!==estimateText(r.minutes)?estimateMinutes(f.elements.minutes.value):r.minutes,extras:r.quote.extra,appFare:f.elements.appFare?Number(f.elements.appFare.value):undefined,adjustmentPercent:Number(f.elements.adjustmentPercent.value||0)},getRates());
  }
  function updateRideEditor(f,r){
   const next=editCandidate(f,r);f.querySelector('[data-edit-total]').textContent=next?'Updated fare: '+money(next.quote.total)+' · '+fareChargeRows(next.quote).map(([label,value])=>label+' '+value).join(' · ')+(r.quote.fareType==='rideshare'&&Number(f.elements.adjustmentPercent.value)>0?' · Positive surge ignored for rideshare':''):'Enter valid fare details.';
@@ -468,10 +487,62 @@ function buildPdf(pages,logo=null){
   const t=r.tripTiming||{};
   return '<form class="ride-method-editor" data-trip-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Trip start<input type="datetime-local" name="tripStart" step="1" required value="'+esc(localDateTime(t.startedAt))+'"></label><label>Trip completion<input type="datetime-local" name="tripEnd" step="1" '+(t.endedAt?'required ':'')+'value="'+esc(localDateTime(t.endedAt))+'"></label></div><p class="muted">'+(t.endedAt?'Save to recalculate the fare.':'Leave completion empty if the ride is still in progress.')+'</p><div class="ride-actions"><button type="button" class="secondary" data-trip-cancel>Cancel</button><button type="submit" class="primary">Save times</button></div></form>';
  }
+ const chargeDialog=el('rideCharges'),chargeForm=el('rideChargeForm'),chargeRows=el('chargeRows');
+ let chargeRide=null,editing=-1;
+ function resetCharge(){
+  editing=-1;chargeForm.reset();el('chargeSubmit').textContent='Add charge';
+  el('chargeCancel').hidden=true;el('chargeError').textContent='';
+ }
+ function renderCharges(r){
+  chargeRide=r;resetCharge();
+  el('chargeSum').textContent=money(r.quote.extra);
+  el('chargeFare').textContent=(r.quote.fareType==='hourly'&&!r.tripTiming.endedAt?'Estimated fare · ':'Fare · ')+money(r.quote.total);
+  chargeRows.innerHTML=chargeItems(r).map((item,i)=>'<div class="charge-line"><span>'+esc(item.description)+'</span><strong>'+money(item.amount)+'</strong><button class="secondary" type="button" data-change="'+i+'">Edit</button><button class="secondary" type="button" data-remove="'+i+'">Delete</button></div>').join('');
+ }
+ function storeCharges(items){
+  const current=(data.privateRides||[]).find(x=>x.id===chargeRide.id);
+  const error=el('chargeError');
+  if(!current||JSON.stringify(current)!==JSON.stringify(chargeRide)){
+   error.textContent='This ride changed. Close and reopen Extra charges.';return;
+  }
+  const next=replaceCharges(current,items);
+  if(!next){error.textContent='Check the amount. Total extra charges cannot exceed $100,000.';return}
+  const pending=Array.from(list.querySelectorAll('[data-dropoff-id]')).map(f=>[f.dataset.dropoffId,f.elements.dropoff.value]);
+  if(!savePatch({privateRides:data.privateRides.map(r=>r.id===next.id?next:r)})){
+   error.textContent='Unable to save changes. Check your save status.';return;
+  }
+  for(const f of list.querySelectorAll('[data-dropoff-id]'))f.elements.dropoff.value=pending.find(([id])=>id===f.dataset.dropoffId)?.[1]||'';
+  renderCharges(next);
+ }
+ chargeForm.onsubmit=e=>{
+  e.preventDefault();
+  const description=el('chargeDescription').value.trim(),amount=el('chargeAmount').valueAsNumber;
+  if(!description){el('chargeError').textContent='Enter a description.';el('chargeDescription').focus();return}
+  const items=chargeItems(chargeRide).slice();
+  items[editing<0?items.length:editing]={description,amount};
+  storeCharges(items);
+ };
+ el('chargeCancel').onclick=resetCharge;
+ el('chargeDone').onclick=()=>chargeDialog.close();
+ chargeRows.onclick=e=>{
+  const button=e.target.closest('button');if(!button)return;
+  const items=chargeItems(chargeRide).slice();
+  if(button.hasAttribute('data-change')){
+   editing=Number(button.dataset.change);
+   el('chargeDescription').value=items[editing].description;
+   el('chargeAmount').value=items[editing].amount.toFixed(2);
+   el('chargeSubmit').textContent='Save changes';el('chargeCancel').hidden=false;
+   el('chargeError').textContent='';el('chargeDescription').focus();
+  }else if(button.hasAttribute('data-remove')){
+   if(editing>=0){el('chargeError').textContent='Save or cancel the edit first.';return}
+   if(button.textContent==='Delete'){button.textContent='Confirm';return}
+   items.splice(Number(button.dataset.remove),1);storeCharges(items);
+  }
+ };
  function updateHistory(){
   const records=Array.isArray(data.privateRides)?data.privateRides:[];
   const key=JSON.stringify(records);if(key===lastHistoryKey)return;lastHistoryKey=key;
-  list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+(r.quote.fareType==='hourly'&&timingAvailable(r)?(r.tripTiming?.endedAt?'Final fare · ':'Estimate · '):'')+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(fareTypes[r.quote.fareType]||'Mileage')+' · '+(r.quote.fareType==='hourly'?esc(r.minutes)+' min · ':r.quote.fareType==='rideshare'?'':esc(r.miles)+' mi · ')+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p>'+(r.dropoff?'<p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>':'')+timingStatus(r)+dropoffForm(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+timingActions(r)+(editableRide(r)?'<button class="secondary" type="button" data-ride="edit">Edit ride</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'')+(receiptReady(r)?'<button class="primary" type="button" data-ride="pdf">Receipt PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button>':'')+'<button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(editableRide(r)?rideEditor(r)+methodEditor(r):'')+(timingAvailable(r)?timingEditor(r):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
+  list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+(r.quote.fareType==='hourly'&&timingAvailable(r)?(r.tripTiming?.endedAt?'Final fare · ':'Estimate · '):'')+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(fareTypes[r.quote.fareType]||'Mileage')+' · '+(r.quote.fareType==='hourly'?esc(r.minutes)+' min · ':r.quote.fareType==='rideshare'?'':esc(r.miles)+' mi · ')+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p>'+(r.dropoff?'<p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>':'')+timingStatus(r)+dropoffForm(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+timingActions(r)+(r.tripTiming?.startedAt&&editableRide(r)?'<button type="button" class="secondary charge-total" data-ride="charges">Extra charges · '+money(r.quote.extra)+'</button>':'')+(editableRide(r)?'<button class="secondary" type="button" data-ride="edit">Edit ride</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'')+(receiptReady(r)?'<button class="primary" type="button" data-ride="pdf">Receipt PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button>':'')+'<button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(editableRide(r)?rideEditor(r)+methodEditor(r):'')+(timingAvailable(r)?timingEditor(r):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
 
  }
  function populateRates(r){
@@ -684,6 +755,9 @@ function buildPdf(pages,logo=null){
   const b=e.target.closest('[data-ride]');if(!b)return;
   const r=(data.privateRides||[]).find(r=>r.id===b.parentElement.dataset.id);if(!r)return;
   const action=b.dataset.ride;
+  if(action==='charges'&&r.tripTiming?.startedAt&&editableRide(r)&&canWrite()){
+   renderCharges(r);chargeDialog.showModal();return;
+  }
   if(['start-trip','complete-trip','edit-times'].includes(action)){
    if(!canWrite()||!timingAvailable(r))return;
    if(action==='start-trip'&&!r.tripTiming)saveTripTimes(r,nowTripTime(),null);
