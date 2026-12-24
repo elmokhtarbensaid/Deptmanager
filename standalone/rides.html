@@ -147,6 +147,7 @@
       <h3>Confirm ride</h3>
       <div id="rideAcceptedAmount" class="ride-total"></div>
       <form id="rideBookingForm">
+        <label hidden id="returnRideCustomer">Returning customer<select id="rideCustomerPicker"></select></label>
         <div class="ride-grid">
           <label>Pickup address or business name<input name="pickup" pattern=".*\S.*" maxlength="200" required autocomplete="off"></label>
           <label>Ride date<input name="date" type="date" required></label>
@@ -157,8 +158,27 @@
         <div class="ride-actions"><button type="button" id="rideCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save ride</button><button type="submit" id="rideStartNow" class="primary" hidden>Start Trip</button></div>
       </form>
     </div>
-    <div class="ride-box ride-history"><h3>Saved rides</h3><div id="rideList"></div></div>
+    <div class="ride-box ride-history"><div class="multiBar"><h3>Saved rides</h3><button type="button" class="secondary" id="multiOpen">Multi-trip receipt</button></div>
+    <dialog id="multiDialog" aria-labelledby="multiTitle">
+      <div class="multiBar"><h3 id="multiTitle">Multi-trip receipt</h3><button class="secondary" type="button" id="multiClose">Close</button></div>
+      <div class="multiBody">
+        <label>Customer<select id="multiCustomer"></select></label>
+        <div class="ride-grid">
+          <label>From<input type="date" id="multiFrom"></label>
+          <label>Through<input type="date" id="multiThrough"></label>
+        </div>
+        <div class="multiBar"><strong>Completed trips</strong><button type="button" class="secondary" id="multiAll">Select all</button></div>
+        <div id="multiTrips"></div>
+      </div>
+      <div class="multiFoot">
+        <label>Payment for all trips<select id="multiMethod"></select></label>
+        <label hidden>Cash paid ($)<input id="multiCash" type="number" min=".01" step=".01" inputmode="decimal" placeholder="0.00"></label>
+        <div id="multiSummary" aria-live="polite"></div>
+        <button class="primary" type="button" id="multiPdf" disabled>Generate PDF</button>
+      </div>
+    </dialog>
+    <div id="rideList"></div></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 252</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 253</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

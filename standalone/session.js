@@ -210,7 +210,9 @@ function run({state,previous,unsaved,theme},port){
    if(Math.round(q.processingFee*100)!==fee||q.cashRounding!==rounding/100||q.method!=='credit'&&q.processingRate!==0)throw Error('Invalid ride payment adjustment. Original records are protected.');
    const type=q.customFeeType??'fixed',value=q.customFeeValue??0,customFee=q.customFee??0;
    if(!['fixed','percent'].includes(type)||!fareValue(value)||value>(type==='percent'?100:100000)||!fareValue(customFee)||q.method!=='custom'&&value!==0)throw Error('Invalid custom payment fee. Original records are protected.');
-   const custom=q.method==='custom'?(type==='percent'?Math.round(subtotal*Math.round(value*100)/10000):Math.round(value*100)):0;
+   const cash=cents(q.splitCash??0);
+   if(q.splitCash!=null&&(q.method!=='custom'||type!=='percent'||!fareValue(q.splitCash)||cash/100!==q.splitCash||cash<=0||cash>=subtotal))throw Error('Invalid split payment.');
+   const custom=q.method==='custom'?(type==='percent'?Math.round((subtotal-cash)*Math.round(value*100)/10000):Math.round(value*100)):0;
    if(Math.round(customFee*100)!==custom)throw Error('Invalid custom payment fee. Original records are protected.');
    adjustment=fee+rounding+custom;
   }

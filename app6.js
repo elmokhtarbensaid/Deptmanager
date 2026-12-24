@@ -491,8 +491,8 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  };
  const DEFAULT_CARD_RATE=3.5;
  const methodNames={cash:'Cash',credit:'Credit card',custom:'Other'};
- const methodName=q=>q?.method==='custom'?q.customMethod:q?.methodLabel||methodNames[q?.method]||'Not specified';
- function applyPayment(q,method,customMethod='',cardRate=DEFAULT_CARD_RATE,customFeeType='fixed',customFeeValue=0,methodLabel=''){
+ const methodName=q=>q?.method==='custom'?(q.splitCash?'Cash + ':'')+q.customMethod:q?.methodLabel||methodNames[q?.method]||'Not specified';
+ function applyPayment(q,method,customMethod='',cardRate=DEFAULT_CARD_RATE,customFeeType='fixed',customFeeValue=0,methodLabel='',splitCash=0){
   if(!q||!Object.hasOwn(methodNames,method)||!['base','distance','duration','extra','minimumAdjustment'].every(k=>valid(q[k])))return null;
   customMethod=String(customMethod).trim();
   if(method==='custom'&&(!customMethod||customMethod.length>60))return null;
@@ -502,25 +502,52 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(!Number.isSafeInteger(subtotalCents)||subtotalCents<0)return null;
   if(method==='custom'&&(!['fixed','percent'].includes(customFeeType)||!valid(customFeeValue)||customFeeValue>(customFeeType==='percent'?100:100000)))return null;
   const type=method==='custom'?customFeeType:'fixed',value=method==='custom'?amount(customFeeValue):0;
-  const customFee=method==='custom'?(type==='percent'?Math.round(subtotalCents*Math.round(value*100)/10000):Math.round(value*100)):0;
+  const cash=Math.round(splitCash*100);
+  if(splitCash!==0&&(!valid(splitCash)||cash/100!==splitCash||cash<=0||cash>=subtotalCents||type!=='percent'))return null;
+  const customFee=method==='custom'?(type==='percent'?Math.round((subtotalCents-cash)*Math.round(value*100)/10000):Math.round(value*100)):0;
   const rate=method==='credit'?amount(cardRate):0;
   const fee=method==='credit'?Math.round(subtotalCents*Math.round(rate*100)/10000):0;
   // Round the final cash subtotal once, in cents. A half dollar rounds up.
   const remainder=subtotalCents%100;
   const rounding=method==='cash'?(remainder>=50?100-remainder:-remainder):0;
-  return {...q,method,methodLabel,customMethod:method==='custom'?customMethod:'',processingRate:rate,processingFee:fee/100,cashRounding:rounding/100||0,cashRoundingRule:method==='cash'?'nearest':null,customFeeType:type,customFeeValue:value,customFee:customFee/100,total:(subtotalCents+fee+rounding+customFee)/100};
+  const result={...q,method,methodLabel,customMethod:method==='custom'?customMethod:'',processingRate:rate,processingFee:fee/100,cashRounding:rounding/100||0,cashRoundingRule:method==='cash'?'nearest':null,customFeeType:type,customFeeValue:value,customFee:customFee/100,total:(subtotalCents+fee+rounding+customFee)/100};
+  if(cash)result.splitCash=splitCash;else delete result.splitCash;
+  return result;
  }
  function validPayable(q){
   return !!q&&(q.total>0||q.total===0&&q.method==='cash'&&q.cashRoundingRule==='nearest'&&q.cashRounding<0);
  }
  function adjustmentRows(q){
+  if(q.splitCash){
+   const balance=tripCents(q)-Math.round(q.splitCash*100);
+   return [['Cash paid',money(q.splitCash)],['Card before fee',money(balance/100)],['Card fee ('+q.customFeeValue+'%)',money(q.customFee)],['Card total',money((balance+Math.round(q.customFee*100))/100)]];
+  }
   if(q.method==='credit')return [['Transaction Processing Fee ('+q.processingRate+'%)',money(q.processingFee)]];
   if(q.method==='cash'&&q.cashRounding!==0)return [['Cash rounding',money(q.cashRounding)]];
   if(q.method==='custom'&&(q.customFee||0)>0)return [['Transaction Processing Fee'+(q.customFeeType==='percent'?' ('+q.customFeeValue+'%)':''),money(q.customFee)]];
   return [];
  }
  function receiptMethod(r){return methodName(r.quote)}
- function documentTitle(){return 'Ride receipt'}
+ function documentTitle(r){return r?.trips?'Multi-trip receipt':'Ride receipt'}
+ const normalizedCustomer=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
+ function customerKey(r){
+  const name=normalizedCustomer(r.customer);
+  return name?JSON.stringify([name,normalizedCustomer(r.email),String(r.phone||'').replace(/\D/g,'')]):'';
+ }
+ function groupEligible(r){
+  return !!customerKey(r)&&receiptReady(r)&&!!r.dropoff?.trim()&&!!(r.tripTiming?.endedAt||r.completedAt||r.paidOn||(!r.requiresTripCompletion&&!timingAvailable(r)));
+ }
+ // Saved fare components include extras and adjustments but exclude payment fees and rounding.
+ const tripCents=q=>fareSubtotalCents(q)+Math.round(adjustmentAmount(q)*100);
+ const tripOrder=(a,b)=>a.date.localeCompare(b.date)||String(a.tripTiming?.startedAt||'').localeCompare(b.tripTiming?.startedAt||'');
+ function combinedFare(records){
+  if(records.length<2||new Set(records.map(r=>r.id)).size!==records.length)return null;
+  const first=records[0];
+  if(!records.every(r=>groupEligible(r)&&customerKey(r)===customerKey(first)))return null;
+  const cents=records.reduce((sum,r)=>sum+tripCents(r.quote),0);
+  if(!Number.isSafeInteger(cents)||cents<0)return null;
+  return {base:cents/100,distance:0,duration:0,extra:0,minimumAdjustment:0};
+ }
  function pricingSnapshot(r){
   if(!r||!rateKeys.every(k=>valid(r[k]))||mileageRate(r,1)===null)return null;
   return {...Object.fromEntries(rateKeys.map(k=>[k,r[k]])),...(r.mileageBrackets?{mileageBrackets:{...r.mileageBrackets}}:{}),...(valid(r.hourlyRate)?{hourlyRate:r.hourlyRate}:{}),...(validTravelTime(r.travelTime)?{travelTime:{...r.travelTime}}:{})};
@@ -543,7 +570,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   // Completing or correcting a trip recalculates the discount on actual time.
   // Starting an old saved quote leaves its recorded amount as agreed.
   if(q.adjustmentRule===ADJUSTMENT_RULE||timing?.endedAt){q=adjustFare(q,adjustmentPercent(q));if(!q)return null;}
-  if(payment.method)return applyPayment(q,payment.method,payment.customMethod,payment.processingRate,payment.customFeeType??'fixed',payment.customFeeValue??0,payment.methodLabel||'');
+  if(payment.method)return applyPayment(q,payment.method,payment.customMethod,payment.processingRate,payment.customFeeType??'fixed',payment.customFeeValue??0,payment.methodLabel||'',payment.splitCash??0);
   const subtotal=fareSubtotalCents(q)+Math.round(adjustmentAmount(q)*100);
   return {...q,total:subtotal/100};
  }
@@ -588,13 +615,18 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(!validPayable(quote))return null;
   return {...r,pickup:pickup.trim(),dropoff:dropoff.trim(),miles,minutes,pricingRates,quote};
  }
- function documentRows(r){
+ function tripRows(r){
   const q=r.quote;
   return [
    ['Reference',r.id],['Ride date',r.date],...(r.customer?[['Customer',r.customer]]:[]),
    ['Pickup',r.pickup],['Drop-off',r.dropoff],
    ...(q.fareType==='rideshare'?[]:q.fareType==='hourly'?[[r.tripTiming?.endedAt?'Trip duration':'Booked time',r.minutes+' minutes']]:[['Distance',r.miles+' miles'],...(q.fareType==='mileage'?[]:[['Travel time',r.minutes+' minutes']])]),
-   ...tripTimeRows(r),...fareChargeRows(q,r.extraCharges),
+   ...tripTimeRows(r),...fareChargeRows(q,r.extraCharges)
+  ];
+ }
+ function documentRows(r){
+  const q=r.quote;
+  return [...tripRows(r),
    ['Payment method',receiptMethod(r)],...adjustmentRows(q),['Total fare',money(q.total)]
   ];
  }
@@ -626,7 +658,37 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    text(label,40,y+4,10,true,muted);lines.forEach((v,i)=>text(v,226,y+4+i*13,10));y+=h;line(y);
   }
   function paragraphs(value){for(const v of wrap(value,53)){ensure(16);text(v,40,y,10,false,muted);y+=14}y+=6}
-  newPage();section('Ride details');
+  newPage();
+  if(r.trips){
+   const q=r.quote;
+   row('Customer',r.customer);
+   row('Trips',r.trips.length);
+   row('Ride dates',r.trips[0].date+' to '+r.trips.at(-1).date);
+   for(const [index,t] of r.trips.entries()){
+    const title='Trip '+(index+1)+' of '+r.trips.length+'  /  '+t.date;
+    const rows=tripRows(t).filter(([k])=>!['Customer','Ride date'].includes(k));
+    if(receiptIdentity(t).join()!==receiptIdentity(r).join())rows.unshift(['Provider',receiptIdentity(t).join(' / ')]);
+    const details=rows.map(([k,v])=>[wrap(k,26),wrap(v,36)]);
+    const height=([k,v])=>Math.max(k.length,v.length)*13+4;
+    ensure(Math.min(450,58+details.reduce((h,p)=>h+height(p),0)));
+    function tripHeader(s){
+     rect(40,y+6,532,24,pale);text(s,49,y+12,11,true,teal);y+=36;
+    }
+    tripHeader(title);
+    for(const [k,v] of details){
+     const h=height([k,v]);
+     if(y+h+22>744){newPage();tripHeader(title+' (continued)')}
+     k.forEach((s,i)=>text(s,49,y+i*13,10,true,muted));
+     v.forEach((s,i)=>text(s,235,y+i*13,10));y+=h;
+    }
+    text('Trip subtotal',49,y,11,true);text(money(tripCents(t.quote)/100),562,y,11,true,teal,'right');y+=21;line(y);
+   }
+   ensure(186+24*adjustmentRows(q).length);y+=10;section('Payment summary');
+   row('Payment method',receiptMethod(r));row('Subtotal ('+r.trips.length+' trips)',money(q.base));
+   for(const [k,v] of adjustmentRows(q)){text(k,40,y+5,10,true,muted);text(v,562,y+5,11,true,ink,'right');y+=24}
+   rect(40,y+8,532,51,pale);text('GRAND TOTAL',54,y+22,11,true,teal);text(money(q.total),558,y+16,25,true,teal,'right');y+=70;
+  }else{
+  section('Ride details');
   row('Ride date',r.date);if(r.customer)row('Customer',r.customer);
   row('Pickup',r.pickup);row('Drop-off',r.dropoff);if(r.quote.fareType==='hourly')row(r.tripTiming?.endedAt?'Trip duration':'Booked time',r.minutes+' minutes');else if(r.quote.fareType==='mileage')row('Distance',r.miles+' miles');else if(r.quote.fareType!=='rideshare')row('Distance / duration',r.miles+' miles / '+r.minutes+' minutes');
   for(const [label,value] of tripTimeRows(r))row(label,value);
@@ -638,8 +700,9 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   }
   ensure(64);rect(40,y+8,532,51,pale);text('TOTAL FARE',54,y+22,11,true,teal);text(money(q.total),558,y+16,25,true,teal,'right');y+=70;
   row('Payment method',receiptMethod(r));
+  }
   y+=15;paragraphs('Thank you for choosing '+(r.identityMode==='driver'?'our transportation service':r.business||'our transportation service')+'.');
-  paragraphs('Payment collection is not recorded in this receipt.');
+  if(!r.quote.splitCash)paragraphs('Payment collection is not recorded in this receipt.');
   for(let i=0;i<pages.length;i++){ops=pages[i];line(756);text(receiptIdentity(r)[0].slice(0,75),40,765,8,false,muted);text('Page '+(i+1)+' / '+pages.length,572,765,8,false,muted,'right')}
   return pages;
  }
@@ -654,7 +717,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const n=Math.round(minutes);
   return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  }
- window.rideQuotes={replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
+ window.rideQuotes={combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -679,7 +742,20 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  function methodOptions(){
   return [...methodsFor(getRates()).map(m=>[m.id,m.name]),['custom','Other / custom']];
  }
- function chargeMethod(base,id,name,type,fee){
+ function splitOptions(){
+  return methodsFor(getRates()).filter(m=>m.kind==='percent'||m.kind==='none').map(m=>['split:'+m.id,'Cash + '+m.name+' ('+m.fee+'%)']);
+ }
+ function syncSplit(id,input,base){
+  const split=id.startsWith('split:');
+  input.parentElement.hidden=input.disabled=!split;input.required=split;
+  input.max=base?Math.max(0,tripCents(base)-1)/100:0;
+ }
+ function chargeMethod(base,id,name,type,fee,splitCash=0){
+  if(id.startsWith('split:')){
+   const m=methodsFor(getRates()).find(x=>x.id===id.slice(6));
+   if(!m||!['percent','none'].includes(m.kind)||!(splitCash>0))return null;
+   return applyPayment(base,'custom',m.name,0,'percent',m.fee,m.name,splitCash);
+  }
   if(id==='custom')return applyPayment(base,'custom',name,0,type,fee);
   const m=methodsFor(getRates()).find(x=>x.id===id);
   if(!m)return null;
@@ -762,31 +838,32 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const q=r.quote,type=q.fareType||'mileage';
   const numeric=(name,label,value,max)=>'<label>'+label+'<input name="'+name+'" type="number" inputmode="decimal" min="0" max="'+max+'" step=".01" required value="'+esc(value)+'"></label>';
   const fields=type==='hourly'?(r.tripTiming?.endedAt?'':'<label>Estimated time (HH:MM)<input name="minutes" type="text" placeholder="01:30" maxlength="7" pattern="[0-9]{1,4}:[0-5][0-9]" title="Enter hours and minutes, for example 01:30" required value="'+estimateText(r.minutes)+'"></label>'):type==='rideshare'?numeric('appFare','Rideshare app fare ($)',q.appFare,100000):numeric('miles','Total distance (miles)',r.miles,10000);
-  return '<form class="ride-method-editor" data-edit-ride-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Pickup address or business name<input name="pickup" maxlength="200" required value="'+esc(r.pickup)+'"></label>'+(needsDropoff(r)?'':'<label>Drop-off address<input name="dropoff" maxlength="200" required value="'+esc(r.dropoff)+'"></label>')+fields+ '<label>'+(type==='rideshare'?'Discount (%)':'Surge/Discount (%)')+'<input name="adjustmentPercent" type="text" inputmode="text" pattern="[+\\-]?(?:[0-9]+(?:\\.[0-9]{1,2})?|\\.[0-9]{1,2})" title="Negative discount; positive surge applies only to mileage or hourly fares" value="'+esc(type==='rideshare'?Math.min(0,adjustmentPercent(q)):adjustmentPercent(q))+'"></label></div><p data-edit-total class="muted" aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-edit-cancel>Cancel</button><button class="primary" type="submit">Save changes</button></div></form>';
+  return '<form class="ride-method-editor" data-edit-ride-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Customer name<input name="customer" maxlength="100" value="'+esc(r.customer||'')+'"></label><label>Email<input name="email" type="email" maxlength="150" value="'+esc(r.email||'')+'"></label><label>Phone<input name="phone" type="tel" maxlength="40" value="'+esc(r.phone||'')+'"></label><label>Pickup address or business name<input name="pickup" maxlength="200" required value="'+esc(r.pickup)+'"></label>'+(needsDropoff(r)?'':'<label>Drop-off address<input name="dropoff" maxlength="200" required value="'+esc(r.dropoff)+'"></label>')+fields+ '<label>'+(type==='rideshare'?'Discount (%)':'Surge/Discount (%)')+'<input name="adjustmentPercent" type="text" inputmode="text" pattern="[+\\-]?(?:[0-9]+(?:\\.[0-9]{1,2})?|\\.[0-9]{1,2})" title="Negative discount; positive surge applies only to mileage or hourly fares" value="'+esc(type==='rideshare'?Math.min(0,adjustmentPercent(q)):adjustmentPercent(q))+'"></label></div><p data-edit-total class="muted" aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-edit-cancel>Cancel</button><button class="primary" type="submit">Save changes</button></div></form>';
  }
  function editCandidate(f,r){
   if(!f.checkValidity())return null;
-  return reviseRide(r,{pickup:f.elements.pickup.value,dropoff:f.elements.dropoff?.value??r.dropoff,miles:Number(f.elements.miles?.value??r.miles),minutes:f.elements.minutes&&f.elements.minutes.value!==estimateText(r.minutes)?estimateMinutes(f.elements.minutes.value):r.minutes,extras:r.quote.extra,appFare:f.elements.appFare?Number(f.elements.appFare.value):undefined,adjustmentPercent:Number(f.elements.adjustmentPercent.value||0)},getRates());
+  return reviseRide({...r,customer:f.elements.customer.value.trim(),email:f.elements.email.value.trim(),phone:f.elements.phone.value.trim()},{pickup:f.elements.pickup.value,dropoff:f.elements.dropoff?.value??r.dropoff,miles:Number(f.elements.miles?.value??r.miles),minutes:f.elements.minutes&&f.elements.minutes.value!==estimateText(r.minutes)?estimateMinutes(f.elements.minutes.value):r.minutes,extras:r.quote.extra,appFare:f.elements.appFare?Number(f.elements.appFare.value):undefined,adjustmentPercent:Number(f.elements.adjustmentPercent.value||0)},getRates());
  }
  function updateRideEditor(f,r){
   const next=editCandidate(f,r);f.querySelector('[data-edit-total]').textContent=next?'Updated fare: '+money(next.quote.total)+' · '+fareChargeRows(next.quote).map(([label,value])=>label+' '+value).join(' · ')+(r.quote.fareType==='rideshare'&&Number(f.elements.adjustmentPercent.value)>0?' · Positive surge ignored for rideshare':''):'Enter valid fare details.';
  }
  function methodEditor(r){
-  const q=r.quote,opts=[['saved','Current · '+methodName(q)],...methodOptions()];
-  return '<form class="ride-method-editor" data-method-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Payment method<select name="method" required>'+opts.map(([v,label])=>'<option value="'+esc(v)+'">'+esc(label)+'</option>').join('')+'</select></label><label data-custom-method hidden>Payment method name<input name="customMethod" maxlength="60" value="'+esc(q.customMethod||'')+'" placeholder="e.g. Zelle, debit card"></label><label data-custom-fee-type hidden>Transaction Processing Fee type<select name="customFeeType"><option value="fixed"'+(q.customFeeType==='percent'?'':' selected')+'>Fixed amount ($)</option><option value="percent"'+(q.customFeeType==='percent'?' selected':'')+'>Percentage (%)</option></select></label><label data-custom-fee hidden>Transaction Processing Fee<input name="customFeeValue" type="number" inputmode="decimal" min="0" max="100000" step=".01" value="'+esc(q.customFeeValue??0)+'"></label></div><p class="muted" data-method-total aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-method-cancel>Cancel</button><button type="submit" class="primary">Save payment method</button></div></form>';
+  const q=r.quote,opts=[['saved','Current · '+methodName(q)],...methodOptions(),...(receiptReady(r)?splitOptions():[])];
+  return '<form class="ride-method-editor" data-method-id="'+esc(r.id)+'" hidden><div class="ride-grid"><label>Payment method<select name="method" required>'+opts.map(([v,label])=>'<option value="'+esc(v)+'">'+esc(label)+'</option>').join('')+'</select></label><label hidden>Cash paid ($)<input name="splitCash" type="number" min=".01" step=".01" inputmode="decimal" placeholder="0.00" value="'+esc(q.splitCash||'')+'"></label><label data-custom-method hidden>Payment method name<input name="customMethod" maxlength="60" value="'+esc(q.customMethod||'')+'" placeholder="e.g. Zelle, debit card"></label><label data-custom-fee-type hidden>Transaction Processing Fee type<select name="customFeeType"><option value="fixed"'+(q.customFeeType==='percent'?'':' selected')+'>Fixed amount ($)</option><option value="percent"'+(q.customFeeType==='percent'?' selected':'')+'>Percentage (%)</option></select></label><label data-custom-fee hidden>Transaction Processing Fee<input name="customFeeValue" type="number" inputmode="decimal" min="0" max="100000" step=".01" value="'+esc(q.customFeeValue??0)+'"></label></div><p class="muted" data-method-total aria-live="polite"></p><div class="ride-actions"><button type="button" class="secondary" data-method-cancel>Cancel</button><button type="submit" class="primary">Save payment method</button></div></form>';
  }
  function editedQuote(editor,r){
   const method=editor.elements.method.value;
   if(method==='saved')return r.quote;
   const fee=editor.elements.customFeeValue;
   if(method==='custom'&&!fee.validity.valid)return null;
-  return chargeMethod(r.quote,method,editor.elements.customMethod.value,editor.elements.customFeeType.value,Number(fee.value||0));
+  return chargeMethod(r.quote,method,editor.elements.customMethod.value,editor.elements.customFeeType.value,Number(fee.value||0),editor.elements.splitCash.valueAsNumber);
  }
  function updateMethodEditor(editor,r){
   syncCustom(editor.elements.method,editor.querySelector('[data-custom-method]'),editor.elements.customMethod);
   syncFeeControls(editor.elements.method,editor.querySelector('[data-custom-fee-type]'),editor.elements.customFeeType,editor.querySelector('[data-custom-fee]'),editor.elements.customFeeValue);
+  syncSplit(editor.elements.method.value,editor.elements.splitCash,r.quote);
   const q=editedQuote(editor,r);
-  editor.querySelector('[data-method-total]').textContent=q?'New total: '+money(q.total)+(adjustmentRows(q).length?' · '+adjustmentRows(q).map(([name,value])=>name+' '+value).join(' · '):''):'Select a payment method.';
+  editor.querySelector('[data-method-total]').textContent=q?'New total: '+money(q.total)+(adjustmentRows(q).length?' · '+adjustmentRows(q).map(([name,value])=>name+' '+value).join(' · '):''):editor.elements.method.value.startsWith('split:')?'Enter cash above zero and below '+money(tripCents(r.quote)/100)+'.':'Select a payment method.';
  }
  const nowTripTime=()=>new Date(Math.floor(Date.now()/1000)*1000).toISOString();
  const fromLocalDateTime=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString():null};
@@ -874,6 +951,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  function updateHistory(){
   const records=Array.isArray(data.privateRides)?data.privateRides:[];
   const key=JSON.stringify(records);if(key===lastHistoryKey)return;lastHistoryKey=key;
+  if(groupDialog.open)groupDialog.close();
   list.innerHTML=records.length?[...records].reverse().map(r=>'<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+(r.quote.fareType==='hourly'&&timingAvailable(r)?(r.tripTiming?.endedAt?'Final fare · ':'Estimate · '):'')+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(fareTypes[r.quote.fareType]||'Mileage')+' · '+(r.quote.fareType==='hourly'?esc(r.minutes)+' min · ':r.quote.fareType==='rideshare'?'':esc(r.miles)+' mi · ')+esc(methodName(r.quote))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p>'+(r.dropoff?'<p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>':'')+timingStatus(r)+dropoffForm(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+timingActions(r)+(r.tripTiming?.startedAt&&editableRide(r)?'<button type="button" class="secondary charge-total" data-ride="charges">Extra charges · '+money(r.quote.extra)+'</button>':'')+(editableRide(r)?'<button class="secondary" type="button" data-ride="edit">Edit ride</button><button class="secondary" type="button" data-ride="method">Payment method</button>':'')+(receiptReady(r)?'<button class="primary" type="button" data-ride="pdf">Receipt PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button>':'')+'<button class="secondary" type="button" data-ride="delete">Delete</button></div>'+(editableRide(r)?rideEditor(r)+methodEditor(r):'')+(timingAvailable(r)?timingEditor(r):'')+'</article>').join(''):'<p class="muted">No rides saved yet.</p>';
 
  }
@@ -1016,7 +1094,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  quoteForm.addEventListener('change',()=>{clearBooking();updateQuote()});
  quoteForm.addEventListener('submit',e=>{
   e.preventDefault();const q=currentQuote();if(!q||!canWrite())return;
-  accepted=q;form.reset();form.elements.date.value=billISO(new Date());el('rideStartNow').hidden=false;booking.hidden=false;
+  accepted=q;form.reset();fillReturningCustomers();form.elements.date.value=billISO(new Date());el('rideStartNow').hidden=false;booking.hidden=false;
   el('rideAcceptedAmount').innerHTML='<span>'+(q.quote.fareType==='hourly'?'Estimated fare':'Agreed fare')+' · '+esc(methodName(q.quote))+'</span><strong>'+money(q.quote.total)+'</strong>';
   booking.scrollIntoView({block:'nearest',behavior:'smooth'});form.elements.pickup.focus({preventScroll:true});
  });
@@ -1032,6 +1110,68 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(!r)return;
   if(savePatch({privateRides:[...(data.privateRides||[]),r]})){clearBooking();quoteForm.reset();updateQuote();if(timingAvailable(r))list.firstElementChild?.scrollIntoView({block:'nearest',behavior:'smooth'})}
  });
+ const groupDialog=el('multiDialog'),customerPicker=el('rideCustomerPicker'),groupCustomer=el('multiCustomer'),groupMethod=el('multiMethod'),tripList=el('multiTrips');
+ const customerLabel=r=>[r.customer,r.email,r.phone].filter(Boolean).join(' · ');
+ function customerChoices(records){
+  return [...new Map(records.filter(customerKey).map(r=>[customerKey(r),r])).values()].sort((a,b)=>a.customer.localeCompare(b.customer));
+ }
+ function fillReturningCustomers(){
+  const choices=customerChoices(data.privateRides||[]);
+  el('returnRideCustomer').hidden=!choices.length;
+  customerPicker.replaceChildren(new Option('New customer',''),...choices.map(r=>new Option(customerLabel(r),customerKey(r))));
+ }
+ customerPicker.onchange=()=>{
+  const r=customerPicker.value&&(data.privateRides||[]).find(t=>customerKey(t)===customerPicker.value);
+  for(const k of ['customer','email','phone'])form.elements[k].value=r?.[k]||'';
+ };
+ function selectedTrips(){
+  const ids=new Set([...tripList.querySelectorAll('input:checked')].map(i=>i.value));
+  return (data.privateRides||[]).filter(r=>ids.has(r.id)&&customerKey(r)===groupCustomer.value&&groupEligible(r)).sort(tripOrder);
+ }
+ function groupSummary(){
+  const trips=selectedTrips(),fare=combinedFare(trips),cash=el('multiCash');
+  syncSplit(groupMethod.value,cash,fare);
+  const quote=fare&&chargeMethod(fare,groupMethod.value,'','fixed',0,cash.valueAsNumber);
+  const n=trips.length,total=trips.reduce((s,t)=>s+tripCents(t.quote),0)/100;
+  const rows=[[n+' trip'+(n===1?'':'s')+' · Subtotal',money(total)]];
+  if(quote)rows.push(...adjustmentRows(quote),['Grand total',money(quote.total)]);
+  else rows.push([fare?groupMethod.value.startsWith('split:')?'Enter cash above zero and below '+money(total):'Choose a payment method':'Select at least two trips','']);
+  el('multiSummary').innerHTML=rows.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('');
+  el('multiPdf').disabled=!quote;
+  el('multiAll').textContent=n&&n===tripList.childElementCount?'Clear all':'Select all';
+  if(!quote)return null;
+  const {business,identityMode,driver,customer}=trips[0];
+  return {business,identityMode,driver,customer,trips,quote,id:'Multi-'+Date.now().toString(36).toUpperCase()};
+ }
+ function showGroupTrips(){
+  el('multiCash').value='';
+  const from=el('multiFrom').value,to=el('multiThrough').value;
+  const trips=(data.privateRides||[]).filter(t=>groupEligible(t)&&customerKey(t)===groupCustomer.value&&(!from||t.date>=from)&&(!to||t.date<=to)).sort(tripOrder);
+  tripList.innerHTML=trips.map(t=>'<label><input type="checkbox" value="'+esc(t.id)+'"><span>'+esc(t.date)+'<small>'+esc(t.pickup)+' → '+esc(t.dropoff)+'</small><small>'+esc(t.id)+'</small></span><strong>'+money(tripCents(t.quote)/100)+'</strong></label>').join('');
+  if(!trips.length)tripList.textContent=!groupCustomer.value?'Complete trips with the same customer name and contact details. You can add a name using Edit ride.':from&&to&&from>to?'Choose an end date on or after the start date.':'No completed trips in this date range.';
+  el('multiAll').disabled=!trips.length;groupSummary();
+ }
+ el('multiOpen').onclick=()=>{
+  const choices=customerChoices((data.privateRides||[]).filter(groupEligible));
+  groupCustomer.replaceChildren(...choices.map(t=>new Option(customerLabel(t),customerKey(t))));
+  groupMethod.replaceChildren(new Option('Select payment method',''),...methodsFor(getRates()).map(m=>new Option(m.name+(m.kind==='cash'?' · Nearest dollar':m.fee?' · '+(m.kind==='percent'?m.fee+'%':money(m.fee)):''),m.id)),...splitOptions().map(([id,label])=>new Option(label,id)));
+  el('multiCash').value='';
+  el('multiFrom').value=el('multiThrough').value='';
+  showGroupTrips();groupDialog.showModal();groupDialog.querySelector('.multiBody').scrollTop=0;
+ };
+ el('multiClose').onclick=()=>groupDialog.close();
+ el('multiAll').onclick=()=>{
+  const checked=!!tripList.querySelector('input:not(:checked)');
+  tripList.querySelectorAll('input').forEach(i=>i.checked=checked);groupSummary();
+ };
+ groupCustomer.onchange=el('multiFrom').onchange=el('multiThrough').onchange=showGroupTrips;
+ tripList.onchange=groupMethod.onchange=el('multiCash').oninput=groupSummary;
+ el('multiPdf').onclick=()=>{
+  const receipt=groupSummary();if(!receipt)return;
+  if(typeof presentReceipt==='function'){
+   const pages=receiptLayout(receipt);presentReceipt('pdf',receipt,pages,pdf(receipt));
+  }else download(receipt);
+ };
  function downloadBytes(bytes,filename){
   const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download=filename;document.body.append(a);try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}

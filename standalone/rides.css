@@ -1,4 +1,20 @@
 
+#rides .multiBar,#rides #multiSummary div{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#rides .multiBar{margin:10px 0}
+#rides .multiBar h3{margin:0}
+#rides #multiDialog{box-sizing:border-box;width:min(540px,96vw);max-width:96vw;max-height:90dvh;background:var(--dm-panel,#20262d);color:var(--dm-text,#eee);padding:0 14px;border:1px solid var(--dm-edge,#424951);border-radius:16px;margin:auto}
+#rides #multiDialog[open]{display:flex;flex-direction:column}
+#rides #multiDialog::backdrop{background:#02060bbb}
+#rides .multiBody{overflow:auto;overscroll-behavior:contain;min-height:90px;padding:3px}
+#rides #multiDialog .ride-grid,#rides #returnRideCustomer{margin:10px 0}
+#rides #multiTrips label{display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:10px;padding:12px 0;border-top:1px solid var(--dm-edge,#424951);overflow-wrap:anywhere;cursor:pointer}
+#rides #multiTrips input{width:20px;height:20px;margin:0}
+#rides #multiTrips small{display:block;font-size:13px;margin-top:4px}
+#rides .multiFoot{border-top:1px solid var(--dm-edge,#424951);padding:10px 0}
+#rides #multiSummary{font-size:13px;margin:10px 0;line-height:1.6}
+#rides #multiSummary div:last-child{font-size:16px;font-weight:700}
+#rides #multiPdf{width:100%}
+@media(max-height:540px){#rides #multiDialog[open]{display:block;overflow:auto}}
 @media screen{
 #mainNav [data-tab="rides"] .nav-icon{background:none!important;mask:none!important;-webkit-mask:none!important;font-size:0!important}#mainNav [data-tab="rides"] .nav-icon svg{display:block;width:100%;height:100%}
 #rides .ride-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}

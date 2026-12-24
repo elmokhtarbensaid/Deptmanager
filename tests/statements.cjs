@@ -596,3 +596,28 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.match(rides.message({...ride,quote:rounded}),/Cash rounding: -\$0\.49/);
  assert.equal(rides.applyPayment(rounded,'custom','Card',0,'percent',3.5).total,10.86);
 }
+{
+ const base=rides.calculateFare(configured,'rideshare',0,0,0,10.49);
+ const trips=Array.from({length:7},(_,i)=>({...ride,id:'R-'+i,quote:rides.applyPayment(base,i%2?'cash':'credit'),tripTiming:{startedAt:start,endedAt:end}}));
+ const fare=rides.combinedFare(trips);
+ assert.equal(fare.base,73.43);
+ assert.equal(rides.applyPayment(fare,'cash').total,73);
+ assert.equal(rides.applyPayment(fare,'custom','Credit card',0,'percent',3.5).customFee,2.57);
+ const split=(amount)=>rides.applyPayment(fare,'custom','Credit card',0,'percent',3.5,'',amount);
+ const q=split(20);
+ assert.equal(q.customFee,1.87);
+ assert.equal(q.total,75.30);
+ assert.equal(rides.applyPayment(q,'cash').splitCash,undefined);
+ for(const amount of [-1,73.43,80,20.001])assert.equal(split(amount),null);
+ const report={...ride,trips,quote:q};
+ const lines=rides.receiptLayout(report).flat().filter(o=>o.type==='text').map(o=>o.s);
+ assert.equal(lines.filter(s=>s==='Trip subtotal').length,7);
+ assert.equal(lines.filter(s=>s==='Card fee (3.5%)').length,1);
+ assert.ok(lines.includes('$55.30')&&lines.includes('GRAND TOTAL')&&!lines.includes('Cash rounding'));
+ assert.match(Buffer.from(rides.pdf(report)).toString(),/Multi-trip receipt/);
+ assert.equal(rides.combinedFare([trips[0],trips[0]]),null);
+ for(const change of [{customer:'Other'},{email:'other@example.com'},{tripTiming:{startedAt:start}},{dropoff:''}]){
+  assert.equal(rides.combinedFare([trips[0],{...trips[1],...change}]),null);
+ }
+ console.log('PASS combined receipts and one fee on the card balance after cash');
+}
