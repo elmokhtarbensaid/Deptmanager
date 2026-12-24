@@ -5,7 +5,7 @@ window.addEventListener('message',function boot(event){
  const port=event.ports[0];
  port.onmessage=({data:msg})=>{if(msg.type==='load')run(msg,port)};
 });
-function run({state,previous,unsaved},port){
+function run({state,previous,unsaved,theme},port){
  const data={privateRides:state?.privateRides||[],rideRates:state?.rideRates||null};
  const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n)||0);
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,6 +27,21 @@ function run({state,previous,unsaved},port){
   return new Promise(resolve=>modal.addEventListener('close',()=>resolve(modal.returnValue==='yes'),{once:true}));
  }
  const byId=id=>document.getElementById(id);
+ const picker=byId('themePicker');
+ const options=picker.querySelectorAll('[data-choice]');
+ function applyTheme(name){
+  document.documentElement.dataset.theme=name;
+  for(const option of options)option.setAttribute('aria-pressed',String(option.dataset.choice===name));
+  byId('openTheme').title='Theme · '+picker.querySelector('[aria-pressed=true]').textContent;
+ }
+ applyTheme(theme);
+ byId('openTheme').onclick=()=>{picker.showModal();picker.querySelector('[aria-pressed=true]').focus()};
+ byId('closeTheme').onclick=()=>picker.close();
+ for(const option of options)option.onclick=()=>{
+  applyTheme(option.dataset.choice);
+  port.postMessage({type:'theme',value:option.dataset.choice});
+  picker.close();
+ };
  const result=text=>byId('dataResult').textContent=text;
  const scope=(message,warn=false)=>{
   byId('scope').textContent=message;
@@ -38,6 +53,7 @@ function run({state,previous,unsaved},port){
  const ready=()=>scope(previous?'Previous tab data also found. Export it in Data & backup.':'Rides and settings save automatically in this browser.',!!previous);
  if(unsaved)scope(warning,true);else ready();
  port.onmessage=({data:msg})=>{
+  if(msg.type==='themeError')notifyDebt('Theme changed for this visit only.');
   if(msg.type==='conflict'){stale=true;scope(conflict,true);result(conflict)}
   if(msg.type==='failed'){
    const text=msg.action==='save'?warning:'Could not '+(msg.action==='restore'?'import':'delete')+' data. Check available browser storage.';

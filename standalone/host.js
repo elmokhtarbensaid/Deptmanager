@@ -1,7 +1,16 @@
 (()=>{
  const frame=document.querySelector('iframe');
- // Only these two keys belong to this calculator. Never accept keys from a frame.
+ // Only dedicated keys belong to this calculator. Never accept keys from a frame.
  const key='public-rides.local.v1',legacy='public-rides.session.v1';
+ const themeKey='public-rides.theme.v1';
+ const colors={navy:'#0c111b',obsidian:'#0f1317',ivory:'#e6e3dc'};
+ function paint(name){
+  document.querySelector('meta[name="theme-color"]').content=colors[name];
+  document.body.style.background=colors[name];
+ }
+ let theme='navy';
+ try{const saved=localStorage.getItem(themeKey);if(Object.hasOwn(colors,saved))theme=saved}catch{}
+ paint(theme);
  frame.addEventListener('load',()=>{
   const {port1,port2}=new MessageChannel();
   const send=(type,extra={})=>port1.postMessage({type,...extra});
@@ -25,6 +34,11 @@
    if(event.key===key||event.key===null)conflict();
   });
   port1.onmessage=({data})=>{
+   if(data.type==='theme'&&Object.hasOwn(colors,data.value)){
+    paint(data.value);
+    try{localStorage.setItem(themeKey,data.value)}catch{send('themeError')}
+    return;
+   }
    if(data.type==='link'&&typeof data.url==='string'&&/^(mailto|sms):/.test(data.url)){
     location.href=data.url;return;
    }
@@ -33,6 +47,7 @@
     if(stale||localStorage.getItem(key)!==baseline)return conflict();
     if(data.type==='clear'){
      localStorage.removeItem(key);
+     localStorage.removeItem(themeKey);
      sessionStorage.removeItem(legacy);
      location.reload();return;
     }
@@ -47,7 +62,7 @@
    }catch{send('failed',{action:data.type})}
   };
   frame.contentWindow.postMessage('init','*',[port2]);
-  send('load',{state,previous,unsaved});
+  send('load',{state,previous,unsaved,theme});
  },{once:true});
  frame.srcdoc=/* DOCUMENT */;
 })();

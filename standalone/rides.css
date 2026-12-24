@@ -227,3 +227,37 @@ dialog::backdrop{background:#030610bb}
 #confirmDelete{width:min(370px,92vw);font-size:14px}
 #confirmDelete h3{margin-top:0}
 #confirmDelete button{min-height:42px}
+/* Appearance controls are public-page preferences. */
+#rides .controls button{min-height:44px;line-height:1.25}
+#openTheme{display:inline-flex;gap:5px;align-items:center;justify-content:center}
+#themePicker{width:min(350px,94vw);padding:14px 16px 18px}
+#themePicker h3{margin:0}
+#closeTheme{font-size:24px;background:none;border:0;box-shadow:none;padding:2px 9px}
+#themePicker [data-choice]{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin-top:10px;text-align:left}
+#themePicker [aria-pressed=true]{border-color:var(--dm-accent-top);box-shadow:inset 0 0 0 1px var(--dm-accent-top)}
+#themePicker [aria-pressed=true]::after{content:'✓';margin-left:auto;color:var(--dm-accent-top);font-size:18px}
+#themePicker [data-choice] span{width:46px;height:30px;border-radius:7px;border:1px solid #88919d66;background:linear-gradient(110deg,#0c111b 34%,#273a56 35% 68%,#ebc77e 69%)}
+#themePicker [data-choice=obsidian] span{background:linear-gradient(110deg,#0f1317 34%,#333e46 35% 68%,#f2b84b 69%)}
+#themePicker [data-choice=ivory] span{background:linear-gradient(110deg,#dedbd3 34%,#f6f3eb 35% 68%,#97602b 69%)}
+@media(max-width:740px){#rides .controls{width:100%;gap:6px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.16fr) minmax(0,.86fr)}
+#rides .controls button,#rides .controls #rideOpenRates{font-size:12px;padding:6px 4px;min-width:0}}
+@media(max-width:359px){#openTheme svg,#rideOpenRates span{display:none}}
+:root[data-theme=obsidian]{--dm-bg:#0f1317;--dm-panel:#171d23;--dm-panel2:#1e262e;--dm-edge:#2a343e;--dm-accent:#f2b84b;--dm-accent-top:#f6c86a;--dm-text:#e8edf1;--dm-muted:#8e9ba7}
+[data-theme=obsidian] body{background:var(--dm-bg);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif}
+[data-theme=obsidian] h2{font-family:Georgia,"Iowan Old Style",serif;letter-spacing:0;color:var(--dm-accent)}
+[data-theme=obsidian] #rides .ride-box{background:var(--dm-panel);box-shadow:none}
+[data-theme=obsidian] :is(button,input,select){background:var(--dm-panel2);border-radius:6px;box-shadow:none}
+[data-theme=obsidian] button.primary{background:var(--dm-accent);color:#1a1405;border-color:var(--dm-accent)}
+:root[data-theme=ivory]{color-scheme:light;--dm-bg:#e6e3dc;--dm-panel:#f1eee7;--dm-panel2:#f5f2ea;--dm-edge:#c7c2b7;--dm-text:#292e36;--dm-muted:#575c64;--dm-accent-top:#80501d}
+[data-theme=ivory] body{background:linear-gradient(#eeeae2,#dfdcd5)}
+[data-theme=ivory] #rides .ride-box{box-shadow:0 5px 14px #4631120d}
+[data-theme=ivory] :is(input,select){background:#ece9e1;border-color:#aaa598}
+[data-theme=ivory] input::placeholder{color:#696962}
+[data-theme=ivory] button{background:linear-gradient(#f7f4ed,#e6e2d9);box-shadow:0 2px 3px #342b1910}
+[data-theme=ivory] button.primary{background:#795024;border-color:#68421a;color:#faf5eb}
+[data-theme=ivory] #rides .ride-rate-header,[data-theme=ivory] #rides #rideRateForm .ride-rate-tabs::before{background:#e5c99e}
+[data-theme=ivory] #clear{background:#f3dfd9;color:#882e28;border-color:#c69c93}
+[data-theme=ivory] #rides h2 img{background:#152033;border-radius:15px;padding:4px}
+[data-theme=ivory] :focus-visible{outline-color:#87501b}
+[data-theme=ivory]{--accent:#e5c99e;--border:#aaa598}
+[data-theme=obsidian]{--accent:#f2b84b;--border:#48535d}
