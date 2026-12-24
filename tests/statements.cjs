@@ -650,13 +650,31 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  const full=strings(group),compact=strings({...group,format:'compact'});
  assert(full.indexOf('TRIP NOTES')>0&&full.indexOf('TRIP NOTES')<full.indexOf('PAYMENT SUMMARY'));
  assert(full.indexOf('Balance due')<full.indexOf('Fare includes applicable discounts.'));
- assert(full.some(s=>s.includes('3.5% credit card'))&&full.some(s=>s.includes('nearest dollar')));
+ assert(full.includes('Credit card payments are subject to a 3.5% processing fee, applied only to the amount paid by card.')&&full.some(s=>s.includes('nearest dollar')));
  assert(compact.includes('Extras')&&compact.includes('$12.00')&&compact.includes('$43.80'));
  assert(compact.indexOf('TRIP NOTES')>0&&compact.indexOf('TRIP NOTES')<compact.indexOf('PAYMENT SUMMARY'));
  assert(compact.some(s=>s.includes('Trip 1')&&s.includes('Toll $12.00')));
  assert(!compact.some(s=>/Pickup to drop-off|123 Main|Airport Road/.test(s)));
  assert.equal(full[full.indexOf('Grand total')+1],compact[compact.indexOf('Grand total')+1]);
  assert(!strings(make('C','custom')).some(s=>s.includes('discounts')||s.includes('nearest dollar')));
- assert(!strings(make('D','cash')).some(s=>s.includes('credit card processing')));
+ assert(!strings(make('D','cash')).some(s=>s.includes('Credit card payments are subject')));
  console.log('PASS compact fare columns, notes before payment summary and conditional receipt fine print');
+}
+{
+ const formula=t=>Object.fromEntries(rides.documentRows(t))['Fare calculation'];
+ const tariff={...tiers,mileageBrackets:{...tiers.mileageBrackets,progressive:true}};
+ const trip={...finished,miles:40,pricingRates:tariff,quote:rides.calculateFare(tariff,'mileage',40,0,5,0,10)};
+ assert.equal(formula(trip),'10 mi × $3.00/mi + 20 mi × $2.00/mi + 10 mi × $1.50/mi + $8.50 surge (10%) + $5.00 extras = $98.50 before fees and rounding');
+ assert.match(formula(finished),/20 mi × \$2\.00\/mi \+ 14 extra min × \$0\.70\/min = \$49\.80/);
+ assert.match(formula(older),/\$85\.00 for 40 mi/);
+ const timed={...finished,id:'R-SECOND',minutes:90,quote:rides.applyPayment(hourly,'credit')};
+ assert.equal(formula(timed),'90 min ÷ 60 × $60.00/hr - $9.00 discount (10%) = $81.00 before fees and rounding');
+ const lines=t=>rides.receiptLayout(t).flat().filter(o=>o.type==='text').map(o=>o.s);
+ const clause='Credit card payments are subject to a 3.5% processing fee, applied only to the amount paid by card.';
+ assert(lines(timed).includes(clause)&&lines(timed).includes('Hourly'));
+ for(const format of ['compact','detailed']){
+  const trips=[finished,timed],out=lines({...ride,format,trips,quote:rides.combinedFare(trips)});
+  assert(out.includes(clause)&&out.includes('Trip 1 · Mileage · '+formula(finished))&&out.includes('Trip 2 · Hourly · '+formula(timed)));
+ }
+ console.log('PASS receipt formulas, saved rates, exact card fee clause and historical fallback');
 }

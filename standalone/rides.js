@@ -314,13 +314,46 @@ function buildPdf(pages,logo=null){
   if(!validPayable(quote))return null;
   return {...r,pickup:pickup.trim(),dropoff:dropoff.trim(),miles,minutes,pricingRates,quote};
  }
+ function rideType(t){
+  return fareTypes[t.quote.fareType]||(t.quote.duration?'Mileage and time':'Mileage');
+ }
+ // Use only saved rates that reproduce the recorded amount. Older receipts can lack a rate snapshot.
+ function fareCalculation(t){
+  const q=t.quote,r=t.pricingRates,parts=[];
+  const product=(n,unit,rate,per)=>n+' '+unit+' × '+money(rate)+'/'+per;
+  if(q.fareType==='rideshare')parts.push(money(q.base)+' app fare');
+  else if(q.fareType==='hourly'){
+   parts.push(valid(q.hourlyRate)?t.minutes+' min ÷ 60 × '+money(q.hourlyRate)+'/hr':money(q.duration)+' time charge');
+  }else{
+   if(q.base)parts.push(money(q.base)+' base');
+   const rate=mileageRate(r,t.miles),b=r?.mileageBrackets;
+   if(rate===null||distanceCharge(r,t.miles,rate)!==q.distance)parts.push(money(q.distance)+' for '+t.miles+' mi');
+   else if(b?.progressive&&b.firstLimit!==null){
+    const first=Math.min(t.miles,b.firstLimit),end=Math.min(t.miles,b.secondLimit??t.miles);
+    for(const [miles,price] of [[first,r.mile],[end-first,b.secondRate],[t.miles-end,b.thirdRate]]){
+     if(miles>0)parts.push(product(Number(miles.toFixed(6)),'mi',price,'mi'));
+    }
+   }else parts.push(product(t.miles,'mi',rate,'mi'));
+   if(q.duration)parts.push(valid(r?.minute)&&amount(t.minutes*r.minute)===q.duration?product(t.minutes,'min',r.minute,'min'):money(q.duration)+' time charge');
+  }
+  if(q.minimumAdjustment)parts.push(money(q.minimumAdjustment)+' minimum fare adjustment');
+  const adjustment=adjustmentAmount(q),percent=Math.abs(adjustmentPercent(q));
+  if(adjustment>0)parts.push(money(adjustment)+' surge ('+percent+'%)');
+  if(q.travelTimeAdjustment){
+   const time=travelTimeDetails(r,t.miles,t.tripTiming);
+   parts.push(time?.charge===q.travelTimeAdjustment?product(Number(time.excess.toFixed(4)),'extra min',r.travelTime.ratePerMinute,'min'):money(q.travelTimeAdjustment)+' extra time');
+  }
+  if(q.extra)parts.push(money(q.extra)+' extras');
+  const discount=adjustment<0?' - '+money(-adjustment)+' discount ('+percent+'%)':'';
+  return parts.join(' + ')+discount+' = '+money(tripCents(q)/100)+' before fees and rounding';
+ }
  function tripRows(r){
   const q=r.quote;
   return [
    ['Reference',r.id],['Ride date',r.date],...(r.customer?[['Customer',r.customer]]:[]),
-   ['Pickup',r.pickup],['Drop-off',r.dropoff],
+   ['Ride type',rideType(r)],['Pickup',r.pickup],['Drop-off',r.dropoff],
    ...(q.fareType==='rideshare'?[]:q.fareType==='hourly'?[[r.tripTiming?.endedAt?'Trip duration':'Booked time',r.minutes+' minutes']]:[['Distance',r.miles+' miles'],...(q.fareType==='mileage'?[]:[['Travel time',r.minutes+' minutes']])]),
-   ...tripTimeRows(r),...fareChargeRows(q,r.extraCharges)
+   ...tripTimeRows(r),['Fare calculation',fareCalculation(r)],...fareChargeRows(q,r.extraCharges)
   ];
  }
  function documentRows(r){
@@ -340,13 +373,19 @@ function buildPdf(pages,logo=null){
   if(r.trips&&r.quote.method)payments.push(r.quote);
   if(trips.some(t=>adjustmentAmount(t.quote)<0))clauses.push('Fare includes applicable discounts.');
   if(payments.some(q=>q.method==='cash'&&q.cashRoundingRule==='nearest'))clauses.push('Cash payments are rounded to the nearest dollar.');
-  const rates=new Set();
-  for(const q of payments){
-   if(q.method==='credit'&&q.processingFee>0)rates.add(q.processingRate);
-   if(q.method==='custom'&&q.customFeeType==='percent'&&q.customFee>0&&/\bcard\b/i.test(q.customMethod))rates.add(q.customFeeValue);
+  const rates=new Map();
+  payments.forEach((q,i)=>{
+   let rate;
+   if(q.method==='credit'&&q.processingFee>0)rate=q.processingRate;
+   if(q.method==='custom'&&q.customFeeType==='percent'&&q.customFee>0&&/\bcard\b/i.test(q.customMethod))rate=q.customFeeValue;
+   if(!rate)return;
+   if(!rates.has(rate))rates.set(rate,[]);
+   rates.get(rate).push(i<trips.length?'Trip '+(i+1):'Balance');
+  });
+  for(const [rate,labels] of rates){
+   const prefix=rates.size===1?'':labels.join(', ')+' · ';
+   clauses.push(prefix+'Credit card payments are subject to a '+rate+'% processing fee, applied only to the amount paid by card.');
   }
-  if(rates.size===1)clauses.push('The '+[...rates][0]+'% credit card processing fee applies only to the amount paid by card.');
-  else if(rates.size)clauses.push('Credit card processing fees apply only to the amount paid by card. Rates used: '+[...rates].map(n=>n+'%').join(', ')+'.');
   return clauses;
  }
  function receiptLayout(r){
@@ -371,7 +410,22 @@ function buildPdf(pages,logo=null){
    text(label,40,y+4,10,true,muted);lines.forEach((v,i)=>text(v,226,y+4+i*13,10));y+=h;line(y);
   }
   function paragraphs(value){for(const v of wrap(value,53)){ensure(16);text(v,40,y,10,false,muted);y+=14}y+=6}
-  const finePrint=receiptFinePrint(r);
+  const finePrint=receiptFinePrint(r),width=textWidth;
+  function fitLines(value,size){
+   const lines=[];let line='';
+   for(const word of value.split(' ')){
+    const next=line?line+' '+word:word;
+    if(line&&width(next,size)>526){lines.push(line);line=word}else line=next;
+   }
+   if(line)lines.push(line);
+   return lines;
+  }
+  function formula(t,prefix=''){
+   const lines=fitLines(prefix+fareCalculation(t),10);
+   ensure(lines.length*14+4);
+   for(const s of lines){text(s,40,y,10,false,ink);y+=14}
+   y+=4;
+  }
   newPage();
   if(r.trips){
    const fare=combinedFare(r.trips),payment=fare.base?r.quote:null;
@@ -379,7 +433,7 @@ function buildPdf(pages,logo=null){
    row('Customer',r.customer);
    row('Trips ('+r.trips.length+')',r.trips[0].date+' to '+r.trips.at(-1).date);
    const compact=r.format==='compact';
-   const notes=[],width=textWidth;
+   const notes=[];
    function cell(value,x,w,align='left',bold=false){
     const s=String(value);
     let size=9,display=s;
@@ -446,6 +500,8 @@ function buildPdf(pages,logo=null){
      notes.push(note);
     }
    }
+   y+=12;ensure(60);section('Fare calculation');
+   r.trips.forEach((t,i)=>formula(t,'Trip '+(i+1)+' · '+rideType(t)+' · '));
    if(notes.length){y+=12;section('Trip notes');for(const note of notes){ensure(17);text(note,40,y,10,false,muted);y+=17}}
    if(payment)summary.splice(3,0,['Payment for balance',methodName(payment)]);
    ensure(96+summary.length*22+finePrint.length*13);y+=14;section('Payment summary');
@@ -457,10 +513,10 @@ function buildPdf(pages,logo=null){
    }
   }else{
   section('Ride details');
-  row('Ride date',r.date);if(r.customer)row('Customer',r.customer);
+  row('Ride date',r.date);if(r.customer)row('Customer',r.customer);row('Ride type',rideType(r));
   row('Pickup',r.pickup);row('Drop-off',r.dropoff);if(r.quote.fareType==='hourly')row(r.tripTiming?.endedAt?'Trip duration':'Booked time',r.minutes+' minutes');else if(r.quote.fareType==='mileage')row('Distance',r.miles+' miles');else if(r.quote.fareType!=='rideshare')row('Distance / duration',r.miles+' miles / '+r.minutes+' minutes');
   for(const [label,value] of tripTimeRows(r))row(label,value);
-  y+=15;section('Fare breakdown');
+  y+=15;ensure(60);section('Fare calculation');formula(r);
   const q=r.quote,charges=[...fareChargeRows(q,r.extraCharges),...adjustmentRows(q)];
   for(const [k,v] of charges){
    const lines=wrap(k,39),h=23+14*(lines.length-1);
@@ -472,7 +528,7 @@ function buildPdf(pages,logo=null){
   y+=15;paragraphs('Thank you for choosing '+(r.identityMode==='driver'?'our transportation service':r.business||'our transportation service')+'.');
   if(!r.trips&&!r.quote.splitCash)paragraphs('Payment collection is not recorded in this receipt.');
   if(finePrint.length){
-   const lines=finePrint.flatMap(s=>wrap(s,86));
+   const lines=finePrint.flatMap(s=>fitLines(s,8.5));
    ensure(10+13*lines.length);y+=8;
    for(const s of lines){text(s,40,y,8.5,false,muted);y+=13}
   }
