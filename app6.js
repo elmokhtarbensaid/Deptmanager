@@ -549,26 +549,59 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   for(const key of ['method','customMethod','processingRate','processingFee','cashRounding','cashRoundingRule','customFeeType','customFeeValue','customFee','splitCash'])delete q[key];
   return {...q,methodLabel:'Pay later'};
  }
+ const feeCents=q=>Math.round(100*(q.method==='credit'?q.processingFee||0:q.method==='custom'?q.customFee||0:0));
+ // Total the actual saved adjustments in cents. Reapplying a rate to a group can change the fee.
+ function paymentAdjustments(quotes){
+  const fees=new Map();
+  let rounding=0,cashBase=0,rounded=false;
+  for(const q of quotes){
+   if(q.method==='cash')cashBase+=tripCents(q);
+   if(q.method==='cash'&&q.cashRounding){
+    rounding+=Math.round(q.cashRounding*100);rounded=true;
+   }
+   const fee=feeCents(q);
+   if(!fee)continue;
+   const card=q.method==='credit'||/\bcard\b/i.test(q.customMethod||'');
+   const rate=q.method==='credit'?q.processingRate:q.customFeeType==='percent'?q.customFeeValue:0;
+   const label=card?'Credit card fee':'Processing fee',key=label+rate;
+   const entry=fees.get(key)||{label,rate,cents:0,base:0,count:0};
+   entry.count++;entry.cents+=fee;
+   entry.base+=tripCents(q)-Math.round((q.splitCash||0)*100);
+   fees.set(key,entry);
+  }
+  const rows=[];
+  if(rounded)rows.push(['Cash rounding ('+money(cashBase/100)+' to '+money((cashBase+rounding)/100)+')',(rounding>0?'+':'')+money(rounding/100)]);
+  for(const {label,rate,cents,base,count} of fees.values()){
+   const basis=rate?rate+'%'+(count>1?' per payment, '+count+' payments':' on '+money(base/100)):'fixed';
+   rows.push([label+' ('+basis+')',money(cents/100)]);
+  }
+  return rows;
+ }
  function combinedFare(records){
   if(records.length<2||new Set(records.map(r=>r.id)).size!==records.length)return null;
   const first=records[0];
   if(!records.every(r=>groupEligible(r)&&customerKey(r)===customerKey(first)))return null;
-  let paid=0,due=0;
+  let paid=0,due=0,subtotal=0;
   for(const t of records){
-   const cents=lineCents(t);
+   const cents=lineCents(t);subtotal+=tripCents(t.quote);
    if(!Number.isSafeInteger(cents)||cents<0)return null;
    if(settled(t))paid+=cents;else due+=cents;
   }
   if(!Number.isSafeInteger(paid+due))return null;
-  return {base:due/100,distance:0,duration:0,extra:0,minimumAdjustment:0,paidCents:paid};
+  return {base:due/100,distance:0,duration:0,extra:0,minimumAdjustment:0,paidCents:paid,subtotalCents:subtotal,savedAdjustments:paymentAdjustments(records.filter(settled).map(t=>t.quote))};
  }
  function paymentSummary(fare,payment){
   const paid=fare.paidCents,due=Math.round(fare.base*100);
-  const rows=[['Trip subtotal',money((paid+due)/100)],['Paid on individual trips',money(paid/100)]];
+  const rows=[['Trip subtotal before fees and rounding',money(fare.subtotalCents/100)],
+   ...fare.savedAdjustments,['Paid on individual trips',money(paid/100)]];
   if(due)rows.push(['Unpaid before fees or rounding',money(fare.base)]);
   if(due&&!payment)return rows;
   const balance=due?Math.round(payment.total*100):0;
-  if(due)rows.push(...adjustmentRows(payment));
+  if(due){
+   rows.push(['Payment for balance',methodName(payment)]);
+   if(payment.splitCash)rows.push(...adjustmentRows(payment));
+   else for(const [label,value] of paymentAdjustments([payment]))rows.push([label+' on balance',value]);
+  }
   rows.push(['Grand total',money((paid+balance)/100)],['Balance due',money((balance-Math.round((payment?.splitCash||0)*100))/100)]);
   return rows;
  }
@@ -794,7 +827,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    function tableHead(){
     rect(40,y,532,22,pale);
     const columns=[['Start',121],['End',161],['Ride type',200],['Payment',261],['Fare',380,1],['Extras',440,1]];
-    for(const [v,x,right] of [['#',44],['Date',64],...columns,['Fee / round',512,1],['Total',568,1]]){
+    for(const [v,x,right] of [['#',44],['Date',64],...columns,['Fees',512,1],['Total',568,1]]){
      text(v,x,y+6,9,true,teal,right?'right':'left');
     }
     y+=22;
@@ -802,7 +835,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    y+=10;ensure(46);tableHead();
    for(const [i,t] of r.trips.entries()){
     if(y+22>744){newPage();tableHead()}
-    const q=t.quote,base=tripCents(q),total=lineCents(t),method=settled(t)?receiptMethod(t):'Unpaid';
+    const q=t.quote,fee=feeCents(q),total=lineCents(t),method=settled(t)?receiptMethod(t):'Unpaid';
     cell(i+1,44,17);cell(t.date,64,53);
     const start=localDateTime(t.tripTiming?.startedAt),end=localDateTime(t.tripTiming?.endedAt);
     const type=q.fareType==='rideshare'?'Rideshare':!q.fareType&&q.duration?'Miles + time':rideType(t);
@@ -811,7 +844,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
     const longMethod=cell(method,261,64);
     cell(money(fareOnlyCents(q)/100),380,51,'right');
     cell(money(q.extra),440,56,'right');
-    cell(total===base?'-':money((total-base)/100),512,53,'right');
+    cell(fee?money(fee/100):'-',512,53,'right');
     cell(money(total/100),568,52,'right',true);
     y+=22;line(y);
     const detail=[];
@@ -875,9 +908,9 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    for(const [heading,notes] of [['Extra charges',extras],['Trip details',details]]){
     if(notes.length){y+=12;section(heading);for(const note of notes){ensure(17);text(note,40,y,10,false,muted);y+=17}}
    }
-   if(payment)summary.splice(3,0,['Payment for balance',methodName(payment)]);
    ensure(96+summary.length*22+finePrint.length*13);y+=14;section('Payment summary');
    for(const [label,value] of summary){
+    if(y+24>744){newPage();section('Payment summary (continued)')}
     const last=label==='Balance due';
     if(last)rect(40,y,532,24,pale);
     text(label,46,y+5,10,last||label==='Grand total',last?teal:ink);
@@ -1340,7 +1373,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const quote=due?chargeMethod(fare,groupMethod.value,'','fixed',0,cash.valueAsNumber):fare;
   const n=trips.length;
   const rows=fare?paymentSummary(fare,quote):[];
-  if(fare)rows[0][0]=n+' trips · Subtotal';
+  if(fare)rows[0][0]=n+' trips · Fare + extras';
   if(!quote)rows.push([fare?groupMethod.value.startsWith('split:')?'Enter cash above zero and below '+money(fare.base):'Choose a payment method':'Select at least two trips','']);
   el('multiSummary').innerHTML=rows.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('');
   el('multiPdf').disabled=!quote;

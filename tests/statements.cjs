@@ -741,3 +741,25 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  }
  console.log('PASS receipt issue date, address selection and long addresses');
 }
+{
+ const make=(id,n,m)=>({...finished,id,quote:rides.applyPayment(rides.calculateFare(configured,'rideshare',0,0,0,n),m,'Credit card',3.5,'percent',3.5)});
+ const trips=[make('cash',162.35,'cash'),make('card',118.33,'custom')];
+ const fare=rides.combinedFare(trips);
+ const summary=Object.fromEntries(rides.paymentSummary(fare,null));
+ assert.equal(summary['Trip subtotal before fees and rounding'],'$280.68');
+ assert.equal(summary['Cash rounding ($162.35 to $162.00)'],'-$0.35');
+ assert.equal(summary['Credit card fee (3.5% on $118.33)'],'$4.14');
+ assert.equal(summary['Grand total'],'$284.47');
+ for(const format of ['detailed','compact']){
+  const lines=rides.receiptLayout({...ride,trips,format,quote:fare}).flat().filter(x=>x.type==='text');
+  const fees=lines.filter(x=>x.x===512).map(x=>x.s);
+  assert.deepEqual(Array.from(fees),['Fees','-','$4.14']);
+  assert(lines.some(x=>x.s==='$162.00'&&x.x===568));
+ }
+ const more=rides.combinedFare([make('a',12.55,'cash'),make('b',10.49,'credit'),make('c',10.49,'credit')]);
+ const moreRows=Object.fromEntries(rides.paymentSummary(more,null));
+ assert.equal(moreRows['Cash rounding ($12.55 to $13.00)'],'+$0.45');
+ assert.equal(moreRows['Credit card fee (3.5% per payment, 2 payments)'],'$0.74');
+ assert.equal(moreRows['Grand total'],'$34.72');
+ console.log('PASS fee-only table and itemized cash rounding and card fees');
+}
