@@ -335,6 +335,20 @@ function buildPdf(pages,logo=null){
   return [r.business||'Private transportation'];
  }
  function message(r){return [...receiptIdentity(r),documentTitle(r),...documentRows(r).map(([k,v])=>k+': '+v)].join('\n')}
+ function receiptFinePrint(r){
+  const trips=r.trips||[r],payments=trips.map(t=>t.quote),clauses=[];
+  if(r.trips&&r.quote.method)payments.push(r.quote);
+  if(trips.some(t=>adjustmentAmount(t.quote)<0))clauses.push('Fare includes applicable discounts.');
+  if(payments.some(q=>q.method==='cash'&&q.cashRoundingRule==='nearest'))clauses.push('Cash payments are rounded to the nearest dollar.');
+  const rates=new Set();
+  for(const q of payments){
+   if(q.method==='credit'&&q.processingFee>0)rates.add(q.processingRate);
+   if(q.method==='custom'&&q.customFeeType==='percent'&&q.customFee>0&&/\bcard\b/i.test(q.customMethod))rates.add(q.customFeeValue);
+  }
+  if(rates.size===1)clauses.push('The '+[...rates][0]+'% credit card processing fee applies only to the amount paid by card.');
+  else if(rates.size)clauses.push('Credit card processing fees apply only to the amount paid by card. Rates used: '+[...rates].map(n=>n+'%').join(', ')+'.');
+  return clauses;
+ }
  function receiptLayout(r){
   const pages=[],ink='#172b38', muted='#526775',teal='#175c63',edge='#dbe4e7',pale='#f0f6f6',white='#ffffff';
   let ops,y;
@@ -357,12 +371,14 @@ function buildPdf(pages,logo=null){
    text(label,40,y+4,10,true,muted);lines.forEach((v,i)=>text(v,226,y+4+i*13,10));y+=h;line(y);
   }
   function paragraphs(value){for(const v of wrap(value,53)){ensure(16);text(v,40,y,10,false,muted);y+=14}y+=6}
+  const finePrint=receiptFinePrint(r);
   newPage();
   if(r.trips){
    const fare=combinedFare(r.trips),payment=fare.base?r.quote:null;
    const summary=paymentSummary(fare,payment);
    row('Customer',r.customer);
    row('Trips ('+r.trips.length+')',r.trips[0].date+' to '+r.trips.at(-1).date);
+   const compact=r.format==='compact';
    const notes=[],width=textWidth;
    function cell(value,x,w,align='left',bold=false){
     const s=String(value);
@@ -378,7 +394,8 @@ function buildPdf(pages,logo=null){
    }
    function tableHead(){
     rect(40,y,532,22,pale);
-    for(const [v,x,right] of [['#',44],['Date',68],['Start - end',125],['Pickup to drop-off',190],['Payment',307],['Fare',445,1],['Fee / round',507,1],['Total',568,1]]){
+    const columns=compact?[['Start',125],['End',166],['Payment',207],['Fare',369,1],['Extras',435,1]]:[['Start - end',125],['Pickup to drop-off',190],['Payment',307],['Fare',445,1]];
+    for(const [v,x,right] of [['#',44],['Date',68],...columns,['Fee / round',507,1],['Total',568,1]]){
      text(v,x,y+6,9,true,teal,right?'right':'left');
     }
     y+=22;
@@ -390,9 +407,17 @@ function buildPdf(pages,logo=null){
     const route=t.pickup+' to '+t.dropoff;
     cell(i+1,44,21);cell(t.date,68,54);
     const start=localDateTime(t.tripTiming?.startedAt),end=localDateTime(t.tripTiming?.endedAt);
-    cell(start&&end?start.slice(11,16)+' - '+end.slice(11,16):'-',125,61);
-    const longRoute=cell(route,190,111),longMethod=cell(method,307,76);
-    cell(money(base/100),445,58,'right');
+    let longRoute=false,longMethod;
+    if(compact){
+     cell(start?start.slice(11,16):'-',125,38);cell(end?end.slice(11,16):'-',166,38);
+     longMethod=cell(method,207,96);
+     const extras=Math.round(q.extra*100);
+     cell(money((base-extras)/100),369,62,'right');cell(money(extras/100),435,62,'right');
+    }else{
+     cell(start&&end?start.slice(11,16)+' - '+end.slice(11,16):'-',125,61);
+     longRoute=cell(route,190,111);longMethod=cell(method,307,76);
+     cell(money(base/100),445,58,'right');
+    }
     cell(total===base?'-':money((total-base)/100),507,51,'right');
     cell(money(total/100),568,57,'right',true);
     y+=22;line(y);
@@ -402,18 +427,34 @@ function buildPdf(pages,logo=null){
     if(longMethod)detail.push(method);
     if(q.splitCash)detail.push(...adjustmentRows(q).map(([k,v])=>k+' '+v));
     if(t.extraCharges?.length)detail.push(...t.extraCharges.map(x=>x.description+' '+money(x.amount)));
+    else if(q.extra>0)detail.push('Extra charges '+money(q.extra)+' (no description saved)');
     if(receiptIdentity(t).join()!==receiptIdentity(r).join())detail.push(...receiptIdentity(t));
-    if(detail.length)notes.push('Trip '+(i+1)+' · '+detail.join(' / '));
+    if(detail.length){
+     const prefix='Trip '+(i+1)+' · ';
+     let note='';
+     for(const item of detail){
+      const next=note?note+' / '+item:prefix+item;
+      if(width(next,10)<=528){note=next;continue}
+      if(note)notes.push(note);
+      note=prefix;
+      for(const word of wrap(item,50)){
+       if(width(note+word,10)>528){notes.push(note.trim());note=prefix}
+       note+=word+' ';
+      }
+      note=note.trim();
+     }
+     notes.push(note);
+    }
    }
+   if(notes.length){y+=12;section('Trip notes');for(const note of notes){ensure(17);text(note,40,y,10,false,muted);y+=17}}
    if(payment)summary.splice(3,0,['Payment for balance',methodName(payment)]);
-   ensure(48+summary.length*22);y+=14;section('Payment summary');
+   ensure(96+summary.length*22+finePrint.length*13);y+=14;section('Payment summary');
    for(const [label,value] of summary){
     const last=label==='Balance due';
     if(last)rect(40,y,532,24,pale);
     text(label,46,y+5,10,last||label==='Grand total',last?teal:ink);
     cell(value,564,285,'right',true);y+=22;
    }
-   if(notes.length){y+=12;section('Trip notes');for(const note of notes)paragraphs(note)}
   }else{
   section('Ride details');
   row('Ride date',r.date);if(r.customer)row('Customer',r.customer);
@@ -430,6 +471,11 @@ function buildPdf(pages,logo=null){
   }
   y+=15;paragraphs('Thank you for choosing '+(r.identityMode==='driver'?'our transportation service':r.business||'our transportation service')+'.');
   if(!r.trips&&!r.quote.splitCash)paragraphs('Payment collection is not recorded in this receipt.');
+  if(finePrint.length){
+   const lines=finePrint.flatMap(s=>wrap(s,86));
+   ensure(10+13*lines.length);y+=8;
+   for(const s of lines){text(s,40,y,8.5,false,muted);y+=13}
+  }
   for(let i=0;i<pages.length;i++){ops=pages[i];line(756);text(receiptIdentity(r)[0].slice(0,75),40,765,8,false,muted);text('Page '+(i+1)+' / '+pages.length,572,765,8,false,muted,'right')}
   return pages;
  }
@@ -872,7 +918,7 @@ function buildPdf(pages,logo=null){
   el('multiAll').textContent=n&&n===tripList.childElementCount?'Clear all':'Select all';
   if(!quote)return null;
   const {business,identityMode,driver,customer}=trips[0];
-  return {business,identityMode,driver,customer,trips,quote,id:'Multi-'+Date.now().toString(36).toUpperCase()};
+  return {business,identityMode,driver,customer,trips,quote,format:el('multiFormat').value,id:'Multi-'+Date.now().toString(36).toUpperCase()};
  }
  function showGroupTrips(){
   el('multiCash').value=groupMethod.value='';

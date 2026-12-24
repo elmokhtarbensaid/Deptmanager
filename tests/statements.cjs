@@ -639,3 +639,24 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  }
  console.log('PASS combined receipts and one fee on the card balance after cash');
 }
+{
+ const make=(id,method,pct=0)=>{
+  const raw=rides.calculateFare(configured,'rideshare',0,0,12,50,pct);
+  return {...ride,id,quote:rides.applyPayment(raw,method,'Credit card',0,'percent',3.5),extraCharges:[{description:'Toll',amount:12}]};
+ };
+ const trips=[make('A','cash',-10),make('B','custom')];
+ const group={...ride,trips,quote:rides.combinedFare(trips)};
+ const strings=r=>rides.receiptLayout(r).flat().filter(x=>x.type==='text').map(x=>x.s);
+ const full=strings(group),compact=strings({...group,format:'compact'});
+ assert(full.indexOf('TRIP NOTES')>0&&full.indexOf('TRIP NOTES')<full.indexOf('PAYMENT SUMMARY'));
+ assert(full.indexOf('Balance due')<full.indexOf('Fare includes applicable discounts.'));
+ assert(full.some(s=>s.includes('3.5% credit card'))&&full.some(s=>s.includes('nearest dollar')));
+ assert(compact.includes('Extras')&&compact.includes('$12.00')&&compact.includes('$43.80'));
+ assert(compact.indexOf('TRIP NOTES')>0&&compact.indexOf('TRIP NOTES')<compact.indexOf('PAYMENT SUMMARY'));
+ assert(compact.some(s=>s.includes('Trip 1')&&s.includes('Toll $12.00')));
+ assert(!compact.some(s=>/Pickup to drop-off|123 Main|Airport Road/.test(s)));
+ assert.equal(full[full.indexOf('Grand total')+1],compact[compact.indexOf('Grand total')+1]);
+ assert(!strings(make('C','custom')).some(s=>s.includes('discounts')||s.includes('nearest dollar')));
+ assert(!strings(make('D','cash')).some(s=>s.includes('credit card processing')));
+ console.log('PASS compact fare columns, notes before payment summary and conditional receipt fine print');
+}
