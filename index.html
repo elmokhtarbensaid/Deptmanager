@@ -973,7 +973,7 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
         <select id="debtTheme"><option value="graphite">Graphite</option><option value="obsidian">Obsidian Amber</option><option value="ivory">Soft Ivory</option></select>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 256</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 257</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
@@ -1139,7 +1139,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=256;
+const installedBuild=257;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};

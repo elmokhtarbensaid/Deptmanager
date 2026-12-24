@@ -131,7 +131,9 @@ function run({state,previous,unsaved,theme},port){
  function validateBackup(state){
   const ids=new Set();
   for(const r of state.privateRides){
-   if(!/^R-[A-Z0-9]+-[A-Z0-9]*$/.test(r.id)||ids.has(r.id)||!r.pricingRates||!['mileage','hourly','rideshare'].includes(r.quote?.fareType)||!r.quote.method||r.cardPayment||r.authorizations||r.paidOn||r.completedAt)throw Error();
+   const deferred=r.quote?.methodLabel==='Pay later'&&r.quote.method==null&&
+    ['splitCash','processingRate','processingFee','cashRounding','cashRoundingRule','customMethod','customFeeType','customFeeValue','customFee'].every(k=>r.quote[k]==null);
+   if(!/^R-[A-Z0-9]+-[A-Z0-9]*$/.test(r.id)||ids.has(r.id)||!r.pricingRates||!['mileage','hourly','rideshare'].includes(r.quote?.fareType)||(!r.quote.method&&!deferred)||r.cardPayment||r.authorizations||r.paidOn||r.completedAt)throw Error();
    ids.add(r.id);
   }
  const validReceiptIdentity=r=>r.identityMode==null||(['driver','company'].includes(r.identityMode)&&typeof r.driver==='string'&&!!r.driver.trim()&&r.driver.length<=100&&(r.identityMode==='driver'||typeof r.business==='string'&&!!r.business.trim()&&r.business.length<=100));
