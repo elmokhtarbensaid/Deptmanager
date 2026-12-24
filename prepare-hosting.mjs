@@ -5,3 +5,4 @@ rmSync("public",{recursive:true,force:true});mkdirSync("public",{recursive:true}
 for(const f of files)cpSync(f,"public/"+f);
 if(existsSync("assets/bank-logos")){mkdirSync("public/assets",{recursive:true});cpSync("assets/bank-logos","public/assets/bank-logos",{recursive:true})}
 console.log("Prepared public hosting assets (no financial data or deployment credentials).");
+await import("./standalone/build.mjs");

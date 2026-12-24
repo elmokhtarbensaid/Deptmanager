@@ -1,0 +1,128 @@
+<section id="rides" >
+  <div class="panel">
+    <div class="panel-head ride-page-head"><h2><img alt="" src="LOGO_SRC">Private Luxury Ride</h2><div class="controls"><button class="secondary" id="rideOpenRates" type="button" aria-haspopup="dialog" aria-controls="rideRateDetails"><span aria-hidden="true">⚙</span> Rate &amp; receipt settings</button><button id="clear" class="secondary" type="button">Clear session</button></div></div>
+    <div class="notice"><span id="scope">Rides and settings stay in this tab only. Download receipts before closing.</span></div>
+    <div class="ride-layout">
+      <div class="ride-box">
+        <h3>Ride quote</h3>
+        <form id="rideQuoteForm">
+          <div class="ride-quote-fields">
+            <label class="ride-mode-select"><span class="ride-field-label">Fare calculation</span><select id="rideFareType"><option value="mileage">Mileage</option><option value="hourly">Hourly</option><option value="rideshare">Rideshare app fare</option></select></label>
+            <div class="ride-field-row">
+              <label><span class="ride-field-label">Distance (miles)</span><input id="rideMiles" type="number" inputmode="decimal" min="0" max="10000" step=".01" placeholder="0.0" required></label>
+              <label hidden><span class="ride-field-label">Estimated time (HH:MM)</span><input id="rideMinutes" type="text" maxlength="7" pattern="[0-9]{1,4}:[0-5][0-9]" title="Enter hours and minutes, for example 01:30" placeholder="01:30" disabled></label>
+              <label hidden><span class="ride-field-label">Rideshare app fare ($)</span><input id="rideAppFare" type="number" inputmode="decimal" min="0" max="100000" step=".01" placeholder="0.00" disabled></label>
+              <label><span class="ride-field-label" id="rideAdjustmentLabel">Surge/Discount (%)</span><input id="rideAdjustmentValue" aria-describedby="rideAdjustmentHint" type="text" inputmode="text" pattern="[+\-]?(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})" value="0" title="Discount applies before payment fees; surge applies to distance or hourly charge only"></label>
+            </div>
+            <small id="rideAdjustmentHint" class="muted ride-adjustment-hint">− Discount on subtotal · + Surge on distance/hourly charge</small>
+            <div class="ride-field-row">
+              <label><span class="ride-field-label">Extra charges ($)</span><input id="rideExtras" type="number" inputmode="decimal" min="0" max="100000" step="0.01" value="0"></label>
+              <label><span class="ride-field-label">Payment method</span><select id="ridePaymentMethod" required><option value="">Select method</option><option value="cash">Cash</option><option value="credit">Credit card</option><option value="custom">Other / custom</option></select></label>
+            </div>
+            <label id="rideCustomMethodWrap" hidden><span class="ride-field-label">Payment method name</span><input id="rideCustomMethod" maxlength="60" placeholder="e.g. Zelle, debit card"></label>
+            <div class="ride-field-row ride-custom-fees">
+              <label id="rideCustomFeeTypeWrap" hidden><span class="ride-field-label">Transaction Processing Fee type</span><select id="rideCustomFeeType"><option value="fixed">Fixed amount ($)</option><option value="percent">Percentage (%)</option></select></label>
+              <label id="rideCustomFeeWrap" hidden><span class="ride-field-label">Transaction Processing Fee</span><input id="rideCustomFee" type="number" inputmode="decimal" min="0" max="100000" step=".01" value="0"></label>
+            </div>
+          </div>
+          <div id="rideQuoteResult" class="ride-total" aria-live="polite"><span>Estimated fare</span><strong>—</strong></div>
+          <div id="rideBreakdown" class="ride-breakdown muted"></div>
+          <button class="primary ride-wide" id="rideAccept" type="submit" disabled>Accept quote</button>
+        </form>
+      </div>
+    </div>
+    <dialog id="rideRateDetails" aria-labelledby="rideRateTitle">
+        <div class="ride-rate-header"><h3 id="rideRateTitle">Rate &amp; receipt settings</h3><button class="ride-rate-close" id="rideCloseRates" type="button" aria-label="Close settings">×</button></div>
+        <form id="rideRateForm">
+          <div class="ride-rate-tabs" role="tablist" aria-label="Fare settings">
+            <button id="rideMileageTab" type="button" role="tab" aria-selected="true" aria-controls="rideMileagePanel">Mileage</button>
+            <button id="rideHourlyTab" type="button" role="tab" aria-selected="false" aria-controls="rideHourlyPanel" tabindex="-1">Hourly</button>
+          </div>
+          <div id="rideRateScroll">
+          <div class="ride-settings-sections">
+            <div class="ride-rate-mode" id="rideMileagePanel" role="tabpanel" aria-labelledby="rideMileageTab">
+            <section class="ride-setting-group" aria-labelledby="rideMileageHeading">
+              <h4 id="rideMileageHeading">Mileage pricing</h4>
+              <div class="ride-field-row">
+                <label><span class="ride-field-label">Base fare</span><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input name="base" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></label>
+                <label><span class="ride-field-label">Minimum fare</span><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input name="minimum" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></label>
+              </div>
+              <div class="ride-mileage-tiers">
+                <div class="ride-tier" id="rideTier1">
+                  <div class="ride-tier-head"><strong>Tier 1</strong><span class="muted">From 0 mi</span></div>
+                  <div class="ride-tier-distance"><label for="rideFirstLimit">Up to (mi)</label><input id="rideFirstLimit" aria-label="Tier 1 distance limit in miles; above 40 is unlimited" name="firstLimit" type="text" inputmode="decimal" value="10" required></div>
+                  <div class="ride-tier-rate"><label for="rideFirstRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="First bracket rate per mile" id="rideFirstRate" name="mile" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                  <div class="ride-tier-slider"><span class="muted">0</span><input id="rideFirstSlider" type="range" min="0" max="41" step="1" value="10" aria-label="Tier 1 maximum distance"><span class="muted">40+ ∞</span></div>
+                </div>
+                <div class="ride-tier" id="rideTier2">
+                  <div class="ride-tier-head"><strong>Tier 2</strong><span class="muted" id="rideSecondMileageFrom">Over 10 mi</span></div>
+                  <div class="ride-tier-distance"><label for="rideSecondLimit">Up to (mi)</label><input id="rideSecondLimit" aria-label="Tier 2 distance limit in miles; above 100 is unlimited" name="secondLimit" type="text" inputmode="decimal" value="30" required></div>
+                  <div class="ride-tier-rate"><label for="rideSecondRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Second bracket rate per mile" id="rideSecondRate" name="secondRate" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                  <div class="ride-tier-slider"><span class="muted">Min</span><input id="rideSecondSlider" type="range" min="11" max="101" step="1" value="30" aria-label="Tier 2 maximum distance"><span class="muted">100+ ∞</span></div>
+                </div>
+                <div class="ride-tier" id="rideTier3">
+                  <div class="ride-tier-head"><strong>Tier 3</strong><span class="muted" id="rideThirdMileageFrom">Over 30 mi</span></div>
+                  <div class="ride-tier-distance"><span class="muted">Up to</span><strong class="ride-tier-infinity">Unlimited</strong></div>
+                  <div class="ride-tier-rate"><label for="rideThirdRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Third bracket rate per mile" id="rideThirdRate" name="thirdRate" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                </div>
+              </div>
+              <p class="muted ride-setting-note">Progressive pricing. Each rate applies only to miles within its tier. Minimum fare before extras. ∞ = unlimited.</p>
+            </section>
+            <section class="ride-setting-group" aria-labelledby="rideTravelTimeHeading">
+              <div class="ride-setting-heading"><h4 id="rideTravelTimeHeading">Travel Time Adjustment</h4><label class="ride-travel-toggle"><input type="checkbox" name="travelEnabled" aria-label="Enable Travel Time Adjustment for mileage fares" checked> Enabled</label></div>
+              <div class="ride-field-row">
+                <label><span class="ride-field-label">Included min / mile</span><span class="ride-unit-field"><input name="includedMinutesPerMile" type="number" inputmode="decimal" min="0" max="1000" step=".01" value="1.3" required></span></label>
+                <label><span class="ride-field-label">Extra rate / min</span><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input name="travelRatePerMinute" type="number" inputmode="decimal" min="0" max="1000" step=".01" value="0.70" required></span></label>
+              </div>
+              <p class="muted ride-setting-note">Mileage only. Start and complete the trip to charge time beyond the included minutes.</p>
+            </section>
+            </div>
+            <div class="ride-rate-mode" id="rideHourlyPanel" role="tabpanel" aria-labelledby="rideHourlyTab" hidden>
+              <section class="ride-setting-group" aria-labelledby="rideHourlyHeading">
+                <h4 id="rideHourlyHeading">Hourly pricing</h4><p class="muted ride-setting-note">Enter estimated time in HH:MM. Start Trip and Complete Trip determine the final fare.</p>
+              <div class="ride-setting-line"><label for="rideHourlyRate">Hourly rate</label><span class="ride-unit-field has-prefix has-suffix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input id="rideHourlyRate" name="hourlyRate" type="number" inputmode="decimal" min=".01" max="100000" step=".01" placeholder="Not set"><span class="ride-unit-suffix" aria-hidden="true">/hr</span></span></div>
+              </section>
+            </div>
+            <div class="ride-rate-shared">
+            <section class="ride-setting-group" aria-labelledby="rideAdjustmentsHeading">
+              <h4 id="rideAdjustmentsHeading">Shared fare settings</h4>
+              <div class="ride-shared-fields">
+              <div class="ride-setting-line"><div><label for="rideDefaultAdjustment">Default Surge/Discount</label></div><span class="ride-unit-field has-suffix"><input id="rideDefaultAdjustment" name="defaultAdjustment" aria-describedby="rideDefaultAdjustmentHint" type="text" inputmode="text" pattern="[+\-]?(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})" value="0" title="Discount applies before payment fees; surge applies to distance or hourly charge only"><span class="ride-unit-suffix" aria-hidden="true">%</span></span></div>
+              <div class="ride-setting-line"><label for="rideCardFeeRate">Transaction Processing Fee</label><span class="ride-unit-field has-suffix"><input id="rideCardFeeRate" name="cardFeeRate" type="number" inputmode="decimal" min="0" max="10" step=".01" value="3.5" required><span class="ride-unit-suffix" aria-hidden="true">%</span></span></div>
+              </div>
+              <small class="muted" id="rideDefaultAdjustmentHint">− Discount on subtotal · + Surge on distance/hourly charge</small>
+            </section>
+            <section class="ride-setting-group" aria-labelledby="rideIdentityHeading">
+              <h4 id="rideIdentityHeading">Receipt identity</h4>
+              <fieldset class="ride-identity"><legend class="ride-visually-hidden">Receipt identity</legend><div class="ride-identity-toggle"><label><input type="radio" name="identityMode" value="driver" checked><span>Driver</span></label><label><input type="radio" name="identityMode" value="company"><span>Company</span></label></div></fieldset>
+              <div class="ride-identity-fields">
+                <label id="rideCompanyWrap" hidden>Company name<input name="business" maxlength="100" placeholder="Company name"></label>
+                <label>Driver name<input name="driver" maxlength="100" placeholder="Name shown on receipts" required></label>
+              </div>
+            </section>
+            </div>
+          </div>
+          <p class="muted">Only apply card fees permitted by your processor and card network; no debit or prepaid surcharge.</p>
+          </div>
+          <div class="form-actions ride-rate-footer"><button id="rideCancelRates" class="secondary" type="button">Cancel</button><button class="primary" type="submit">Save settings</button><button id="clear" class="secondary" type="button">Clear session</button></div></div>
+        </form>
+    </dialog>
+    <div id="rideBooking" class="ride-box" hidden>
+      <h3>Confirm ride</h3>
+      <div id="rideAcceptedAmount" class="ride-total"></div>
+      <form id="rideBookingForm">
+        <div class="ride-grid">
+          <label>Pickup address<input name="pickup" maxlength="200" required autocomplete="off"></label>
+          <label>Drop-off address<input name="dropoff" maxlength="200" required autocomplete="off"></label>
+          <label>Ride date<input name="date" type="date" required></label>
+          <label>Customer name (optional)<input name="customer" maxlength="100" autocomplete="off"></label>
+          <label>Email (optional)<input name="email" type="email" maxlength="150" autocomplete="off"></label>
+          <label>Phone (optional)<input name="phone" type="tel" maxlength="40" autocomplete="off"></label>
+        </div>
+        <div class="ride-actions"><button type="button" id="rideCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save ride</button><button type="submit" id="rideStartNow" class="primary" hidden>Start Trip</button></div>
+      </form>
+    </div>
+    <div class="ride-box ride-history"><h3>Saved rides</h3><div id="rideList"></div></div>
+  </div>
+</section>
+<dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>
