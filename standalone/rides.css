@@ -213,3 +213,5 @@ dialog::backdrop{background:#030610bb}
 .controls button{font-size:13px}
 @media(max-width:640px){.controls{width:100%}#rides h2 img{width:68px;height:68px;border-radius:0}.controls button{font-size:12px}}
 .notice{margin:9px 2px 15px}
+#rides{padding-bottom:0}
+#rideVersion{font-size:12px;letter-spacing:.2px;text-align:center;color:var(--dm-muted);padding:16px 10px calc(20px + env(safe-area-inset-bottom,0px))}
