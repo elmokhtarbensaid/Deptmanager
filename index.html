@@ -904,12 +904,16 @@ html[data-debt-theme] body #mainNav .tab .rail-label{max-width:100%!important;mi
         <select id="debtTheme"><option value="graphite">Graphite</option><option value="midnight">Midnight Blue</option><option value="slate">Slate</option><option value="obsidian">Obsidian Amber</option></select>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 247</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 248</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
           <button id="settingsApplyUpdate" type="button" class="primary" hidden>Update now</button>
         </div>
+        <div class="settings-button-grid" style="margin-top:10px">
+          <button id="publishRides" class="secondary" type="button" aria-describedby="publishRidesHelp">Publish Private Rides ↗</button>
+        </div>
+        <small id="publishRidesHelp">In GitHub, choose Run workflow on main to publish the latest ride calculator. Your saved rides and settings stay private.</small>
       </section>
       <section class="settings-card settings-account" aria-labelledby="settingsAccountTitle">
         <div class="settings-card-heading"><h3 id="settingsAccountTitle">Account &amp; data</h3></div>
@@ -1066,13 +1070,16 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=247;
+const installedBuild=248;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
 const watch=w=>{if(!w)return;const check=()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)ready()};w.addEventListener('statechange',check);check()};
 const registration=!window.PFM_TEST_MODE&&'serviceWorker' in navigator?navigator.serviceWorker.register('./service-worker.js',{updateViaCache:'none'}).then(r=>{reg=r;if(r.waiting)ready();watch(r.installing);r.addEventListener('updatefound',()=>watch(r.installing));return r}).catch(()=>null):Promise.resolve(null);
 async function checkRelease(){if(window.PFM_TEST_MODE){status.textContent='Offline test only. Updates disabled.';b.disabled=true;return}b.disabled=true;status.textContent='Checking…';try{const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('Release information unavailable');const manifest=await response.json();if(!Number.isInteger(manifest.build))throw Error('Invalid release information');latestBuild=manifest.build;await registration;if(reg)await reg.update();if(latestBuild>installedBuild||reg?.waiting){ready()}else if(reg?.installing){status.textContent='Downloading update…';watch(reg.installing)}else{apply.hidden=true;status.textContent='Up to date.'}}catch(e){status.textContent='Unable to verify latest release. Try again.'}finally{b.disabled=false}}
+document.getElementById('publishRides').addEventListener('click',()=>{
+ window.open('https://github.com/elmokhtarbensaid/Deptmanager/actions/workflows/publish-rides.yml','_blank','noopener,noreferrer');
+});
 b.addEventListener('click',checkRelease);
 window.addEventListener('online',checkRelease);
 checkRelease();

@@ -1,0 +1,43 @@
+name: Publish Private Rides
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare and test public calculator
+        run: |
+          node tests/statements.cjs
+          node standalone/publish.mjs
+          node --check standalone/rides.js
+          node prepare-hosting.mjs
+          test -s public/rides/index.html
+      - name: Save the public snapshot for future deployments
+        run: |
+          git add -- standalone/rides.js standalone/rides.html standalone/rides.css
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish Private Rides snapshot'
+            git push origin HEAD:main
+          fi
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+      - name: Deploy site with updated public page
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_PERSONAL_FINANCE_MANAGER_6FDAF }}'
+          projectId: personal-finance-manager-6fdaf
+          target: personalfinance
+          channelId: live
+          firebaseToolsVersion: '15.39.0'
