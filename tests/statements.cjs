@@ -710,3 +710,18 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert(!lines({...changed,pricingRates:{minimum:0,travelTime:{...changed.pricingRates.travelTime,enabled:false}}}).some(s=>s.includes('minimum fare')||s.includes('per minute')));
  console.log('PASS mileage fine print uses saved minimums and time rules by trip');
 }
+{
+ const range=(format,date)=>{
+  const trips=[{...finished,date:'2026-12-24'},{...finished,id:'R-B',date}];
+  const ops=rides.receiptLayout({...ride,format,trips,quote:rides.combinedFare(trips)})[0].filter(o=>o.type==='text');
+  const ref=ops.findIndex(o=>o.s==='Reference: '+ride.id);
+  assert(ref>=0&&ops[ref+1].top>ops[ref].top&&ops[ref+1].x===ops[ref].x);
+  assert.equal(ops[ref+2].s,'Customer');
+  return ops[ref+1].s;
+ };
+ for(const format of ['compact','detailed']){
+  assert.equal(range(format,'2026-12-24'),'Dec 24, 2026  ·  2 trips');
+  assert.equal(range(format,'2027-01-02'),'Dec 24, 2026 – Jan 2, 2027  ·  2 trips');
+ }
+ console.log('PASS trip date range and count directly below reference');
+}

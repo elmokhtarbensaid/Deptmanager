@@ -418,11 +418,19 @@ function buildPdf(pages,logo=null){
   const line=(top)=>ops.push({type:'line',x:40,x2:572,top,color:edge});
   const wrap=(s,n)=>{const out=[];let row='';for(const word of String(s??'').split(/\s+/)){if(row&&row.length+word.length+1>n){out.push(row);row=''}if(word.length>n){if(row){out.push(row);row=''}for(let i=0;i<word.length;i+=n){const part=word.slice(i,i+n);if(part.length===n)out.push(part);else row=part}}else row+=(row?' ':'')+word}if(row||!out.length)out.push(row);return out};
   const heading=documentTitle(r);
+  let period='';
+  if(r.trips){
+   const first=r.trips[0].date,last=r.trips.at(-1).date;
+   const fmt=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+   const dateLabel=day=>fmt.format(new Date(day+'T00:00:00Z'));
+   period=dateLabel(first)+(last===first?'':' – '+dateLabel(last))+'  ·  '+r.trips.length+' trips';
+  }
   function newPage(){
    ops=[];pages.push(ops);rect(0,0,612,8,teal);
    let top=32;for(const [i,identity] of receiptIdentity(r).entries()){for(const v of wrap(identity,i?50:32)){text(v,40,top,i?11:15,!i,i?muted:teal);top+=i?14:18}}
    text(heading,40,top+8,23,true);top+=40;
    text('Reference: '+r.id,40,top,10,false,muted);
+   if(period){top+=16;text(period,40,top,10,true,teal)}
    top+=20;line(top);y=top+16;
   }
   const ensure=h=>{if(y+h>744)newPage()};
@@ -453,7 +461,6 @@ function buildPdf(pages,logo=null){
    const fare=combinedFare(r.trips),payment=fare.base?r.quote:null;
    const summary=paymentSummary(fare,payment);
    row('Customer',r.customer);
-   row('Trips ('+r.trips.length+')',r.trips[0].date+' to '+r.trips.at(-1).date);
    const compact=r.format==='compact';
    const notes=[];
    function cell(value,x,w,align='left',bold=false){
