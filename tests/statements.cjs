@@ -518,3 +518,11 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
   assert.ok(Buffer.from(rides.pdf(complete)).toString().includes(label));
  }
 }
+{
+ for(const [value,n] of [['01:30',90],['0:05',5],['25:15',1515],['1666:40',100000]]){
+  assert.equal(rides.estimateMinutes(value),n);
+  assert.equal(rides.estimateMinutes(rides.estimateText(n)),n);
+ }
+ for(const value of ['00:00','1:60','90','-1:30','1666:41','1:2'])assert.equal(rides.estimateMinutes(value),null);
+ assert.match(ratesMarkup,/ride-rate-tabs[\s\S]*id="rideRateScroll"[\s\S]*ride-rate-shared[\s\S]*ride-rate-footer/);
+}
