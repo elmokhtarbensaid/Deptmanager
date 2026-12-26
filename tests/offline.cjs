@@ -47,6 +47,14 @@ function worker(path){
  for(const path of ['/','/index.html','/?updated=123']){
   const text=await (await finance('fetch',path)).text();
   assert.match(text,/Personal Finance Manager/);
+  const menu=text.split('<nav id="mainNav"')[1].split('</nav>')[0];
+  const tabs=[...menu.matchAll(/data-tab="([^"]+)">([\s\S]*?)<\/button>/g)];
+  assert.equal(tabs.length,9);
+  for(const [,id,body] of tabs){
+   assert.match(body,/<svg [^>]*stroke="currentColor"[^>]*>.*<path .*<\/svg>/,id);
+   assert.doesNotMatch(body,/https?:|href=/,id);
+  }
+  assert.doesNotMatch(text,/cdn\.jsdelivr\.net\/npm\/lucide-static/);
   for(const [,asset] of text.matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g)){
    const response=await finance('fetch','/'+asset,'cors');
    assert(response&&response.ok&&!!(await response.text()),asset);
