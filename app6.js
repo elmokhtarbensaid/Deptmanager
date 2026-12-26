@@ -1553,7 +1553,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  function addPart(){
   const {methods,group,ride}=checkout;
   const row=document.createElement('div');
-  row.innerHTML='<label>Payment method<select></select></label><label>Amount before fees ($)<input type="number" inputmode="decimal" step=".01" min=".01" required></label><label hidden><input type="checkbox" style="width:auto;min-height:0"> Waive credit card fee</label><button type="button" class="secondary">Remove</button>';
+  row.innerHTML='<label>Payment method<select></select></label><label>Amount before fees ($)<input type="number" inputmode="decimal" step=".01" min=".01" required></label><label class="ride-fee-waiver" hidden><input type="checkbox"> Waive credit card fee</label><button type="button" class="secondary">Remove</button>';
   const select=row.querySelector('select');
   select.add(new Option('Choose method',''));
   if(!group&&ride.quote.method)select.add(new Option('As quoted · '+methodName(ride.quote),'quoted'));

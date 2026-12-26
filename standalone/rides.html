@@ -37,7 +37,7 @@
             <small id="rideAdjustmentHint" class="muted ride-adjustment-hint">− Discount on subtotal · + Surge on distance/hourly charge</small>
             <div class="ride-field-row">
               <label style="grid-column:1/-1"><span class="ride-field-label">Payment method</span><select id="ridePaymentMethod" required><option value="">Select method</option><option value="cash">Cash</option><option value="credit">Credit card</option><option value="custom">Other / custom</option></select></label>
-              <label hidden style="grid-column:1/-1"><input id="rideWaiveFee" type="checkbox" style="width:auto;min-height:0"> Waive credit card fee</label>
+              <label class="ride-fee-waiver" hidden><input id="rideWaiveFee" type="checkbox"> Waive credit card fee</label>
             </div>
             <label id="rideCustomMethodWrap" hidden><span class="ride-field-label">Payment method name</span><input id="rideCustomMethod" maxlength="60" placeholder="e.g. Zelle, debit card"></label>
             <div class="ride-field-row ride-custom-fees">
@@ -178,5 +178,5 @@
     <div id="rideList"></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 277</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 278</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

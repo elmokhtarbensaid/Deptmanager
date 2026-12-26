@@ -62,6 +62,8 @@
 #rides .ride-custom-fees:not(:has(>label:not([hidden]))){display:none}
 #rides .ride-setting-group{border:1px solid var(--dm-edge,#424951);border-radius:10px;background:var(--dm-panel,#171d23);padding:12px;min-width:0;display:grid;gap:12px}
 #rides .ride-travel-toggle{display:flex;align-items:center;gap:8px;margin:0}
+#rides label.ride-fee-waiver{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:9px;min-height:44px;margin:0;line-height:1.3;cursor:pointer}
+#rides label.ride-fee-waiver input[type=checkbox]{flex:0 0 20px;width:20px!important;height:20px!important;min-height:0!important;padding:0;margin:0;accent-color:var(--dm-accent,#78b8bd);cursor:pointer}
 #rides .ride-travel-toggle input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;margin:0!important;accent-color:var(--dm-accent,#78b8bd);flex:none}
 #rides .ride-trip-status{display:grid;gap:4px;border:1px solid var(--dm-edge,#424951);border-radius:8px;padding:10px;margin:10px 0;font-size:12px;color:var(--dm-muted,inherit)}
 #rides .ride-trip-status strong{color:var(--dm-accent-top,#e9ba59);font-size:13px}
