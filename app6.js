@@ -477,10 +477,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const timing=r.tripTiming,rows=[];
   if(validTripTimestamp(timing?.startedAt))rows.push(['Trip start',receiptTripTime(timing.startedAt)]);
   if(validTripTimestamp(timing?.endedAt))rows.push(['Trip end',receiptTripTime(timing.endedAt)]);
-  if(r.quote.fareType==='hourly'){
-   if(timing?.endedAt&&valid(r.hourlyEstimate?.minutes)&&valid(r.hourlyEstimate?.total))rows.push(['Original estimate',minutesText(r.hourlyEstimate.minutes)+' / '+money(r.hourlyEstimate.total)]);
-   return rows;
-  }
+  if(r.quote.fareType==='hourly')return rows;
   if(fixedTrip(r)){
    if(timing?.endedAt)rows.push(['Trip duration',minutesText((Date.parse(timing.endedAt)-Date.parse(timing.startedAt))/60000)]);
    return rows;
@@ -514,15 +511,30 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(cash)result.splitCash=splitCash;else delete result.splitCash;
   return result;
  }
+ function hasCardFee(q){
+  return q?.method==='credit'?q.processingFee>0:q?.method==='custom'&&q.customFee>0&&/\bcard\b/i.test(q.customMethod);
+ }
+ function waiveCardFee(q){
+  if(!hasCardFee(q))return q;
+  return applyPayment(q,q.method,q.customMethod,0,q.customFeeType||'fixed',0,q.methodLabel,q.splitCash);
+ }
+ function feeChoice(q,box,key){
+  const available=hasCardFee(q);
+  if(!available||box.dataset.method!==key)box.checked=false;
+  box.dataset.method=key;
+  box.parentElement.hidden=!available;
+  return box.checked?waiveCardFee(q):q;
+ }
  function validPayable(q){
   return !!q&&(q.total>0||q.total===0&&q.method==='cash'&&q.cashRoundingRule==='nearest'&&q.cashRounding<0);
  }
  function adjustmentRows(q){
   if(q.splitCash){
+   if(!q.customFee)return [['Cash paid',money(q.splitCash)],['Card total',money(amount(q.total-q.splitCash))]];
    const balance=tripCents(q)-Math.round(q.splitCash*100);
    return [['Cash paid',money(q.splitCash)],['Card before fee',money(balance/100)],['Card fee ('+q.customFeeValue+'%)',money(q.customFee)],['Card total',money((balance+Math.round(q.customFee*100))/100)]];
   }
-  if(q.method==='credit')return [['Transaction Processing Fee ('+q.processingRate+'%)',money(q.processingFee)]];
+  if(q.method==='credit'&&q.processingFee)return [['Transaction Processing Fee ('+q.processingRate+'%)',money(q.processingFee)]];
   if(q.method==='cash'&&q.cashRounding!==0)return [['Cash rounding',money(q.cashRounding)]];
   if(q.method==='custom'&&(q.customFee||0)>0)return [['Transaction Processing Fee'+(q.customFeeType==='percent'?' ('+q.customFeeValue+'%)':''),money(q.customFee)]];
   return [];
@@ -812,11 +824,18 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    const header=fields.map(([label,value])=>({label,value,w:measure(label,body)+measure(value,body,true)}));
    const used=header.reduce((s,f)=>s+f.w,measure(number,body,true));
    const fallback=used>472?lines(number+'   ·   '+fields.map(f=>f.join('')).join('   ·   '),518,true):null;
-   const rows=(pairs,w1,w2,bold)=>pairs.map(([k,v])=>{
-    const keys=lines(k,w1,bold),values=lines(v,w2);
-    return {keys,values,h:Math.max(keys.length,values.length)*leading};
+   // Leave the extra field on the right so the total can fill the last left slot.
+   const fieldsByColumn=[...info,...charges],mid=Math.floor(fieldsByColumn.length/2);
+   function cell(index){
+    const [k,v]=fieldsByColumn[index],detail=index<info.length;
+    const keys=lines(k,detail?78:184,detail),values=lines(v,detail?166:64);
+    return {keys,values,detail,h:Math.max(keys.length,values.length)*leading};
+   }
+   const rows=fieldsByColumn.slice(mid).map((_,i)=>{
+    const l=i<mid?cell(i):null,r=cell(mid+i);
+    return {l,r,h:Math.max(l?.h||0,r.h)};
    });
-   return {number,header,used,fallback,info:rows(info,78,181,true),charges:rows(charges,184,64,false),
+   return {number,header,used,fallback,rows,
     formula:lines('Fare calculation: '+fareCalculation(t)),amount:money(t.quote.total)};
   });
   function render(pad){
@@ -851,41 +870,36 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
     }
     y+=h+2;
    }
-   function draw(row,top,isLeft){
-    const x=isLeft?40:320,end=isLeft?304:572;
-    row.keys.forEach((s,k)=>text(s,x,top+pad/2+k*leading,body,isLeft,isLeft?muted:ink));
-    row.values.forEach((s,k)=>text(s,isLeft?122:end,top+pad/2+k*leading,body,false,ink,isLeft?'left':'right'));
-    line(top+row.h+pad,x,end);
+   function draw(row,x,end,h){
+    const {keys,values,detail}=row;
+    keys.forEach((s,k)=>text(s,x,y+pad/2+k*leading,body,detail,detail?muted:ink));
+    values.forEach((s,k)=>text(s,detail?x+82:end,y+pad/2+k*leading,body,false,ink,detail?'left':'right'));
+    line(y+h,x,end);
    }
    const barHeight=Math.max(34,breakdown.length*13+12);
    const closing=barHeight+8+(methodLines.length+balanceRows.length)*(leading+pad)+Math.min(footerLines.length,16)*leading+10;
-   const height=rows=>rows.reduce((h,row)=>h+row.h+pad,0);
    newPage();
    for(const b of blocks){
     const head=leading*(b.fallback?.length||1)+pad+5;
-    const tail=19+b.formula.length*leading+pad+6;
-    const h=head+Math.max(height(b.info),height(b.charges)+19)+b.formula.length*leading+pad+6;
+    const rows=b.rows.slice();
+    if(rows.at(-1).l)rows.push({h:0});
+    const height=row=>Math.max(row.h+pad,row.l?0:19);
+    const tail=b.formula.length*leading+pad+6;
+    const h=head+rows.reduce((sum,row)=>sum+height(row),0)+tail;
     const reserve=b===blocks.at(-1)?closing:0;
     if(y>130&&y+h+reserve>bottom&&h+reserve<=bottom-90)newPage();
-    if(y+head+36>bottom)newPage();
+    if(y+head+height(rows[0])>bottom)newPage();
     banner(b);
-    let a=0,c=0;
-    while(a<b.info.length||c<b.charges.length){
-     let ly=y,ry=y;
-     const fits=y+Math.max(height(b.info.slice(a)),height(b.charges.slice(c)))+tail+reserve<=bottom;
-     const limit=fits?bottom-tail-reserve:bottom;
-     while(a<b.info.length&&ly+b.info[a].h+pad<=limit){
-      draw(b.info[a],ly,true);ly+=b.info[a++].h+pad;
+    for(const row of rows){
+     const size=height(row);
+     if(y+size+(row.l?0:tail)>bottom){newPage();banner(b)}
+     if(row.l)draw(row.l,left,304,size);
+     else{
+      text(b.number+' TOTAL',left,y+3,10,true,teal);
+      text(b.amount,304,y+2,11,true,teal,'right');
      }
-     while(c<b.charges.length&&ry+b.charges[c].h+pad<=limit){
-      draw(b.charges[c],ry,false);ry+=b.charges[c++].h+pad;
-     }
-     y=Math.max(ly,ry);
-     if(a<b.info.length||c<b.charges.length){newPage();banner(b);continue}
-     if(Math.max(ly,ry+19)+tail-19+reserve>bottom){newPage();banner(b);ly=ry=y}
-     text(b.number+' TOTAL',320,ry+3,10,true,teal);
-     text(b.amount,right,ry+2,11,true,teal,'right');
-     y=Math.max(ly,ry+19);
+     if(row.r)draw(row.r,320,right,size);
+     y+=size;
     }
     y+=2;
     for(const s of b.formula){text(s,left,y,body,false,muted);y+=leading}
@@ -967,7 +981,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   }
   return {business:'',...saved,...targetRates()};
  }
- window.rideQuotes={quoteRates,singleRide,reopenRide,deferredQuote,paymentSummary,combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
+ window.rideQuotes={waiveCardFee,quoteRates,singleRide,reopenRide,deferredQuote,paymentSummary,combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -1067,12 +1081,14 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const r=getRates(),base=calculateFare(r,type,miles,minutes,0,appFare,adjustmentValue);
   const fee=el('rideCustomFee');
   if(el('ridePaymentMethod').value==='custom'&&!fee.validity.valid)return null;
-  const q=chargeMethod(base,el('ridePaymentMethod').value,el('rideCustomMethod').value,el('rideCustomFeeType').value,Number(fee.value||0));
+  const quoted=chargeMethod(base,el('ridePaymentMethod').value,el('rideCustomMethod').value,el('rideCustomFeeType').value,Number(fee.value||0));
+  const q=feeChoice(quoted,el('rideWaiveFee'),el('ridePaymentMethod').value);
   return validPayable(q)?{miles,minutes,quote:q,pricingRates:pricingSnapshot({...r,travelTime:r.travelTime??DEFAULT_TRAVEL_TIME}),business:r.business||'',...(r.identityMode?{identityMode:r.identityMode,driver:r.driver}:{})}:null;
  }
  function updateQuote(){
   syncQuoteMethod();syncFareMode();
   const r=getRates(), v=currentQuote();
+  if(!v)feeChoice(null,el('rideWaiveFee'),'');
   el('rideAccept').disabled=!v||!canWrite();
   el('rideQuoteResult').querySelector('strong').textContent=v?money(v.quote.total):'—';
   const q=v?.quote;
@@ -1508,7 +1524,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  function addPart(){
   const {methods,group,ride}=checkout;
   const row=document.createElement('div');
-  row.innerHTML='<label>Payment method<select></select></label><label>Amount before fees ($)<input type="number" inputmode="decimal" step=".01" min=".01" required></label><button type="button" class="secondary">Remove</button>';
+  row.innerHTML='<label>Payment method<select></select></label><label>Amount before fees ($)<input type="number" inputmode="decimal" step=".01" min=".01" required></label><label hidden><input type="checkbox" style="width:auto;min-height:0"> Waive credit card fee</label><button type="button" class="secondary">Remove</button>';
   const select=row.querySelector('select');
   select.add(new Option('Choose method',''));
   if(!group&&ride.quote.method)select.add(new Option('As quoted · '+methodName(ride.quote),'quoted'));
@@ -1532,7 +1548,8 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    used.add(id);remaining-=cents||0;
    const base=split?{base:cents/100,distance:0,duration:0,extra:0,minimumAdjustment:0}:fare;
    const m=methods.find(v=>v.id===id);
-   const q=id==='quoted'&&!split&&!group?fare:split&&m?.kind==='cash'?applyPayment(base,'custom',m.name):m?chargeMethod(base,id):null;
+   const selected=id==='quoted'&&!split&&!group?fare:split&&m?.kind==='cash'?applyPayment(base,'custom',m.name):m?chargeMethod(base,id):null;
+   const q=feeChoice(selected,row.querySelector('input[type=checkbox]'),id);
    if(!validPayable(q))ok=false;else parts.push(q);
   }
   ok=ok&&remaining===0;

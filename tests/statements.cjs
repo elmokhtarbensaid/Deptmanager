@@ -545,7 +545,20 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(complete.minutes,90);
  assert.equal(complete.quote.total,116.44);
  assert.equal(complete.hourlyEstimate.minutes,60);
- for(const label of ['Trip start','Trip end','Trip duration','Hourly rate','Original estimate']){
+ const waived=rides.waiveCardFee(complete.quote);
+ assert.equal(waived.total,112.5);
+ assert.equal(complete.quote.total,116.44);
+ const receipt={...complete,quote:waived,settlement:{parts:[waived],at:complete.tripTiming.endedAt}};
+ const ops=rides.receiptLayout(receipt).flat().filter(o=>o.type==='text');
+ assert.doesNotMatch(rides.message(receipt)+ops.map(o=>o.s).join(' '),/original estimate|fee/i);
+ assert.match(rides.message(receipt),/Credit card/);
+ const top=k=>ops.find(o=>o.s===k).top;
+ assert.equal(top('Pickup'),top('Trip end'));
+ assert.equal(top('Drop-off'),top('Duration'));
+ assert.equal(top('Trip start'),ops.find(o=>o.s.startsWith('Hourly charge')).top);
+ assert.equal(ops.find(o=>o.s==='TRIP 1 TOTAL').x,40);
+ assert.ok(top('TRIP 1 TOTAL')>top('Trip start'));
+ for(const label of ['Trip start','Trip end','Trip duration','Hourly rate']){
   assert.ok(rides.documentRows(complete).some(row=>row[0]===label));
   assert.ok(Buffer.from(rides.pdf(complete)).toString().includes(({'Trip duration':'Duration','Hourly rate':'Hourly charge'})[label]||label));
  }
@@ -669,6 +682,17 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  }
  const at='2026-12-26T17:00:00.000Z',settlement={at,parts:[q]};
  const paid={...report,settlement};
+ const noFee=rides.waiveCardFee(q);
+ assert.equal(noFee.total,73.43);
+ assert.equal(noFee.splitCash,20);
+ const waivedGroup={...report,quote:noFee,settlement:{at,parts:[noFee]}};
+ const body=rides.receiptLayout(waivedGroup).flat().map(o=>o.s).join(' ');
+ assert.match(body,/Payment method: Cash \+ Credit card/);
+ assert.doesNotMatch(body,/fee/i);
+ assert.match(body,/\$73\.43/);
+ const sample=rides.applyPayment({...fare,base:270.25},'custom','Credit card',0,'percent',3.7);
+ assert.equal(sample.total,280.25);
+ assert.equal(rides.waiveCardFee(sample).total,270.25);
  const printed=rides.receiptLayout(paid).flat().filter(o=>o.type==='text').map(o=>o.s);
  assert(!printed.includes('Combined')&&!printed.includes('Payment: '));
  const method='Payment method: Cash + Credit card';
