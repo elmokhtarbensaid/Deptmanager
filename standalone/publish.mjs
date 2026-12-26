@@ -25,12 +25,13 @@ const html=old.slice(0,start(old,'<div class="ride-layout">'))+body+footer+old.s
 const css=page.split('<style id="private-rides-v213">')[1]?.split('</style>')[0];
 assert(css?.includes('#rideRateForm')&&!css.includes('<script'));
 const styles=css+style.slice(start(style,':root{color-scheme:dark;'));
-const pdf=part(source,'const W=612,H=792','function wrap(value,width,size,bold=false)')+
+const pdf=part(source,'const W=612,H=792','function paginate(report,hasLogo=false)')+
  part(source,'const color=c=>[1,3,5].map','window.financeStatements={');
 const end='window.renderPrivateRides=refresh;refresh();\n})();';
 let ride=source.slice(start(source,'// Private ride estimates are separate'),start(source,end)+end.length);
 for(const [a,b] of [
  ['window.financeStatements.buildPdf','buildPdf'],
+ ['window.financeStatements.wrap','wrap'],
  ['window.financeStatements.textWidth','textWidth'],
  ["const canWrite=()=>typeof databaseReady!=='undefined'&&databaseReady&&!databaseBlocked;","const canWrite=()=>true;"],
  ["if(changed())return true;","if(persist())return true;"],
