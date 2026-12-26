@@ -550,8 +550,14 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(complete.quote.total,116.44);
  const receipt={...complete,quote:waived,settlement:{parts:[waived],at:complete.tripTiming.endedAt}};
  const ops=rides.receiptLayout(receipt).flat().filter(o=>o.type==='text');
- assert.doesNotMatch(rides.message(receipt)+ops.map(o=>o.s).join(' '),/original estimate|fee/i);
- assert.match(rides.message(receipt),/Credit card/);
+ assert.doesNotMatch(rides.message(receipt)+ops.map(o=>o.s).join(' '),/original estimate|processing fee/i);
+ assert.match(rides.message(receipt),/Credit card fee \(3.5%\) · Waived: \$0.00/);
+ const badge=ops.find(o=>o.s==='Waived');
+ assert.equal(badge.color,'#167448');
+ assert(ops.some(o=>o.top===badge.top&&o.s==='$0.00'));
+ assert.equal(rides.deferredQuote(waived).waivedCardRate,undefined);
+ assert.equal(rides.applyPayment(waived,'cash').waivedCardRate,undefined);
+ assert.equal(rides.updateTripTiming({...running,quote:rides.waiveCardFee(running.quote)},running.tripTiming.startedAt,complete.tripTiming.endedAt).quote.waivedCardRate,3.5);
  const top=k=>ops.find(o=>o.s===k).top;
  assert.equal(top('Pickup'),top('Trip end'));
  assert.equal(top('Drop-off'),top('Duration'));
@@ -688,7 +694,9 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  const waivedGroup={...report,quote:noFee,settlement:{at,parts:[noFee]}};
  const body=rides.receiptLayout(waivedGroup).flat().map(o=>o.s).join(' ');
  assert.match(body,/Payment method: Cash \+ Credit card/);
- assert.doesNotMatch(body,/fee/i);
+ assert.doesNotMatch(body,/processing fee/i);
+ assert.equal(body.match(/Waived/g).length,1);
+ assert.match(body,/Credit card fee \(3.5%\) ·\s+Waived \$0.00/);
  assert.match(body,/\$73\.43/);
  const sample=rides.applyPayment({...fare,base:270.25},'custom','Credit card',0,'percent',3.7);
  assert.equal(sample.total,280.25);

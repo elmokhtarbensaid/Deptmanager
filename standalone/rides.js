@@ -193,6 +193,7 @@ function buildPdf(pages,logo=null){
   const remainder=subtotalCents%100;
   const rounding=method==='cash'?(remainder>=50?100-remainder:-remainder):0;
   const result={...q,method,methodLabel,customMethod:method==='custom'?customMethod:'',processingRate:rate,processingFee:fee/100,cashRounding:rounding/100||0,cashRoundingRule:method==='cash'?'nearest':null,customFeeType:type,customFeeValue:value,customFee:customFee/100,total:(subtotalCents+fee+rounding+customFee)/100};
+  delete result.waivedCardRate;
   if(cash)result.splitCash=splitCash;else delete result.splitCash;
   return result;
  }
@@ -201,7 +202,15 @@ function buildPdf(pages,logo=null){
  }
  function waiveCardFee(q){
   if(!hasCardFee(q))return q;
-  return applyPayment(q,q.method,q.customMethod,0,q.customFeeType||'fixed',0,q.methodLabel,q.splitCash);
+  const paid=applyPayment(q,q.method,q.customMethod,0,q.customFeeType||'fixed',0,q.methodLabel,q.splitCash);
+  if(paid)paid.waivedCardRate=q.method==='credit'?q.processingRate:q.customFeeType==='percent'?q.customFeeValue:0;
+  return paid;
+ }
+ // Zero-rate cards without an explicit waiver are ordinary fee-free payments.
+ function waiverRows(q){
+  const rate=q.waivedCardRate;
+  if(!valid(rate)||feeCents(q)||!['credit','custom'].includes(q.method))return [];
+  return [['Credit card fee'+(rate?' ('+rate+'%)':'')+' · Waived',money(0)]];
  }
  function feeChoice(q,box,key){
   const available=hasCardFee(q);
@@ -243,7 +252,7 @@ function buildPdf(pages,logo=null){
  function deferredQuote(base){
   if(!base)return null;
   const q={...base,total:tripCents(base)/100};
-  for(const key of ['method','customMethod','processingRate','processingFee','cashRounding','cashRoundingRule','customFeeType','customFeeValue','customFee','splitCash'])delete q[key];
+  for(const key of ['waivedCardRate','method','customMethod','processingRate','processingFee','cashRounding','cashRoundingRule','customFeeType','customFeeValue','customFee','splitCash'])delete q[key];
   return {...q,methodLabel:'Pay later'};
  }
  const feeCents=q=>Math.round(100*(q.method==='credit'?q.processingFee||0:q.method==='custom'?q.customFee||0:0));
@@ -267,6 +276,7 @@ function buildPdf(pages,logo=null){
    fees.set(key,entry);
   }
   const rows=[];
+  rows.push(...quotes.flatMap(waiverRows));
   if(rounded)rows.push(['Cash rounding ('+money(cashBase/100)+' to '+money((cashBase+rounding)/100)+')',(rounding>0?'+':'')+money(rounding/100)]);
   for(const {label,rate,cents,base,count} of fees.values()){
    const basis=rate?rate+'%'+(count>1?' per payment, '+count+' payments':' on '+money(base/100)):'fixed';
@@ -324,7 +334,11 @@ function buildPdf(pages,logo=null){
   // Completing or correcting a trip recalculates the discount on actual time.
   // Starting an old saved quote leaves its recorded amount as agreed.
   if(q.adjustmentRule===ADJUSTMENT_RULE||timing?.endedAt){q=adjustFare(q,adjustmentPercent(q));if(!q)return null;}
-  if(payment.method)return applyPayment(q,payment.method,payment.customMethod,payment.processingRate,payment.customFeeType??'fixed',payment.customFeeValue??0,payment.methodLabel||'',payment.splitCash??0);
+  if(payment.method){
+   const result=applyPayment(q,payment.method,payment.customMethod,payment.processingRate,payment.customFeeType??'fixed',payment.customFeeValue??0,payment.methodLabel||'',payment.splitCash??0);
+   if(result&&valid(payment.waivedCardRate))result.waivedCardRate=payment.waivedCardRate;
+   return result;
+  }
   const subtotal=fareSubtotalCents(q)+Math.round(adjustmentAmount(q)*100);
   return payment.methodLabel==='Pay later'?deferredQuote(q):{...q,total:subtotal/100};
  }
@@ -415,7 +429,7 @@ function buildPdf(pages,logo=null){
  function documentRows(r){
   const q=r.quote;
   return [...tripRows(r),
-   ['Payment method',receiptMethod(r)],...adjustmentRows(q),...paymentLog(r),['Total fare',money(q.total)]
+   ['Payment method',receiptMethod(r)],...adjustmentRows(q),...waiverRows(q),...paymentLog(r),['Total fare',money(q.total)]
   ];
  }
  function receiptIdentity(r){
@@ -490,6 +504,7 @@ function buildPdf(pages,logo=null){
   const total=money([...totals.values()].reduce((sum,c)=>sum+c,0)/100);
   const breakdown=lines([...totals].map(([name,c])=>name+' '+money(c/100)).join(' + '),260,false,10);
   const balanceRows=r.settlement||r.paidOn?paymentLog(r):payment?paymentSummary(fare,payment).slice(2+fare.savedAdjustments.length).filter(([k])=>k!=='Grand total'):[];
+  if(!r.trips)balanceRows.unshift(...waiverRows(r.quote));
   const methodLines=r.trips?lines('Payment method: '+[...totals.keys()].join(' + '),520,true):[];
   // Each trip has independent left and right columns. Measure before breaking pages.
   const blocks=trips.map((t,i)=>{
@@ -601,7 +616,13 @@ function buildPdf(pages,logo=null){
     if(y+leading+pad>bottom)newPage();
     for(const [i,lineText] of lines(label,510-measure(value,body,true),true).entries()){
      if(y+leading+pad>bottom)newPage();
-     text(lineText,44,y,body,true,muted);if(!i)text(value,568,y,body,true,teal,'right');y+=leading+pad;
+     if(lineText.startsWith('Credit card fee')&&lineText.endsWith(' · Waived')){
+      const prefix=lineText.slice(0,-6);
+      text(prefix,44,y,body,true,muted);
+      text('Waived',44+measure(prefix,body,true),y,body,true,'#167448');
+     }else text(lineText,44,y,body,true,muted);
+     if(!i)text(value,568,y,body,true,teal,'right');
+     y+=leading+pad;
     }
    }
    if(y+barHeight+footerHeight>bottom)newPage();
