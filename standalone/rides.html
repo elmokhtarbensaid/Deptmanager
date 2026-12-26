@@ -1,12 +1,7 @@
 <section id="rides" >
   <div class="panel">
-    <div class="panel-head ride-page-head"><h2><img alt="" src="LOGO_SRC">Private Luxury Ride</h2><div class="controls"><button class="secondary" id="rideOpenRates" type="button" aria-haspopup="dialog" aria-controls="rideRateDetails"><span aria-hidden="true">⚙</span> Rate &amp; receipt settings</button><button id="manageData" class="secondary" type="button">Data &amp; backup</button><button class="secondary" id="openTheme" type="button" aria-haspopup="dialog" aria-controls="themePicker"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a10 10 0 0 0 0 20c3 0 3-3 2-4.5S14 15 16 15h2a4 4 0 0 0 4-4C22 6 17 2 12 2Z"/><circle cx="7" cy="11" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="8" r="1"/></svg>Theme</button></div></div>
-    <dialog id="themePicker" aria-labelledby="themeTitle">
-      <div class="panel-head"><h3 id="themeTitle">Theme</h3><button id="closeTheme" type="button" aria-label="Close">×</button></div>
-      <button type="button" data-choice="navy"><span></span>Midnight Gold</button>
-      <button type="button" data-choice="obsidian"><span></span>Obsidian Amber</button>
-      <button type="button" data-choice="ivory"><span></span>Soft Ivory</button>
-    </dialog>
+    <div class="panel-head ride-page-head"><h2><img alt="" src="LOGO_SRC">Private Luxury Ride</h2><div class="controls"><button class="secondary" id="rideOpenRates" type="button" aria-haspopup="dialog" aria-controls="rideRateDetails"><span aria-hidden="true">⚙</span> Rate &amp; receipt settings</button><button id="manageData" class="secondary" type="button">Data &amp; backup</button><button class="secondary" id="openTheme" type="button" aria-haspopup="dialog" aria-controls="themePicker">Theme</button></div></div>
+    <dialog id="themePicker" aria-labelledby="themeTitle"></dialog>
     <div class="notice"><span id="scope" role="status">Checking device storage…</span></div>
     <dialog id="backup" aria-labelledby="backupTitle">
       <div class="panel-head"><h3 id="backupTitle">Data &amp; backup</h3><button type="button" id="closeData" aria-label="Close">×</button></div>
@@ -178,5 +173,5 @@
     <div id="rideList"></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 278</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 279</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

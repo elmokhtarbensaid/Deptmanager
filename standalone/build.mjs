@@ -2,12 +2,13 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const logo='data:image/png;base64,'+read('mark.b64').trim();
-const child=read('session.js').replace('/* CALCULATOR */',()=>read('rides.js'));
-const doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><style>'+read('rides.css')+'</style><body>'+read('rides.html').replace('LOGO_SRC',logo)+'<script>'+child+'</script></body></html>';
+const themes=read('../themes.js')+'\n';
+const child=themes+read('session.js').replace('/* CALCULATOR */',()=>read('rides.js'));
+const doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><style>'+read('rides.css')+read('../themes.css')+'</style><body>'+read('rides.html').replace('LOGO_SRC',logo)+'<script>'+child+'</script></body></html>';
 const build=read('rides.html').match(/id="rideVersion">[^<]*Build ([0-9.]+)</)?.[1];
 if(!build)throw Error('Missing public build number');
 const release=createHash('sha256').update(doc).update(read('host.js')).update(read('build.mjs')).digest('hex').slice(0,20);
-const host=read('host.js').replace('/* RELEASE */',JSON.stringify(release)).replace('/* DOCUMENT */',()=>JSON.stringify(doc).replaceAll('<','\\u003c'));
+const host=themes+read('host.js').replace('/* RELEASE */',JSON.stringify(release)).replace('/* DOCUMENT */',()=>JSON.stringify(doc).replaceAll('<','\\u003c'));
 const hash=s=>"'sha256-"+createHash('sha256').update(s).digest('base64')+"'";
 const policy="default-src 'none'; script-src "+hash(host)+" "+hash(child)+"; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; connect-src 'self'; object-src 'none'";
 mkdirSync('public/rides',{recursive:true});
@@ -37,6 +38,15 @@ writeFileSync('public/rides/index.html',`<!doctype html><html lang="en"><head>
 #backupViewer button,#backupViewer a{box-sizing:border-box;padding:11px;border:1px solid #405169;border-radius:10px;font:600 15px system-ui,sans-serif;background:#233248;color:inherit;text-align:center;text-decoration:none;cursor:pointer}
 #backupViewer #shareBackup{width:100%;background:#ebc77e;color:#151c27}
 #backupViewer a:not([hidden]){display:block;margin-top:10px}
+/* Match the surrounding app in the native download and share dialogs. */
+html[data-theme=graphite]{--viewer:#282e37;--control:#303842;--border:#566573;--copy:#f4f6f8;--sub:#d1d8e2;--action:#9ad4d8;--ink:#101a24}
+html[data-theme=slate]{--viewer:#192633;--control:#243648;--border:#465f75;--copy:#f4f8fc;--sub:#c1d1df;--action:#94ccff;--ink:#102035}
+html[data-theme=obsidian]{--viewer:#171d23;--control:#26313c;--border:#48535d;--copy:#e8edf1;--sub:#bdcad4;--action:#f6c86a;--ink:#171d23}
+html[data-theme=ivory]{--viewer:#f1eee7;--control:#e6e2d9;--border:#aaa598;--copy:#292e36;--sub:#494d54;--action:#795024;--ink:#fffaf2}
+:is(#receiptViewer,#backupViewer){background:var(--viewer,#101925);color:var(--copy,#f1f3f8);border-color:var(--border,#405169)}
+:is(#receiptViewer,#backupViewer) :is(button,a){background:var(--control,#233248);border-color:var(--border,#405169)}
+:is(#receiptViewer,#backupViewer) :is(small,p){color:var(--sub,#cfdae7)}
+#receiptViewer #shareReceipt,#backupViewer #shareBackup{background:var(--action,#ebc77e);color:var(--ink,#151c27)}
 </style></head>
 <body><iframe title="Private Luxury Ride" sandbox="allow-scripts allow-forms allow-downloads" allow="web-share *"></iframe><dialog id="receiptViewer" aria-labelledby="receiptTitle">
  <header><strong id="receiptTitle">Receipt</strong><button type="button" id="closeReceipt">Close</button></header>

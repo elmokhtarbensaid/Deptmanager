@@ -173,12 +173,28 @@ test('Settings cards preserve all controls, theme persistence and account action
  assert.match(markup,/id="settingsToolbar" hidden/);
  const script=html.split('<script id="settings-bindings-v241">')[1].split('</script>')[0];
  const nodes=Object.fromEntries(['debtTheme','syncNowBtn','accountBtn','settingsSignOutBtn','signOutBtn'].map(k=>[k,{}]));
- assert.deepEqual([...markup.split('id="debtTheme">')[1].split('</select>')[0].matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),['graphite','obsidian','ivory']);
- const bar={};
- let watcher,clicked=0;nodes.signOutBtn.click=()=>clicked++;
- const theme=new Map([['debt-theme','obsidian']]),ctx={user:{uid:'test'},document:{querySelector:s=>s==='meta[name=theme-color]'?bar:null,documentElement:{dataset:{}},getElementById:id=>nodes[id]},localStorage:{getItem:k=>theme.get(k),setItem:(k,v)=>theme.set(k,v)},MutationObserver:class{constructor(fn){watcher=fn}observe(){}}};
- vm.runInNewContext(script,ctx);assert.equal(ctx.document.documentElement.dataset.debtTheme,'obsidian');
- nodes.debtTheme.value='ivory';nodes.debtTheme.onchange();assert.equal(theme.get('debt-theme'),'ivory');assert.equal(ctx.document.documentElement.dataset.debtTheme,'ivory');assert.equal(bar.content,'#e6e3dc');
+ assert.match(markup,/id="debtTheme"[^>]*aria-controls="themePicker"/);
+ const bar={},options=[],close={},label={};
+ let watcher,clicked=0,storage;nodes.signOutBtn.click=()=>clicked++;
+ const make=()=>({dataset:{},style:{},setAttribute(k,v){this[k]=v},append(){},focus(){},querySelector(){return label}});
+ assert(!html.split('</header>')[0].includes('aria-controls="themePicker"'));
+ nodes.debtTheme={...make(),id:'debtTheme'};
+ nodes.themePicker={querySelector:s=>s==='#closeTheme'?close:options.find(o=>o['aria-pressed']==='true'),querySelectorAll:()=>options,append:o=>options.push(o),showModal(){this.open=true},close(){this.open=false}};
+ const theme=new Map([['debt-theme','obsidian']]),ctx={user:{uid:'test'},window:{addEventListener(k,cb){if(k==='storage')storage=cb}},document:{createElement:make,querySelectorAll:()=>[nodes.debtTheme],querySelector:s=>s==='meta[name=theme-color]'?bar:null,documentElement:{dataset:{}},getElementById:id=>nodes[id]},localStorage:{getItem:k=>theme.get(k),setItem:(k,v)=>theme.set(k,v)},MutationObserver:class{constructor(fn){watcher=fn}observe(){}}};
+ vm.runInNewContext(fs.readFileSync('themes.js','utf8')+'\n'+script,ctx);
+ assert.equal(ctx.document.documentElement.dataset.debtTheme,'obsidian');
+ assert.deepEqual(options.map(o=>o.dataset.choice),['slate','navy','graphite','obsidian','ivory']);
+ for(const opt of options){
+  nodes.debtTheme.onclick();assert(nodes.themePicker.open);opt.onclick();assert(!nodes.themePicker.open);
+  assert.equal(theme.get('appearance.theme.v1'),opt.dataset.choice);
+  assert.equal(ctx.document.documentElement.dataset.debtTheme,opt.dataset.choice);
+  assert.equal(options.filter(o=>o['aria-pressed']==='true').length,1);
+  assert.equal(opt['aria-pressed'],'true');
+ }
+ assert.equal(bar.content,'#e6e3dc');
+ storage({key:'appearance.theme.v1',newValue:'slate'});
+ assert.equal(bar.content,'#101923');assert.equal(label.textContent,'Theme · Executive Slate');
+ storage({key:'appearance.theme.v1',newValue:'invalid'});assert.equal(bar.content,'#101923');
  assert.equal(nodes.accountBtn.hidden,true);assert.equal(nodes.syncNowBtn.hidden,false);assert.equal(nodes.settingsSignOutBtn.hidden,false);nodes.settingsSignOutBtn.onclick();assert.equal(clicked,1);
  ctx.user=null;watcher();assert.equal(nodes.accountBtn.hidden,false);assert.equal(nodes.syncNowBtn.hidden,true);assert.equal(nodes.settingsSignOutBtn.hidden,true);
 });

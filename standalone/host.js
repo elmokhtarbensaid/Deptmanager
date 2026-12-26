@@ -2,14 +2,12 @@
  const frame=document.querySelector('iframe');
  // Only dedicated keys belong to this calculator. Never accept keys from a frame.
  const key='public-rides.local.v1',legacy='public-rides.session.v1';
- const themeKey='public-rides.theme.v1';
- const colors={navy:'#0c111b',obsidian:'#0f1317',ivory:'#e6e3dc'};
+ let theme=appThemes.load('public-rides.theme.v1','navy');
  function paint(name){
-  document.querySelector('meta[name="theme-color"]').content=colors[name];
-  document.body.style.background=colors[name];
+  theme=name;
+  appThemes.paint(name);
+  document.body.style.background=document.querySelector('meta[name="theme-color"]').content;
  }
- let theme='navy';
- try{const saved=localStorage.getItem(themeKey);if(Object.hasOwn(colors,saved))theme=saved}catch{}
  paint(theme);
  frame.addEventListener('load',()=>{
   const {port1,port2}=new MessageChannel();
@@ -54,6 +52,7 @@
    }
   }catch{unsaved=true;state=state||previous}
   const conflict=()=>{stale=true;send('conflict')};
+  appThemes.listen(value=>{paint(value);send('theme',{value})});
   window.addEventListener('storage',event=>{
    if(event.key===key||event.key===null)conflict();
   });
@@ -63,9 +62,9 @@
     location.replace('/rides/?release='+available.release+'&refresh='+Date.now());
     return;
    }
-   if(data.type==='theme'&&Object.hasOwn(colors,data.value)){
+   if(data.type==='theme'&&appThemes.valid(data.value)){
     paint(data.value);
-    try{localStorage.setItem(themeKey,data.value)}catch{send('themeError')}
+    if(!appThemes.save(data.value))send('themeError')
     return;
    }
    if(data.type==='backup'){showBackup(data);return}
@@ -77,7 +76,7 @@
     if(stale||localStorage.getItem(key)!==baseline)return conflict();
     if(data.type==='clear'){
      localStorage.removeItem(key);
-     localStorage.removeItem(themeKey);
+     localStorage.removeItem('public-rides.theme.v1');
      sessionStorage.removeItem(legacy);
      location.reload();return;
     }

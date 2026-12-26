@@ -29,21 +29,7 @@ function run({state,previous,unsaved,theme},port){
   return new Promise(resolve=>modal.addEventListener('close',()=>resolve(modal.returnValue==='yes'),{once:true}));
  }
  const byId=id=>document.getElementById(id);
- const picker=byId('themePicker');
- const options=picker.querySelectorAll('[data-choice]');
- function applyTheme(name){
-  document.documentElement.dataset.theme=name;
-  for(const option of options)option.setAttribute('aria-pressed',String(option.dataset.choice===name));
-  byId('openTheme').title='Theme · '+picker.querySelector('[aria-pressed=true]').textContent;
- }
- applyTheme(theme);
- byId('openTheme').onclick=()=>{picker.showModal();picker.querySelector('[aria-pressed=true]').focus()};
- byId('closeTheme').onclick=()=>picker.close();
- for(const option of options)option.onclick=()=>{
-  applyTheme(option.dataset.choice);
-  port.postMessage({type:'theme',value:option.dataset.choice});
-  picker.close();
- };
+ const applyTheme=appThemes.picker(theme,value=>port.postMessage({type:'theme',value}));
  const result=text=>byId('dataResult').textContent=text;
  const scope=(message,warn=false)=>{
   byId('scope').textContent=message;
@@ -79,6 +65,7 @@ function run({state,previous,unsaved,theme},port){
   if(msg.type==='saved'||(msg.type==='failed'&&msg.action==='save')){
    saving=Math.max(0,saving-1);saveError=msg.type==='failed';
   }
+  if(msg.type==='theme')applyTheme(msg.value);
   if(msg.type==='themeError')notifyDebt('Theme changed for this visit only.');
   if(msg.type==='conflict'){stale=true;scope(conflict,true);result(conflict)}
   if(msg.type==='failed'){

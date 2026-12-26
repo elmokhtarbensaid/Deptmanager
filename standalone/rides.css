@@ -144,7 +144,7 @@
 #rides #rideRateForm .ride-pay{border-top:1px solid var(--dm-edge)}
 #rides #rideRateForm .ride-pay-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 86px auto;gap:6px;align-items:end;padding:8px 0;border-bottom:1px solid var(--dm-edge)}
 #rides #rideRateForm .ride-pay-row button,#rides #ridePricingPreset,#rides #rideAddMethod{min-height:40px;padding:6px 10px;font-size:12px}
-#rides #rideRateForm .ride-pay-row input:disabled{opacity:.45}
+#rides #rideRateForm .ride-pay-row input:disabled{opacity:1}
 #rides #rideRateForm .ride-shared-fields>div:only-child{grid-column:1/-1}
 @container (max-width:550px){
  #rides #rideRateForm .ride-pay-row{grid-template-columns:minmax(0,1fr) minmax(76px,.58fr) auto}
@@ -239,7 +239,7 @@ h2 img{border-radius:14px;box-shadow:0 3px 9px #0005}
 button,input,select{font:inherit;border:1px solid var(--dm-edge);border-radius:9px;padding:9px 10px;background:var(--dm-bg);color:inherit;accent-color:var(--dm-accent-top)}
 button{font-size:14px;font-weight:650;cursor:pointer;background:linear-gradient(#29394e,#1c293b);box-shadow:0 2px 4px #0002}
 button.primary{background:linear-gradient(#f6da9d,#e4b767);color:#151c27;border-color:#e4bd71}
-button:disabled{opacity:.5;cursor:default}
+button:disabled{cursor:default}
 button:active{transform:translateY(1px)}
 :focus-visible{outline:2px solid #edc77e;outline-offset:1px}
 .muted,small{color:var(--dm-muted)}
@@ -275,26 +275,16 @@ dialog::backdrop{background:#030610bb}
 #confirmDelete button{min-height:42px}
 /* Appearance controls are public-page preferences. */
 #rides .controls button{min-height:44px;line-height:1.25}
-#openTheme{display:inline-flex;gap:5px;align-items:center;justify-content:center}
-#themePicker{width:min(350px,94vw);padding:14px 16px 18px}
-#themePicker h3{margin:0}
-#closeTheme{font-size:24px;background:none;border:0;box-shadow:none;padding:2px 9px}
-#themePicker [data-choice]{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin-top:10px;text-align:left}
-#themePicker [aria-pressed=true]{border-color:var(--dm-accent-top);box-shadow:inset 0 0 0 1px var(--dm-accent-top)}
-#themePicker [aria-pressed=true]::after{content:'✓';margin-left:auto;color:var(--dm-accent-top);font-size:18px}
-#themePicker [data-choice] span{width:46px;height:30px;border-radius:7px;border:1px solid #88919d66;background:linear-gradient(110deg,#0c111b 34%,#273a56 35% 68%,#ebc77e 69%)}
-#themePicker [data-choice=obsidian] span{background:linear-gradient(110deg,#0f1317 34%,#333e46 35% 68%,#f2b84b 69%)}
-#themePicker [data-choice=ivory] span{background:linear-gradient(110deg,#dedbd3 34%,#f6f3eb 35% 68%,#97602b 69%)}
 @media(max-width:740px){#rides .controls{width:100%;gap:6px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.16fr) minmax(0,.86fr)}
 #rides .controls button,#rides .controls #rideOpenRates{font-size:12px;padding:6px 4px;min-width:0}}
-@media(max-width:359px){#openTheme svg,#rideOpenRates span{display:none}}
-:root[data-theme=obsidian]{--dm-bg:#0f1317;--dm-panel:#171d23;--dm-panel2:#1e262e;--dm-edge:#2a343e;--dm-accent:#f2b84b;--dm-accent-top:#f6c86a;--dm-text:#e8edf1;--dm-muted:#8e9ba7}
+@media(max-width:359px){#rideOpenRates span{display:none}}
+:root[data-theme=obsidian]{--dm-bg:#0f1317;--dm-panel:#171d23;--dm-panel2:#1e262e;--dm-edge:#2a343e;--dm-accent:#f2b84b;--dm-accent-top:#f6c86a;--dm-text:#e8edf1;--dm-muted:#bdcad4}
 [data-theme=obsidian] body{background:var(--dm-bg);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif}
 [data-theme=obsidian] h2{font-family:Georgia,"Iowan Old Style",serif;letter-spacing:0;color:var(--dm-accent)}
 [data-theme=obsidian] #rides .ride-box{background:var(--dm-panel);box-shadow:none}
 [data-theme=obsidian] :is(button,input,select){background:var(--dm-panel2);border-radius:6px;box-shadow:none}
 [data-theme=obsidian] button.primary{background:var(--dm-accent);color:#1a1405;border-color:var(--dm-accent)}
-:root[data-theme=ivory]{color-scheme:light;--dm-bg:#e6e3dc;--dm-panel:#f1eee7;--dm-panel2:#f5f2ea;--dm-edge:#c7c2b7;--dm-text:#292e36;--dm-muted:#575c64;--dm-accent-top:#80501d}
+:root[data-theme=ivory]{color-scheme:light;--dm-bg:#e6e3dc;--dm-panel:#f1eee7;--dm-panel2:#f5f2ea;--dm-edge:#c7c2b7;--dm-text:#292e36;--dm-muted:#494d54;--dm-accent-top:#80501d}
 [data-theme=ivory] body{background:linear-gradient(#eeeae2,#dfdcd5)}
 [data-theme=ivory] #rides .ride-box{box-shadow:0 5px 14px #4631120d}
 [data-theme=ivory] :is(input,select){background:#ece9e1;border-color:#aaa598}
@@ -311,3 +301,41 @@ dialog::backdrop{background:#030610bb}
 #rideVersion button{font-size:12px;padding:7px 10px;min-height:38px}
 #rideVersion span{flex-basis:100%;color:var(--dm-text)}
 #rideVersion span:empty{display:none}
+
+/* Executive Slate */
+:root[data-theme=slate]{--dm-bg:#101923;--dm-panel:#192633;--dm-panel2:#243648;--dm-edge:#465f75;--dm-text:#f4f8fc;--dm-muted:#c1d1df;--dm-accent:#94ccff;--dm-accent-top:#addaff;--dm-accent-bottom:#82bef4;--accent:#94ccff;--border:#465f75;}
+[data-theme=slate] body{background:var(--dm-bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+[data-theme=slate] #rides .ride-box{background:var(--dm-panel);border-radius:12px;box-shadow:0 4px 14px #030c1626}
+[data-theme=slate] :is(button,input,select){background:var(--dm-panel2);box-shadow:none;border-radius:8px}
+[data-theme=slate] button.primary{background:var(--dm-accent);border-color:transparent;color:#102035}
+[data-theme=slate] #rides .ride-total{background:#122132;border-color:#466685}
+[data-theme=slate] #rides .ride-box h3{letter-spacing:-.015em;font-weight:650}
+[data-theme=slate] #status{background:var(--dm-accent);color:#102035}
+[data-theme=slate] :focus-visible{outline-color:var(--dm-accent)}
+:root[data-theme=navy]{--dm-accent:#ebc77e;--accent:#ebc77e}
+:root[data-theme=ivory]{--dm-accent:#795024}
+:root[data-theme=ivory] #rides .ride-identity-toggle input:checked+span{background:#e5c99e!important}
+@supports not selector(:has(*)){
+ html[data-theme=ivory] body #rides #rideRateForm .ride-rate-tabs button[aria-selected=true]{background:#e5c99e!important}
+}
+input::placeholder,[data-theme=ivory] input::placeholder{color:var(--dm-muted);opacity:1}
+option{background:var(--dm-panel);color:var(--dm-text)}
+#rides button:disabled{opacity:1;color:var(--dm-muted);background:var(--dm-panel2);border:1px dashed var(--dm-edge);box-shadow:none}
+#rides #rideRateForm .ride-pay-row input:disabled{opacity:1}
+#rides :is(input,select){color:var(--dm-text)}
+#rideVersion button{color:var(--dm-text)}
+#rides .ride-rate-header h3,#rides .ride-rate-header button{color:#14212e!important}
+#rides .ride-identity-toggle input:checked+span{background:var(--dm-accent-top)!important;color:#14212e!important}
+#rides .ride-identity-toggle input:focus-visible+span{outline:2px solid var(--dm-text);outline-offset:2px}
+#rides :is(.ride-unit-prefix,.ride-unit-suffix,.ride-trip-status,.ride-total span,.muted,small){color:var(--dm-muted)!important;opacity:1!important}
+#rides :is(input,select):disabled:not([type=range],[type=radio],[type=checkbox]){color:var(--dm-muted)!important;-webkit-text-fill-color:currentColor!important;opacity:1!important}
+#rides .ride-total strong,#rides .ride-trip-status strong,#rides #chargeSum{color:var(--dm-accent)!important}
+#rides .ride-total strong,#rides #multiSummary strong,#rides .ride-record strong{font-variant-numeric:tabular-nums}
+
+:root[data-theme=graphite]{--dm-bg:#181c22;--dm-panel:#282e37;--dm-panel2:#303842;--dm-edge:#566573;--dm-text:#f4f6f8;--dm-muted:#d1d8e2;--dm-accent:#9ad4d8;--dm-accent-top:#a2d5d7;--accent:#9ad4d8}
+[data-theme=graphite] body{background:linear-gradient(145deg,#303039,#15151b 55%,#162322) fixed}
+[data-theme=graphite] #rides .ride-box{background:linear-gradient(155deg,#39383f,#232329 70%);box-shadow:0 5px 14px #0004,inset 0 1px #ffffff24}
+[data-theme=graphite] button{background:linear-gradient(#304344,#202e30)}
+[data-theme=graphite] button.primary{background:linear-gradient(#a2d5d7,#85bbc0);color:#101a24;border-color:var(--dm-accent)}
+[data-theme=graphite] :focus-visible{outline-color:var(--dm-accent)}
+@media(max-width:359px){#openTheme span{display:none}}
