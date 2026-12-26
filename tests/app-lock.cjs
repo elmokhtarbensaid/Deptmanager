@@ -13,7 +13,7 @@ const document={documentElement:{dataset:{}},visibilityState:'visible',listeners
 const window={PFM_TEST_MODE:false,listeners:{},addEventListener(name,fn){this.listeners[name]=fn}};
 const localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 let now=Date.now(),timerId=0;const timers=new Map();class TestDate extends Date{static now(){return now}}
-const ctx={console,crypto:webcrypto,TextEncoder,Uint8Array,document,window,localStorage,location:{hostname:'example.test',origin:'https://example.test'},Date:TestDate,setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timers.delete(id),$:get,confirm:()=>true,auth:{},fb:{signOut:async()=>api.authChanged(null)}};
+const ctx={localUid:'test-account',console,crypto:webcrypto,TextEncoder,Uint8Array,document,window,localStorage,location:{hostname:'example.test',origin:'https://example.test'},Date:TestDate,setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timers.delete(id),$:get,confirm:()=>true,auth:{},fb:{signOut:async()=>api.authChanged(null)}};
 const api=vm.runInNewContext(block+'\nappPrivacy',{...ctx}),uid='test-account',account={uid};
 const key='financeAppUnlockV1:'+uid,financialKey='creditCardManagerDatabaseV2',preventDefault=()=>{};
 const state=s=>assert.equal(document.documentElement.dataset.appAccess,s);
