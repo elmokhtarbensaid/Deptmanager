@@ -789,7 +789,9 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const payment=!r.settlement&&fare?.base?r.quote:null;
   const footer=receiptFinePrint(r);
   if(!r.settlement&&!r.paidOn&&!r.trips&&!r.quote.splitCash)footer.push('Payment collection is not recorded in this receipt.');
-  const footerLines=footer.flatMap(s=>lines(s));
+  const noteSize=8,noteStep=10,noteInset=12,noteHeader=21;
+  const footerLines=footer.flatMap(s=>lines(s,532-2*noteInset,false,noteSize));
+  const footerHeight=footerLines.length?noteHeader+Math.min(footerLines.length,16)*noteStep:0;
   const totals=new Map();
   function addPayment(q){
    const cash=Math.round((q.splitCash||0)*100);
@@ -877,7 +879,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
     line(y+h,x,end);
    }
    const barHeight=Math.max(34,breakdown.length*13+12);
-   const closing=barHeight+8+(methodLines.length+balanceRows.length)*(leading+pad)+Math.min(footerLines.length,16)*leading+10;
+   const closing=barHeight+8+(methodLines.length+balanceRows.length)*(leading+pad)+footerHeight;
    newPage();
    for(const b of blocks){
     const head=leading*(b.fallback?.length||1)+pad+5;
@@ -917,18 +919,24 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
      text(lineText,44,y,body,true,muted);if(!i)text(value,568,y,body,true,teal,'right');y+=leading+pad;
     }
    }
-   if(y+barHeight+10+Math.min(footerLines.length,16)*leading>bottom)newPage();
+   if(y+barHeight+footerHeight>bottom)newPage();
    rect(left,y,532,barHeight,pale);
    text('TOTAL FARE',52,y+barHeight/2-7,13,true,teal);
    breakdown.forEach((s,k)=>text(s,160,y+(barHeight-breakdown.length*13)/2+k*13,10,false,muted));
    text(total,560,y+barHeight/2-10,measure(total,19,true)>125?14:19,true,teal,'right');y+=barHeight;
    let offset=0;
    while(offset<footerLines.length){
-    const room=Math.floor((bottom-y-8)/leading);
+    const room=Math.floor((bottom-y-noteHeader)/noteStep);
     if(room<1){newPage();continue}
     const count=Math.min(room,footerLines.length-offset);
-    const top=bottom-count*leading;line(top-4);
-    for(let k=0;k<count;k++)text(footerLines[offset++],left,top+k*leading,body,false,muted);
+    const x=left+noteInset,title='Fare notes';
+    text(title,x,y+8,noteSize,true,teal);
+    line(y+12,x+measure(title,noteSize,true)+6,right-noteInset);
+    y+=noteHeader;
+    for(let k=0;k<count;k++){
+     text(footerLines[offset++],x,y,noteSize,false,muted);
+     y+=noteStep;
+    }
     if(offset<footerLines.length)newPage();
    }
    for(let i=0;i<pages.length;i++){

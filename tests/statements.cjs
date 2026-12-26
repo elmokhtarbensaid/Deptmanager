@@ -759,7 +759,7 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
 }
 {
  const mileage={...finished,pricingRates:{...finished.pricingRates,minimum:20}};
- const lines=t=>rides.receiptLayout(t).flat().filter(o=>o.type==='text'&&o.size===9).map(o=>o.s);
+ const lines=t=>rides.receiptLayout(t).flat().filter(o=>o.type==='text'&&o.size===8).map(o=>o.s);
  const minimum='The minimum fare is $20.00 before extras and discounts.';
  const time='Each mile includes 1.3 minutes of travel time. Additional time is charged at $0.70 per minute.';
  assert(lines(mileage).includes(minimum)&&lines(mileage).includes(time));
@@ -834,7 +834,10 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  const all=pages.flat().map(op=>op.s);
  assert.equal(all.filter(s=>s==='TOTAL FARE').length,1);
  for(let i=1;i<=12;i++)assert.equal(all.filter(s=>s==='TRIP '+i+' TOTAL').length,1);
- assert(pages.at(-1).some(o=>o.s?.startsWith('Credit card payments')&&o.top>685));
+ const last=pages.at(-1),notes=last.find(o=>o.s==='Fare notes');
+ const bar=last.find(o=>o.type==='rect'&&o.h>=34);
+ assert(notes.bold&&notes.size===8&&notes.top===bar.top+bar.h+8);
+ assert(last.some(o=>o.s?.startsWith('Credit card payments')&&o.size===8&&o.top>notes.top&&o.top+o.size<755));
  const extras=Array.from({length:110},(_,i)=>({description:'Toll #'+i,amount:1}));
  const large=rides.replaceCharges(finished,extras);
  const longPages=rides.receiptLayout(large);
