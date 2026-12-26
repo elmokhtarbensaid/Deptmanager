@@ -476,6 +476,7 @@ function buildPdf(pages,logo=null){
   const total=money([...totals.values()].reduce((sum,c)=>sum+c,0)/100);
   const breakdown=lines([...totals].map(([name,c])=>name+' '+money(c/100)).join(' + '),260,false,10);
   const balanceRows=r.settlement||r.paidOn?paymentLog(r):payment?paymentSummary(fare,payment).slice(2+fare.savedAdjustments.length).filter(([k])=>k!=='Grand total'):[];
+  const methodLines=r.trips?lines('Payment method: '+[...totals.keys()].join(' + '),520,true):[];
   // Each trip has independent left and right columns. Measure before breaking pages.
   const blocks=trips.map((t,i)=>{
    const q=t.quote,info=[['Pickup',t.pickup],['Drop-off',t.dropoff]];
@@ -490,7 +491,8 @@ function buildPdf(pages,logo=null){
    const charges=fareChargeRows(q,t.extraCharges);
    if(q.fareType==='hourly')charges.splice(0,2,['Hourly charge ('+money(q.hourlyRate)+'/hr)',money(q.duration)]);
    charges.push(...adjustmentRows(q));
-   const fields=[['Ref: ',t.id],['Date: ',t.date],['Type: ',q.fareType==='rideshare'?'Rideshare':rideType(t)],['Payment: ',r.trips&&r.settlement?'Combined':r.trips&&!settled(t)?'Unpaid':receiptMethod(t)]];
+   const fields=[['Ref: ',t.id],['Date: ',t.date],['Type: ',q.fareType==='rideshare'?'Rideshare':rideType(t)]];
+   if(!r.trips)fields.push(['Payment: ',receiptMethod(t)]);
    const number='TRIP '+(i+1);
    const header=fields.map(([label,value])=>({label,value,w:measure(label,body)+measure(value,body,true)}));
    const used=header.reduce((s,f)=>s+f.w,measure(number,body,true));
@@ -524,7 +526,7 @@ function buildPdf(pages,logo=null){
     if(b.fallback)b.fallback.forEach((s,k)=>text(s,46,top+k*leading,body,true,teal));
     else{
      text(b.number,46,top,body,true,teal);
-     const gap=(520-b.used)/4;
+     const gap=(520-b.used)/b.header.length;
      let x=46+measure(b.number,body,true);
      for(const f of b.header){
       text('·',x+gap/2-1,top,body,true,teal);
@@ -541,7 +543,7 @@ function buildPdf(pages,logo=null){
     line(top+row.h+pad,x,end);
    }
    const barHeight=Math.max(34,breakdown.length*13+12);
-   const closing=barHeight+8+balanceRows.length*(leading+pad)+Math.min(footerLines.length,16)*leading+10;
+   const closing=barHeight+8+(methodLines.length+balanceRows.length)*(leading+pad)+Math.min(footerLines.length,16)*leading+10;
    const height=rows=>rows.reduce((h,row)=>h+row.h+pad,0);
    newPage();
    for(const b of blocks){
@@ -573,6 +575,11 @@ function buildPdf(pages,logo=null){
     y+=2;
     for(const s of b.formula){text(s,left,y,body,false,muted);y+=leading}
     y+=pad;line(y);y+=4;
+   }
+   if(methodLines.length&&y+(methodLines.length+1)*(leading+pad)>bottom)newPage();
+   for(const lineText of methodLines){
+    if(y+leading+pad>bottom)newPage();
+    text(lineText,44,y,body,true,teal);y+=leading+pad;
    }
    for(const [label,value] of balanceRows){
     if(y+leading+pad>bottom)newPage();

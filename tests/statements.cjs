@@ -629,7 +629,7 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  for(const amount of [-1,73.43,80,20.001])assert.equal(split(amount),null);
  const report={...ride,trips:deferred,quote:q};
  const lines=rides.receiptLayout(report).flat().filter(o=>o.type==='text').map(o=>o.s);
- assert.equal(lines.filter(s=>s==='Unpaid').length,7);
+ assert(!lines.includes('Payment: ')&&!lines.includes('Unpaid'));
  assert.equal(lines.filter(s=>s==='Card fee (3.5%)').length,1);
  assert.ok(lines.includes('$55.30')&&lines.includes('TOTAL FARE')&&!lines.includes('Cash rounding'));
  assert.match(Buffer.from(rides.pdf(report)).toString(),/Receipt/);
@@ -640,6 +640,13 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  const at='2026-12-26T17:00:00.000Z',settlement={at,parts:[q]};
  const paid={...report,settlement};
  const printed=rides.receiptLayout(paid).flat().filter(o=>o.type==='text').map(o=>o.s);
+ assert(!printed.includes('Combined')&&!printed.includes('Payment: '));
+ const method='Payment method: Cash + Credit card';
+ assert.equal(printed.filter(s=>s===method).length,1);
+ assert(printed.indexOf(method)<printed.findIndex(s=>s.startsWith('Cash · ')));
+ const cashLines=rides.receiptLayout({...paid,settlement:{at,parts:[rides.applyPayment(fare,'cash')]}}).flat().map(o=>o.s);
+ assert.equal(cashLines.filter(s=>s==='Payment method: Cash').length,1);
+ assert(!cashLines.includes('Payment: ')&&!cashLines.includes('Combined'));
  assert(printed.includes('Paid in full')&&!printed.includes('Unpaid'));
  assert(printed.some(t=>t.startsWith('Cash · ')&&t.includes('2026')));
  assert(printed.some(t=>t.startsWith('Credit card · ')&&t.includes('2026')));
@@ -682,10 +689,11 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(formula(timed),'90 min ÷ 60 × $60.00/hr - $9.00 discount (10%) = $81.00');
  const lines=t=>rides.receiptLayout(t).flat().filter(o=>o.type==='text').map(o=>o.s);
  const clause='Credit card payments are subject to a 3.5% processing fee, applied only to the amount paid by card.';
+ assert(lines(timed).includes('Payment: '));
  assert(lines(timed).includes(clause)&&lines(timed).includes('Hourly'));
  const trips=[finished,timed],out=lines({...ride,trips,quote:rides.combinedFare(trips)});
  assert(out.includes(clause)&&out.includes('Fare calculation: '+formula(finished))&&out.includes('Fare calculation: '+formula(timed)));
- assert(['Type: ','Mileage','Hourly','Payment: ','Trip start','Trip end'].every(label=>out.includes(label)));
+ assert(['Type: ','Mileage','Hourly','Trip start','Trip end'].every(label=>out.includes(label)));
  console.log('PASS receipt formulas, saved rates, exact card fee clause and historical fallback');
 }
 {
