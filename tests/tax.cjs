@@ -1,0 +1,35 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const app=fs.readFileSync('app1.js','utf8'),billCode=app.slice(app.indexOf('function billISO('),app.indexOf('function renderBills('));
+const ctx={window:{},TextEncoder,Intl,Date,console,data:{}};vm.createContext(ctx);
+const minimumCode=app.slice(app.indexOf('function cardMinimum('),app.indexOf('function sortedTx('));
+vm.runInContext(billCode+'\n'+minimumCode+'\n'+fs.readFileSync('app6.js','utf8'),ctx);
+const api=ctx.window.financeStatements;
+vm.runInContext(fs.readFileSync('tax.js','utf8'),ctx);
+const {sources,calculate,defaults,report}=ctx.window.taxTest;
+const date='2026-05-01',paid={[date]:true};
+ctx.data={incomes:[{source:'Uber',amount:70000,date},{source:'Lyft',amount:29000,date},{source:'Other',amount:1000,date},{source:'Future',amount:500,date:'2026-12-30'}],
+ bills:[{id:'r',category:'business',name:'Rental',frequency:'once',start:date,paid,amount:425,reimbursements:{[date]:[{date,amount:25}]}},{id:'p',category:'personal',name:'Rent',frequency:'once',start:date,paid,amount:2000}],
+ privateRides:[{settledAt:date,settlement:{at:date+'T12:00:00Z',parts:[{total:500},{total:500}]}},{settledAt:date},{quote:{total:200}}]};
+const src=sources(ctx.data,'2026-12-26');
+assert.equal(src.rides.length,1);assert.equal(src.rides[0].amount,1000);
+assert.equal(src.bills.length,1);assert.equal(src.bills[0].amount,400);
+const s=defaults(src,{status:'joint',fees:10000,owned:'miles',ownedH1:1000,ownedH2:1000,rental:'actual',bill_r:'rental',bill_r_pct:50,future:2000});
+const r=calculate(src,s);
+assert.equal(r.receipts,100000);assert.equal(r.costs,1685);assert.equal(r.profit,98315);
+assert.equal(calculate(src,{...s,rental:'miles'}).costs,1485);
+assert.equal(calculate(src,s,true).receipts,102000);
+assert.equal(calculate(src,{...s,income_Other:'no'}).receipts,99000);
+const empty={groups:[],bills:[],rides:[]};
+const calc=x=>calculate(empty,defaults(empty,{status:'joint',...x}));
+assert.equal(calc({extra:400}).se,0);
+assert.equal(calc({extra:100000}).se,14129.55);
+assert.equal(calc({wages:100000}).fed,7640);
+assert.equal(calc({wages:100000,dependents:2}).ga,2994);
+assert.equal(calc({wages:30000,children:2}).refundable,3400);
+assert.equal(calc({wages:100000,paid:9000}).due,3493);
+assert.equal(calc({wages:100000,paid:9000}).refund,1360);
+assert.equal(calc({extra:100000,qbi:'auto'}).taxable,48588.18);
+const pdf=report(src,s,r,false);
+assert.ok(Buffer.from(pdf).toString().startsWith('%PDF'));
+if(process.env.TEST_PDF)fs.writeFileSync(process.env.TEST_PDF,pdf);
+console.log('Tax calculations, deposit reconciliation, receipts, deductions and PDF passed');

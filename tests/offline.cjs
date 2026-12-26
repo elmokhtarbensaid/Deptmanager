@@ -49,7 +49,7 @@ function worker(path){
   assert.match(text,/Personal Finance Manager/);
   const menu=text.split('<nav id="mainNav"')[1].split('</nav>')[0];
   const tabs=[...menu.matchAll(/data-tab="([^"]+)">([\s\S]*?)<\/button>/g)];
-  assert.equal(tabs.length,9);
+  assert.equal(tabs.length,10);
   for(const [,id,body] of tabs){
    assert.match(body,/<svg [^>]*stroke="currentColor"[^>]*>.*<path .*<\/svg>/,id);
    assert.doesNotMatch(body,/https?:|href=/,id);
