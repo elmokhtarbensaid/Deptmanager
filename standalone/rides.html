@@ -70,22 +70,22 @@
                 <div class="ride-tier" id="rideTier1">
                   <div class="ride-tier-head"><strong>Tier 1</strong><span class="muted">From 0 mi</span></div>
                   <div class="ride-tier-distance"><label for="rideFirstLimit">Up to (mi)</label><input id="rideFirstLimit" aria-label="Tier 1 distance limit in miles; above 40 is unlimited" name="firstLimit" type="text" inputmode="decimal" value="10" required></div>
-                  <div class="ride-tier-rate"><label for="rideFirstRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="First bracket rate per mile" id="rideFirstRate" name="mile" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                  <div class="ride-tier-rate"><label for="rideFirstRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="First bracket rate per mile" id="rideFirstRate" name="mile" type="number" inputmode="decimal" min="2" max="100000" step=".01" required></span></div>
                   <div class="ride-tier-slider"><span class="muted">0</span><input id="rideFirstSlider" type="range" min="0" max="41" step="1" value="10" aria-label="Tier 1 maximum distance"><span class="muted">40+ ∞</span></div>
                 </div>
                 <div class="ride-tier" id="rideTier2">
                   <div class="ride-tier-head"><strong>Tier 2</strong><span class="muted" id="rideSecondMileageFrom">Over 10 mi</span></div>
                   <div class="ride-tier-distance"><label for="rideSecondLimit">Up to (mi)</label><input id="rideSecondLimit" aria-label="Tier 2 distance limit in miles; above 100 is unlimited" name="secondLimit" type="text" inputmode="decimal" value="30" required></div>
-                  <div class="ride-tier-rate"><label for="rideSecondRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Second bracket rate per mile" id="rideSecondRate" name="secondRate" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                  <div class="ride-tier-rate"><label for="rideSecondRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Second bracket rate per mile" id="rideSecondRate" name="secondRate" type="number" inputmode="decimal" min="2" max="100000" step=".01" required></span></div>
                   <div class="ride-tier-slider"><span class="muted">Min</span><input id="rideSecondSlider" type="range" min="11" max="101" step="1" value="30" aria-label="Tier 2 maximum distance"><span class="muted">100+ ∞</span></div>
                 </div>
                 <div class="ride-tier" id="rideTier3">
                   <div class="ride-tier-head"><strong>Tier 3</strong><span class="muted" id="rideThirdMileageFrom">Over 30 mi</span></div>
                   <div class="ride-tier-distance"><span class="muted">Up to</span><strong class="ride-tier-infinity">Unlimited</strong></div>
-                  <div class="ride-tier-rate"><label for="rideThirdRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Third bracket rate per mile" id="rideThirdRate" name="thirdRate" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></div>
+                  <div class="ride-tier-rate"><label for="rideThirdRate">Rate per mile</label><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input aria-label="Third bracket rate per mile" id="rideThirdRate" name="thirdRate" type="number" inputmode="decimal" min="2" max="100000" step=".01" required></span></div>
                 </div>
               </div>
-              <p class="muted ride-setting-note">Progressive pricing. Each rate applies only to miles within its tier. Minimum fare before extras. ∞ = unlimited.</p>
+              <p class="muted ride-setting-note">Progressive pricing. Each rate applies only to miles within its tier. Minimum rate $2.00/mi before discounts. Minimum fare before extras. ∞ = unlimited.</p>
             </section>
             <section class="ride-setting-group" aria-labelledby="rideTravelTimeHeading">
               <div class="ride-setting-heading"><h4 id="rideTravelTimeHeading">Travel Time Adjustment</h4><label class="ride-travel-toggle"><input type="checkbox" name="travelEnabled" aria-label="Enable Travel Time Adjustment for mileage fares" checked> Enabled</label></div>
@@ -177,5 +177,5 @@
     <div id="rideList"></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 270</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 271</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

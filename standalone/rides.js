@@ -624,18 +624,22 @@ function buildPdf(pages,logo=null){
   const n=Math.round(minutes);
   return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  }
- // Target gross passenger time at 5 mi / 15 min, 20 mi / 45 min and 40 mi / 75 min.
+ // Target $80 per passenger hour with a $2 floor on each progressive mileage tier.
+ const minimumMileageRate=2;
  // Only resolve new quote settings here. Saved rides use their own pricing snapshots.
  function targetRates(){
   return {base:2,minute:0,minimum:14,mile:2.40,hourlyRate:80,
-   mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:2.18,thirdRate:1.86},
+   mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:2.18,thirdRate:minimumMileageRate},
    travelTime:{...DEFAULT_TRAVEL_TIME}};
  }
  function quoteRates(saved){
   const b=saved?.mileageBrackets;
   const previous=!saved?.pricingRevision&&saved?.base===15&&saved.minimum===35&&saved.mile===4&&
    b?.firstLimit===5&&b.secondLimit===20&&b.secondRate===3&&b.thirdRate===2;
-  if(b?.progressive&&!previous)return saved;
+  if(b?.progressive&&!previous){
+   const floor=rate=>Math.max(minimumMileageRate,rate);
+   return {...saved,mile:floor(saved.mile),mileageBrackets:{...b,secondRate:floor(b.secondRate),thirdRate:floor(b.thirdRate)}};
+  }
   return {business:'',...saved,...targetRates()};
  }
  window.rideQuotes={quoteRates,singleRide,reopenRide,deferredQuote,paymentSummary,combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
@@ -1061,7 +1065,7 @@ function buildPdf(pages,logo=null){
   r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
   if(!r.driver||r.identityMode==='company'&&!r.business){notifyDebt('Enter the driver name and company name if applicable.','error');return}
   r.paymentMethods=readMethods();if(!r.paymentMethods)return;
-  r.pricingRevision=270;
+  r.pricingRevision=271;
   if(savePatch({rideRates:r})){clearBooking();rateDialog.close()}
  });
  quoteForm.addEventListener('input',()=>{clearBooking();updateQuote()});
