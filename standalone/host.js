@@ -13,6 +13,19 @@
   const {port1,port2}=new MessageChannel();
   const send=(type,extra={})=>port1.postMessage({type,...extra});
   const installed=/* RELEASE */;
+  async function prepareOffline(){
+   try{
+    if(!('serviceWorker' in navigator))throw Error();
+    const reg=await navigator.serviceWorker.register('/rides/offline.js',{scope:'/rides/',updateViaCache:'none'});
+    const worker=reg.installing||reg.waiting||reg.active;
+    if(!worker)throw Error();
+    const report=()=>{
+     if(worker.state==='activated')send('offlineReady');
+     if(worker.state==='redundant')send('offlineFailed');
+    };
+    worker.addEventListener('statechange',report);report();
+   }catch{send('offlineFailed')}
+  }
   let available=null,pending=null;
   async function check(manual=false){
    try{
@@ -35,7 +48,7 @@
   }
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
   window.addEventListener('pageshow',e=>{if(e.persisted)check()});
-  window.addEventListener('online',()=>check());
+  window.addEventListener('online',()=>{prepareOffline();check()});
   let baseline=null,state=null,unsaved=false,stale=false,previous=null;
   try{previous=JSON.parse(sessionStorage.getItem(legacy))}catch{}
   try{
@@ -92,6 +105,7 @@
   };
   frame.contentWindow.postMessage('init','*',[port2]);
   send('load',{state,previous,unsaved,theme});
+  prepareOffline();
   check();
  },{once:true});
  frame.srcdoc=/* DOCUMENT */;

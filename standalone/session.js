@@ -38,6 +38,8 @@ function run({state,previous,unsaved,theme},port){
  const footer=byId('rideVersion'),update=document.createElement('button'),info=document.createElement('span');
  update.type='button';update.id='checkUpdate';update.textContent='Check for updates';
  info.setAttribute('role','status');footer.append(update,info);
+ const offlineStatus=document.createElement('span');
+ offlineStatus.setAttribute('role','status');footer.append(offlineStatus);
  let newBuild=null,saving=0,saveError=unsaved;
  update.onclick=async()=>{
   if(!newBuild){
@@ -54,6 +56,8 @@ function run({state,previous,unsaved,theme},port){
  const ready=()=>scope(previous?'Previous tab data also found. Export it in Data & backup.':'Rides and settings save automatically in this browser.',!!previous);
  if(unsaved)scope(warning,true);else ready();
  port.onmessage=({data:msg})=>{
+  if(msg.type==='offlineReady')offlineStatus.textContent='Ready for offline use';
+  if(msg.type==='offlineFailed')offlineStatus.textContent='Offline setup unavailable. Reopen online to try again.';
   if(msg.type==='version'){
    const changed=msg.build!==newBuild;
    newBuild=msg.build;update.disabled=false;

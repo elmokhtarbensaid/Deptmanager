@@ -7,16 +7,18 @@ const child=themes+read('session.js').replace('/* CALCULATOR */',()=>read('rides
 const doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><style>'+read('rides.css')+read('../themes.css')+'</style><body>'+read('rides.html').replace('LOGO_SRC',logo)+'<script>'+child+'</script></body></html>';
 const build=read('rides.html').match(/id="rideVersion">[^<]*Build ([0-9.]+)</)?.[1];
 if(!build)throw Error('Missing public build number');
-const release=createHash('sha256').update(doc).update(read('host.js')).update(read('build.mjs')).digest('hex').slice(0,20);
+const release=createHash('sha256').update(doc).update(read('offline.js')).update(read('host.js')).update(read('build.mjs')).digest('hex').slice(0,20);
 const host=themes+read('host.js').replace('/* RELEASE */',JSON.stringify(release)).replace('/* DOCUMENT */',()=>JSON.stringify(doc).replaceAll('<','\\u003c'));
 const hash=s=>"'sha256-"+createHash('sha256').update(s).digest('base64')+"'";
-const policy="default-src 'none'; script-src "+hash(host)+" "+hash(child)+"; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; connect-src 'self'; object-src 'none'";
+const policy="default-src 'none'; script-src "+hash(host)+" "+hash(child)+"; style-src 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; connect-src 'self'; object-src 'none'";
 mkdirSync('public/rides',{recursive:true});
+writeFileSync('public/rides/offline.js',read('offline.js').replace('/* RELEASE */',JSON.stringify(release)));
 writeFileSync('public/rides/version.json',JSON.stringify({release,build}));
 writeFileSync('public/rides/icon.png',Buffer.from(read('logo.b64'),'base64'));
 writeFileSync('public/rides/index.html',`<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
+<meta name="rides-release" content="${release}">
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0c111b">
 <link rel="icon" type="image/png" href="./mark.png?v=3"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=3"><link rel="manifest" href="./manifest.webmanifest?v=3"><meta name="apple-mobile-web-app-title" content="Private Luxury Ride">
 <title>Private Luxury Ride</title><style>body{margin:0;background:#0c111b}iframe{width:100%;height:100%;position:fixed;inset:0;border:0}#receiptViewer{box-sizing:border-box;width:min(100%,740px);height:100vh;height:100dvh;max-height:100dvh;max-width:100%;margin:auto;background:#101925;color:#f1f3f8;padding:0;border:0;font:15px system-ui,sans-serif}

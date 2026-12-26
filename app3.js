@@ -437,6 +437,7 @@ const appPrivacy=(()=>{
   function offlinePolicy(message){
     offline=true;policyReady=false;
     if(state==='pending'){
+      if(localUid&&localUid!==activeUid){$('#appPrivacyCurtain').textContent='Reconnect to load this account’s records.';return}
       if(record())lock();
       else if(activeUid&&cachedUnlockedPolicy())open();
       else $('#appPrivacyCurtain').textContent=message;
@@ -453,6 +454,9 @@ const appPrivacy=(()=>{
     refreshSettings();
   }
   async function startPolicy(uid,generation,explicit,wasOpen){
+    const fallback=setTimeout(()=>{
+      if(activeUid===uid&&generation===policyGeneration&&state==='pending')offlinePolicy('Reconnect to check your account lock.');
+    },4500);
     try{
       let p=policyValue(await fb.getDocFromServer(lockRef(uid)));
       if(activeUid!==uid||generation!==policyGeneration)return;
@@ -468,13 +472,14 @@ const appPrivacy=(()=>{
       }
       if(activeUid!==uid||generation!==policyGeneration)return;
       const changed=cachePolicy(p);offline=false;policyReady=true;
-      if((explicit||wasOpen&&!changed)||!record())open();else lock();
+      if((explicit||(wasOpen||state==='open')&&!changed)||!record())open();else lock();
       policyListener=fb.onSnapshot(lockRef(uid),{includeMetadataChanges:true},snap=>{
         if(generation!==policyGeneration||activeUid!==uid||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
         try{const value=policyValue(snap);if(!value&&policyRevision>0)throw Error('Account lock unexpectedly missing');receivePolicy(value)}
         catch{offlinePolicy('Unable to verify account lock. Reconnect and reload.')}
       },()=>{if(generation===policyGeneration&&activeUid===uid)offlinePolicy('Unable to sync account lock. Reconnect and reload.')});
     }catch{if(activeUid===uid&&generation===policyGeneration)offlinePolicy('Unable to check account lock. Reconnect and reload.')}
+    finally{clearTimeout(fallback)}
   }
   function authChanged(next){
     const previous=activeUid,first=!authSeen,explicit=signInAttempt,wasOpen=state==='open'&&previous===next?.uid;
@@ -497,6 +502,7 @@ const appPrivacy=(()=>{
   function unavailable(){
     stopPolicy();
     activeUid=read(sessionKey);offline=true;
+    if(localUid&&localUid!==activeUid)return requireLogin('Reconnect to sign in to the account for these records.');
     if(activeUid&&record())lock();
     else if(activeUid&&(!syncEnabled()&&window.PFM_TEST_MODE||cachedUnlockedPolicy()))open();
     else if(activeUid){setState('pending');$('#appPrivacyCurtain').textContent='Reconnect to check your account lock.'}
@@ -702,17 +708,37 @@ const appPrivacy=(()=>{
 if(window.PFM_TEST_MODE&&!localStorage.getItem(LOCAL_KEY))localStorage.setItem(LOCAL_KEY,JSON.stringify(window.PFM_TEST_DATA||DEFAULT));
 loadLocalOrStarter();
 ['payoffFrequency','customPayment','firstPaymentDate'].forEach(id=>document.getElementById(id).addEventListener('change',saveFinanceSettings));
-(async function startCloudClient(){
+let cloudStarting=false;
+async function startCloudClient(){
   if(window.PFM_TEST_MODE){appPrivacy.authChanged({uid:'isolated-test-only'});document.getElementById('accountBtn').disabled=true;document.getElementById('appLockSettingsBtn').disabled=true;setStatus('TEST COPY — local records only; no Firebase connection.',true);return;}
+  if(cloudStarting||auth)return;
+  let localShown=false;
+  function showLocal(){
+    if(localShown)return;
+    localShown=true;
+    appPrivacy.unavailable();
+    setStatus('Offline · Changes stay on this device. Use Sync Now after reconnecting.',false);
+  }
+  if(navigator.onLine===false){showLocal();return}
+  cloudStarting=true;
+  // A captive portal can leave module loading or auth pending indefinitely.
+  const fallback=setTimeout(showLocal,4500);
   try{
     const root="https://www.gstatic.com/firebasejs/13.5.1/";
     const [app,authApi,firestore]=await Promise.all([import(root+"firebase-app.js"),import(root+"firebase-auth.js"),import(root+"firebase-firestore.js")]);
     fb={...authApi,...firestore};const instance=app.initializeApp(FIREBASE_CONFIG);auth=fb.getAuth(instance);db=fb.getFirestore(instance);
     fb.onAuthStateChanged(auth,async next=>{
+      clearTimeout(fallback);
       clearTimeout(saveTimer);if(channel){channel();channel=null}
       user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged(next);$("#syncNowBtn").style.display=user?"inline-flex":"none";
       if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}
       else{$("#accountBtn").textContent="Sign In / Create Account";$("#accountStatus").textContent="Cloud sync: not signed in";setStatus("Cloud sync: not signed in",false)}
-    });
-  }catch(error){console.error(error);appPrivacy.unavailable();setStatus("Firebase unavailable — local records remain available.",false)}
-})();
+    },()=>{clearTimeout(fallback);showLocal()});
+  }catch(error){clearTimeout(fallback);console.error(error);showLocal()}
+  finally{cloudStarting=false}
+}
+window.addEventListener('online',()=>{
+  if(!auth)startCloudClient();
+  else if(user&&!cloudReady&&!loadingCloud&&!cloudConflict)loadCloud();
+});
+startCloudClient();
