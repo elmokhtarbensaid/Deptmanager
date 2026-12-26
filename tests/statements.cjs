@@ -556,7 +556,7 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(top('Pickup'),top('Trip end'));
  assert.equal(top('Drop-off'),top('Duration'));
  assert.equal(top('Trip start'),ops.find(o=>o.s.startsWith('Hourly charge')).top);
- assert.equal(ops.find(o=>o.s==='TRIP 1 TOTAL').x,40);
+ assert.equal(ops.find(o=>o.s==='TRIP 1 TOTAL').x,320);
  assert.ok(top('TRIP 1 TOTAL')>top('Trip start'));
  for(const label of ['Trip start','Trip end','Trip duration','Hourly rate']){
   assert.ok(rides.documentRows(complete).some(row=>row[0]===label));

@@ -824,16 +824,16 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    const header=fields.map(([label,value])=>({label,value,w:measure(label,body)+measure(value,body,true)}));
    const used=header.reduce((s,f)=>s+f.w,measure(number,body,true));
    const fallback=used>472?lines(number+'   ·   '+fields.map(f=>f.join('')).join('   ·   '),518,true):null;
-   // Leave the extra field on the right so the total can fill the last left slot.
-   const fieldsByColumn=[...info,...charges],mid=Math.floor(fieldsByColumn.length/2);
+   // Leave the extra field on the left so the total can fill the last right slot.
+   const fieldsByColumn=[...info,...charges],mid=Math.ceil(fieldsByColumn.length/2);
    function cell(index){
     const [k,v]=fieldsByColumn[index],detail=index<info.length;
     const keys=lines(k,detail?78:184,detail),values=lines(v,detail?166:64);
     return {keys,values,detail,h:Math.max(keys.length,values.length)*leading};
    }
-   const rows=fieldsByColumn.slice(mid).map((_,i)=>{
-    const l=i<mid?cell(i):null,r=cell(mid+i);
-    return {l,r,h:Math.max(l?.h||0,r.h)};
+   const rows=fieldsByColumn.slice(0,mid).map((_,i)=>{
+    const l=cell(i),r=mid+i<fieldsByColumn.length?cell(mid+i):null;
+    return {l,r,h:Math.max(l.h,r?.h||0)};
    });
    return {number,header,used,fallback,rows,
     formula:lines('Fare calculation: '+fareCalculation(t)),amount:money(t.quote.total)};
@@ -882,8 +882,8 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
    for(const b of blocks){
     const head=leading*(b.fallback?.length||1)+pad+5;
     const rows=b.rows.slice();
-    if(rows.at(-1).l)rows.push({h:0});
-    const height=row=>Math.max(row.h+pad,row.l?0:19);
+    if(rows.at(-1).r)rows.push({h:0});
+    const height=row=>Math.max(row.h+pad,row.r?0:19);
     const tail=b.formula.length*leading+pad+6;
     const h=head+rows.reduce((sum,row)=>sum+height(row),0)+tail;
     const reserve=b===blocks.at(-1)?closing:0;
@@ -892,13 +892,13 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
     banner(b);
     for(const row of rows){
      const size=height(row);
-     if(y+size+(row.l?0:tail)>bottom){newPage();banner(b)}
+     if(y+size+(row.r?0:tail)>bottom){newPage();banner(b)}
      if(row.l)draw(row.l,left,304,size);
-     else{
-      text(b.number+' TOTAL',left,y+3,10,true,teal);
-      text(b.amount,304,y+2,11,true,teal,'right');
-     }
      if(row.r)draw(row.r,320,right,size);
+     else{
+      text(b.number+' TOTAL',320,y+3,10,true,teal);
+      text(b.amount,right,y+2,11,true,teal,'right');
+     }
      y+=size;
     }
     y+=2;
