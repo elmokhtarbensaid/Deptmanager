@@ -942,8 +942,10 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
  const defaultHourlyRate=120;
  // Only resolve new quote settings here. Saved rides use their own pricing snapshots.
  function targetRates(){
-  return {base:2,minute:0,minimum:14,mile:2.40,hourlyRate:defaultHourlyRate,
-   mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:2.18,thirdRate:2},
+  // At 5 mi/15 min, 20 mi/45 min and 40 mi/75 min, subtract the $2 base and
+  // time surcharge from $2/min. Cumulative mileage charges are $22.05, $74.70 and $131.90.
+  return {base:2,minute:0,minimum:14,mile:4.41,hourlyRate:defaultHourlyRate,
+   mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:3.51,thirdRate:2.86},
    travelTime:{...DEFAULT_TRAVEL_TIME}};
  }
  function quoteRates(saved){
@@ -951,7 +953,14 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const previous=!saved?.pricingRevision&&saved?.base===15&&saved.minimum===35&&saved.mile===4&&
    b?.firstLimit===5&&b.secondLimit===20&&b.secondRate===3&&b.thirdRate===2;
   if(b?.progressive&&!previous){
-   // Respect all mileage choices and subsequent hourly edits.
+   // Upgrade the earlier presets without overwriting custom tiers or saved trip snapshots.
+   const time=saved.travelTime??DEFAULT_TRAVEL_TIME;
+   if((saved.pricingRevision??0)<273&&saved.base===2&&saved.minimum===14&&saved.mile===2.4&&
+      b.firstLimit===5&&b.secondLimit===20&&b.secondRate===2.18&&[1.86,2].includes(b.thirdRate)&&
+      time.enabled&&time.includedMinutesPerMile===1.3&&time.ratePerMinute===0.70){
+    const preset=targetRates();
+    saved={...saved,mile:preset.mile,mileageBrackets:preset.mileageBrackets};
+   }
    if((saved.pricingRevision??0)<272&&(saved.hourlyRate??0)<defaultHourlyRate)
     return {...saved,hourlyRate:defaultHourlyRate};
    return saved;
@@ -1381,7 +1390,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
   if(!r.driver||r.identityMode==='company'&&!r.business){notifyDebt('Enter the driver name and company name if applicable.','error');return}
   r.paymentMethods=readMethods();if(!r.paymentMethods)return;
-  r.pricingRevision=272;
+  r.pricingRevision=273;
   if(savePatch({rideRates:r})){clearBooking();rateDialog.close()}
  });
  quoteForm.addEventListener('input',()=>{clearBooking();updateQuote()});
