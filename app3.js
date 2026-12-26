@@ -107,7 +107,12 @@ function validateFinancialData(state){
    }else if(fare.adjustmentRule!=null||!fareValue(fare.discountPercent)||fare.discountPercent>100||!fareValue(fare.discountAmount)||cents(fare.discountAmount)!==Math.round(gross*cents(fare.discountPercent)/10000))throw Error('Invalid ride discount.');
   }else if(fare.adjustmentRule!=null||fare.discountAmount!=null||fare.discountPercent!=null||fare.adjustmentAmount!=null||fare.adjustmentPercent!=null)throw Error('Invalid legacy ride discount.');
 
-  const q=r.quote,subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0)+Math.round((q.adjustmentAmount??-(q.discountAmount||0))*100)+Math.round((q.travelTimeAdjustment??0)*100);
+  validateRideCharge(r.quote);
+ }
+ function validateRideCharge(q){
+  const cents=n=>Math.round(n*100);
+  if(!q||!['base','distance','duration','extra','minimumAdjustment','total'].every(k=>fareValue(q[k])))throw Error('Invalid payment amount.');
+  const subtotal=['base','distance','duration','extra','minimumAdjustment'].reduce((s,k)=>s+Math.round(q[k]*100),0)+Math.round((q.adjustmentAmount??-(q.discountAmount||0))*100)+Math.round((q.travelTimeAdjustment??0)*100);
   if(!Number.isSafeInteger(subtotal)||subtotal<0)throw Error('Invalid ride subtotal.');
   let adjustment=0;
   if(q.method!=null){
@@ -126,6 +131,32 @@ function validateFinancialData(state){
    adjustment=fee+rounding+custom;
   }
   if(Math.round(q.total*100)!==subtotal+adjustment)throw Error('Invalid ride total. Original records are protected.');
+  return subtotal;
+ }
+ const arrangements=new Map();
+ for(const r of state.privateRides||[]){
+  if(r.settledAt!=null&&(typeof r.settledAt!=='string'||!Number.isFinite(Date.parse(r.settledAt))||new Date(r.settledAt).toISOString()!==r.settledAt||!r.dropoff.trim()||r.dropoffAtEnd&&!r.tripTiming?.endedAt))throw Error('Invalid payment timestamp or incomplete ride.');
+  if(r.arrangementId!=null){
+   if(typeof r.arrangementId!=='string'||!/^M-[A-Z0-9]+-[A-Z0-9]{1,8}$/.test(r.arrangementId)||!r.customer.trim()||r.paidOn||r.cardPayment||r.quote.method!=null||r.quote.methodLabel!=='Pay later')throw Error('Invalid multi-trip ride.');
+   if(!arrangements.has(r.arrangementId))arrangements.set(r.arrangementId,[]);
+   arrangements.get(r.arrangementId).push(r);
+  }else if(r.settlement!=null||r.settledAt!=null){
+   const saved=r.settlement;
+   if(!r.settledAt||saved?.at!==r.settledAt||!Array.isArray(saved.parts)||saved.parts.length!==1||!r.quote.method||Object.keys({...saved.parts[0],...r.quote}).some(k=>saved.parts[0][k]!==r.quote[k]))throw Error('Invalid single trip receipt.');
+   if(saved.originalQuote&&validateRideCharge(saved.originalQuote)!==validateRideCharge(r.quote))throw Error('Invalid original fare.');
+  }
+ }
+ for(const trips of arrangements.values()){
+  const first=trips[0],receipts=trips.filter(t=>t.settlement!=null);
+  if(trips.some(t=>t.settledAt!==first.settledAt||t.customer!==first.customer||t.email!==first.email||t.phone!==first.phone))throw Error('Inconsistent arrangement.');
+  if(!first.settledAt&&!receipts.length)continue;
+  const saved=receipts[0]?.settlement;
+  if(!first.settledAt||trips.length<2||receipts.length!==1||saved.at!==first.settledAt||!Array.isArray(saved.parts)||!saved.parts.length)throw Error('Invalid combined receipt.');
+  const paid=saved.parts.reduce((sum,q)=>{
+   if(!q?.method||q.splitCash||saved.parts.length>1&&q.method==='cash')throw Error('Invalid payment split.');
+   return sum+validateRideCharge(q);
+  },0);
+  if(paid!==trips.reduce((sum,t)=>sum+Math.round(t.quote.total*100),0))throw Error('Incomplete arrangement payment.');
  }
  if(state.maximumDailyIncome!=null&&(!Number.isFinite(state.maximumDailyIncome)||state.maximumDailyIncome<0))throw Error('Invalid maximum daily income. Original records are protected.');
  for(const c of state.cards){if(!c||typeof c!=='object'||c.transactions!=null&&!Array.isArray(c.transactions))throw Error('Invalid card transactions.');for(const t of c.transactions||[])if(!t||!billDateValid(t.date)||t.amount==null||!Number.isFinite(Number(t.amount))||Number(t.amount)<0)throw Error('Invalid credit card transaction; original record protected.')}

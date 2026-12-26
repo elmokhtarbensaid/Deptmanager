@@ -7,10 +7,12 @@
 #rides #multiDialog::backdrop{background:#02060bbb}
 #rides .multiBody{overflow:auto;overscroll-behavior:contain;min-height:90px;padding:3px}
 #rides #multiDialog .ride-grid,#rides #returnRideCustomer{margin:10px 0}
-#rides #multiTrips label{display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:10px;padding:12px 0;border-top:1px solid var(--dm-edge,#424951);overflow-wrap:anywhere;cursor:pointer}
-#rides #multiTrips input{width:20px;height:20px;margin:0}
-#rides #multiTrips small{display:block;font-size:13px;margin-top:4px}
-#rides .multiFoot{overflow-y:auto;max-height:55dvh;border-top:1px solid var(--dm-edge,#424951);padding:10px 0}
+#rides .arrangement{padding:12px;border:1px solid var(--dm-edge,#424951);border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
+#rides .arrangement .ride-record{padding-inline:0}
+#rides #paymentParts>div{border-top:1px solid var(--dm-edge,#424951);padding:8px 0;display:grid;gap:6px}
+#rides #multiDialog .multiBody{padding-bottom:16px;overflow-wrap:anywhere}
+#rides #rideList .ride-history{margin-top:16px}
+#rides #rideList .ride-actions button:only-child,#rides [data-ride="collect"]{grid-column:1/-1}
 #rides #multiSummary{font-size:13px;margin:10px 0;line-height:1.6}
 #rides #multiSummary div:last-child{font-size:16px;font-weight:700}
 #rides #multiPdf{width:100%}

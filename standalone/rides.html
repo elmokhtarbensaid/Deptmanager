@@ -147,6 +147,8 @@
       <h3>Confirm ride</h3>
       <div id="rideAcceptedAmount" class="ride-total"></div>
       <form id="rideBookingForm">
+        <label>Booking type<select id="rideKind"><option value="single">Single trip</option><option value="multi">Multi-trip arrangement</option></select></label>
+        <label hidden>Arrangement<select id="rideGroup"></select></label>
         <label hidden id="returnRideCustomer">Returning customer<select id="rideCustomerPicker"></select></label>
         <div class="ride-grid">
           <label>Pickup address or business name<input name="pickup" pattern=".*\S.*" maxlength="200" required autocomplete="off"></label>
@@ -158,27 +160,22 @@
         <div class="ride-actions"><button type="button" id="rideCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save ride</button><button type="submit" id="rideStartNow" class="primary" hidden>Start Trip</button></div>
       </form>
     </div>
-    <div class="ride-box ride-history"><div class="multiBar"><h3>Saved rides</h3><button type="button" class="secondary" id="multiOpen">Multi-trip receipt</button></div>
     <dialog id="multiDialog" aria-labelledby="multiTitle">
-      <div class="multiBar"><h3 id="multiTitle">Multi-trip receipt</h3><button class="secondary" type="button" id="multiClose">Close</button></div>
+      <div class="multiBar"><h3 id="multiTitle">Payment</h3><button class="secondary" type="button" id="multiClose">Close</button></div>
       <div class="multiBody">
-        <label>Customer<select id="multiCustomer"></select></label>
-        <div class="ride-grid">
-          <label>From<input type="date" id="multiFrom"></label>
-          <label>Through<input type="date" id="multiThrough"></label>
+        <p id="multiInfo"></p>
+        <div id="moveFields"><label>Arrangement<select id="moveGroup"></select></label><label>Customer name<input id="moveName" maxlength="100"></label></div>
+        <div id="paymentFields">
+          <div id="paymentParts"></div>
+          <button type="button" class="secondary" id="addPart">+ Split payment</button>
+          <div id="multiSummary" aria-live="polite"></div>
+          <p class="muted">Confirm only after receiving the full amount. This saves the current date and time and locks the trips. No money is transferred.</p>
         </div>
-        <div class="multiBar"><strong>Completed trips</strong><button type="button" class="secondary" id="multiAll">Select all</button></div>
-        <div id="multiTrips"></div>
-      </div>
-      <div class="multiFoot">
-        <label hidden>Payment for unpaid balance<select id="multiMethod"></select></label>
-        <label hidden>Cash paid ($)<input id="multiCash" type="number" min=".01" step=".01" inputmode="decimal" placeholder="0.00"></label>
-        <div id="multiSummary" aria-live="polite"></div>
-        <button class="primary" type="button" id="multiPdf" disabled>Generate PDF</button>
+        <button class="primary" type="button" id="multiPdf"></button>
       </div>
     </dialog>
-    <div id="rideList"></div></div>
+    <div id="rideList"></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 266</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 267</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>

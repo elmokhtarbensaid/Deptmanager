@@ -637,7 +637,21 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  for(const change of [{customer:'Other'},{email:'other@example.com'},{tripTiming:{startedAt:start}},{dropoff:''}]){
   assert.equal(rides.combinedFare([trips[0],{...trips[1],...change}]),null);
  }
- console.log('PASS combined receipts and one fee on the card balance after cash');
+ const at='2026-12-26T17:00:00.000Z',settlement={at,parts:[q]};
+ const paid={...report,settlement};
+ const printed=rides.receiptLayout(paid).flat().filter(o=>o.type==='text').map(o=>o.s);
+ assert(printed.includes('Paid in full')&&!printed.includes('Unpaid'));
+ assert(printed.some(t=>t.startsWith('Cash · ')&&t.includes('2026')));
+ assert(printed.some(t=>t.startsWith('Credit card · ')&&t.includes('2026')));
+ assert(printed.includes('$75.30')&&printed.includes('$0.00'));
+ const saved={...deferred[0],arrangementId:'M-TEST-1',settledAt:at,settlement};
+ assert(!rides.editableRide(saved));
+ const open=rides.reopenRide(saved);
+ assert(rides.editableRide(open)&&!open.settledAt&&!open.settlement);
+ assert.equal(open.arrangementId,saved.arrangementId);
+ const single={...trips[0],settledAt:at,settlement:{at,parts:[trips[0].quote],originalQuote:deferred[0].quote}};
+ assert.deepEqual(rides.reopenRide(single).quote,deferred[0].quote);
+ console.log('PASS combined receipts, payment timestamps and undo for both receipt types');
 }
 {
  const make=(id,method,pct=0)=>{
