@@ -939,12 +939,11 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const n=Math.round(minutes);
   return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  }
- // Target $80 per passenger hour with a $2 floor on each progressive mileage tier.
- const minimumMileageRate=2;
+ const defaultHourlyRate=120;
  // Only resolve new quote settings here. Saved rides use their own pricing snapshots.
  function targetRates(){
-  return {base:2,minute:0,minimum:14,mile:2.40,hourlyRate:80,
-   mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:2.18,thirdRate:minimumMileageRate},
+  return {base:2,minute:0,minimum:14,mile:2.40,hourlyRate:defaultHourlyRate,
+   mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:2.18,thirdRate:2},
    travelTime:{...DEFAULT_TRAVEL_TIME}};
  }
  function quoteRates(saved){
@@ -952,8 +951,10 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const previous=!saved?.pricingRevision&&saved?.base===15&&saved.minimum===35&&saved.mile===4&&
    b?.firstLimit===5&&b.secondLimit===20&&b.secondRate===3&&b.thirdRate===2;
   if(b?.progressive&&!previous){
-   const floor=rate=>Math.max(minimumMileageRate,rate);
-   return {...saved,mile:floor(saved.mile),mileageBrackets:{...b,secondRate:floor(b.secondRate),thirdRate:floor(b.thirdRate)}};
+   // Respect all mileage choices and subsequent hourly edits.
+   if((saved.pricingRevision??0)<272&&(saved.hourlyRate??0)<defaultHourlyRate)
+    return {...saved,hourlyRate:defaultHourlyRate};
+   return saved;
   }
   return {business:'',...saved,...targetRates()};
  }
@@ -1348,7 +1349,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const index=ratePanels.findIndex(p=>p.contains(e.target));
   if(index!==-1)selectRateTab(index);
  },true);
- el('rideTarget80').onclick=()=>{
+ el('ridePricingPreset').onclick=()=>{
   populatePricing(targetRates());
   notifyDebt('Mileage, travel time and hourly rates updated. Save settings to use these prices.');
  };
@@ -1380,7 +1381,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
   if(!r.driver||r.identityMode==='company'&&!r.business){notifyDebt('Enter the driver name and company name if applicable.','error');return}
   r.paymentMethods=readMethods();if(!r.paymentMethods)return;
-  r.pricingRevision=271;
+  r.pricingRevision=272;
   if(savePatch({rideRates:r})){clearBooking();rateDialog.close()}
  });
  quoteForm.addEventListener('input',()=>{clearBooking();updateQuote()});

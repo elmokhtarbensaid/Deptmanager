@@ -494,19 +494,24 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert.equal(previous.minimum,35);
  assert.equal(rides.quoteRates({...previous,pricingRevision:270}).minimum,35);
  assert.equal(rides.quoteRates({...previous,mile:5}).mile,5);
- assert.equal(rides.calculateFare(rides.quoteRates(null),'hourly',0,60).total,80);
+ assert.equal(rides.calculateFare(rides.quoteRates(null),'hourly',0,60).total,120);
  for(const [miles,minutes,cost] of [[5,15,19.95],[10,25,33.30],[20,45,60],[40,75,102.80],[60,105,145.60]]){
   const quote=rides.deferredQuote(rides.calculateFare(target,'mileage',miles,0));
   const trip=rides.updateTripTiming({...timedRide,miles,pricingRates:rides.pricingSnapshot(target),quote},start,new Date(Date.parse(start)+minutes*60000).toISOString());
   assert.equal(trip.quote.total,cost);
  }
- const prior={...target,pricingRevision:270,mileageBrackets:{...target.mileageBrackets,thirdRate:1.86}};
+ const prior={...target,hourlyRate:80,pricingRevision:270,mileageBrackets:{...target.mileageBrackets,thirdRate:1.86}};
  const current=rides.quoteRates(prior);
- assert.equal(rides.calculateFare(current,'mileage',40,0).total,86.70);
+ assert.equal(rides.calculateFare(current,'mileage',40,0).total,83.90);
+ assert.equal(rides.calculateFare(current,'hourly',0,90).total,180);
+ assert.equal(rides.calculateFare(prior,'hourly',0,90).total,120);
+ assert.equal(rides.quoteRates({...prior,pricingRevision:272}).hourlyRate,80);
+ assert.equal(rides.quoteRates({...prior,hourlyRate:130}).hourlyRate,130);
+ assert.equal(rides.quoteRates(null).mileageBrackets.thirdRate,2);
  assert.equal(rides.calculateFare(prior,'mileage',40,0).total,83.90);
  const low=rides.quoteRates({...prior,mile:1.95,mileageBrackets:{...prior.mileageBrackets,secondRate:1.75,thirdRate:1.25}});
- for(const miles of [1,10,30])assert.equal(rides.mileageRate(low,miles),2);
- console.log('PASS $2 minimum mileage rates on new quotes, preserved historical fares and $80 hourly rate');
+ for(const [miles,rate] of [[1,1.95],[10,1.75],[30,1.25]])assert.equal(rides.mileageRate(low,miles),rate);
+ console.log('PASS custom rates below $2, preserved historical fares and $120 hourly rate');
  const tariff={...travelRates,mile:2.5,minimum:20,hourlyRate:75,mileageBrackets:{...travelRates.mileageBrackets,progressive:true,secondRate:1.5,thirdRate:1.25}};
  for(const [mi,cost] of [[5,20],[10,25],[11,26.5],[30,55],[31,56.25],[100,142.5]])assert.equal(rides.calculateFare(tariff,'mileage',mi,0).total,cost);
  const hourlyRide={...timedRide,miles:0,minutes:60,pricingRates:tariff,quote:rides.applyPayment(rides.calculateFare(tariff,'hourly',0,60),'credit')};
