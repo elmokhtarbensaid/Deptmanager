@@ -624,7 +624,21 @@ function buildPdf(pages,logo=null){
   const n=Math.round(minutes);
   return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  }
- window.rideQuotes={singleRide,reopenRide,deferredQuote,paymentSummary,combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
+ // Target gross passenger time at 5 mi / 15 min, 20 mi / 45 min and 40 mi / 75 min.
+ // Only resolve new quote settings here. Saved rides use their own pricing snapshots.
+ function targetRates(){
+  return {base:2,minute:0,minimum:14,mile:2.40,hourlyRate:80,
+   mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:2.18,thirdRate:1.86},
+   travelTime:{...DEFAULT_TRAVEL_TIME}};
+ }
+ function quoteRates(saved){
+  const b=saved?.mileageBrackets;
+  const previous=!saved?.pricingRevision&&saved?.base===15&&saved.minimum===35&&saved.mile===4&&
+   b?.firstLimit===5&&b.secondLimit===20&&b.secondRate===3&&b.thirdRate===2;
+  if(b?.progressive&&!previous)return saved;
+  return {business:'',...saved,...targetRates()};
+ }
+ window.rideQuotes={quoteRates,singleRide,reopenRide,deferredQuote,paymentSummary,combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -633,11 +647,7 @@ function buildPdf(pages,logo=null){
  let accepted=null, lastData=null,lastRateKey=null,lastHistoryKey=null;
  const canWrite=()=>true;
  // Apply the new tariff to future bookings only. Stored quotes keep their own rates.
- const getRates=()=>data.rideRates?.mileageBrackets?.progressive?data.rideRates:{
-  business:'',...data.rideRates,base:0,minute:0,minimum:20,mile:2.5,hourlyRate:75,
-  mileageBrackets:{progressive:true,firstLimit:10,secondLimit:30,secondRate:1.5,thirdRate:1.25},
-  travelTime:DEFAULT_TRAVEL_TIME
- };
+ const getRates=()=>quoteRates(data.rideRates);
  function methodsFor(r){
   // Existing card presets become regular percentage presets without changing past quotes.
   if(r?.paymentMethods)return r.paymentMethods.map(m=>m.kind==='credit'?{...m,kind:'percent'}:m);
@@ -910,20 +920,24 @@ function buildPdf(pages,logo=null){
   const box=(title,html)=>'<div class="ride-box ride-history"><h3>'+title+'</h3>'+(html||'<p class="muted">None yet.</p>')+'</div>';
   list.innerHTML=box('Multi-trip arrangements',groups.map(arrangementCard).join(''))+box('Single trips',singles.map(rideCard).join(''));
  }
- function populateRates(r){
+ function populatePricing(r){
    for(const k of rateKeys.filter(k=>k!=='minute'))rates.elements[k].value=r?.[k]??'';
    rates.elements.hourlyRate.value=r?.hourlyRate??'';
    const travel=r?.travelTime??DEFAULT_TRAVEL_TIME;
    rates.elements.travelEnabled.checked=travel.enabled;
    rates.elements.includedMinutesPerMile.value=travel.includedMinutesPerMile;
    rates.elements.travelRatePerMinute.value=travel.ratePerMinute;
-   rates.elements.defaultAdjustment.value=r?.defaultAdjustment??-(r?.defaultDiscount||0);
+
    const brackets=r?.mileageBrackets;
    rates.elements.firstLimit.value=brackets?brackets.firstLimit===null?"Unlimited":brackets.firstLimit:10;
    rates.elements.secondLimit.value=brackets?brackets.secondLimit===null?"Unlimited":brackets.secondLimit:30;
    rates.elements.secondRate.value=brackets?.secondRate??r?.mile??'';
    rates.elements.thirdRate.value=brackets?.thirdRate??r?.mile??'';
    updateMileageLabels(true);
+ }
+ function populateRates(r){
+   populatePricing(r);
+   rates.elements.defaultAdjustment.value=r?.defaultAdjustment??-(r?.defaultDiscount||0);
    rates.elements.identityMode.value=r?.identityMode||(r?.business?'company':'driver');
    rates.elements.business.value=r?.business||'';
    rates.elements.driver.value=r?.driver||'';
@@ -1015,6 +1029,10 @@ function buildPdf(pages,logo=null){
   const index=ratePanels.findIndex(p=>p.contains(e.target));
   if(index!==-1)selectRateTab(index);
  },true);
+ el('rideTarget80').onclick=()=>{
+  populatePricing(targetRates());
+  notifyDebt('Mileage, travel time and hourly rates updated. Save settings to use these prices.');
+ };
  el('rideOpenRates').onclick=()=>{
   if(rateDialog.open)return;
   populateRates(getRates());
@@ -1043,6 +1061,7 @@ function buildPdf(pages,logo=null){
   r.identityMode=rates.elements.identityMode.value;r.driver=rates.elements.driver.value.trim();
   if(!r.driver||r.identityMode==='company'&&!r.business){notifyDebt('Enter the driver name and company name if applicable.','error');return}
   r.paymentMethods=readMethods();if(!r.paymentMethods)return;
+  r.pricingRevision=270;
   if(savePatch({rideRates:r})){clearBooking();rateDialog.close()}
  });
  quoteForm.addEventListener('input',()=>{clearBooking();updateQuote()});

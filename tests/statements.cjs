@@ -488,6 +488,19 @@ assert.ok(!Object.hasOwn(Object.fromEntries(rides.documentRows(started)),'Trip e
 assert.equal(timestampRows['Total fare'],'$51.54');
 console.log('PASS recorded trip start/end timestamps in receipt PDF and text, midnight dates and unchanged fare');
 {
+ const previous={...travelRates,base:15,minimum:35,mile:4,hourlyRate:75,driver:'Test',mileageBrackets:{progressive:true,firstLimit:5,secondLimit:20,secondRate:3,thirdRate:2}};
+ const target=rides.quoteRates(previous);
+ assert.equal(target.driver,'Test');
+ assert.equal(previous.minimum,35);
+ assert.equal(rides.quoteRates({...previous,pricingRevision:270}).minimum,35);
+ assert.equal(rides.quoteRates({...previous,mile:5}).mile,5);
+ assert.equal(rides.calculateFare(rides.quoteRates(null),'hourly',0,60).total,80);
+ for(const [miles,minutes,cost] of [[5,15,19.95],[10,25,33.30],[20,45,60],[40,75,100],[60,105,140]]){
+  const quote=rides.deferredQuote(rides.calculateFare(target,'mileage',miles,0));
+  const trip=rides.updateTripTiming({...timedRide,miles,pricingRates:rides.pricingSnapshot(target),quote},start,new Date(Date.parse(start)+minutes*60000).toISOString());
+  assert.equal(trip.quote.total,cost);
+ }
+ console.log('PASS $80/hour target for timed progressive trips and preservation of custom settings');
  const tariff={...travelRates,mile:2.5,minimum:20,hourlyRate:75,mileageBrackets:{...travelRates.mileageBrackets,progressive:true,secondRate:1.5,thirdRate:1.25}};
  for(const [mi,cost] of [[5,20],[10,25],[11,26.5],[30,55],[31,56.25],[100,142.5]])assert.equal(rides.calculateFare(tariff,'mileage',mi,0).total,cost);
  const hourlyRide={...timedRide,miles:0,minutes:60,pricingRates:tariff,quote:rides.applyPayment(rides.calculateFare(tariff,'hourly',0,60),'credit')};

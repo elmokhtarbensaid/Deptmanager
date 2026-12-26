@@ -61,7 +61,7 @@
           <div class="ride-settings-sections">
             <div class="ride-rate-mode" id="rideMileagePanel" role="tabpanel" aria-labelledby="rideMileageTab">
             <section class="ride-setting-group" aria-labelledby="rideMileageHeading">
-              <h4 id="rideMileageHeading">Mileage pricing</h4>
+              <div class="ride-setting-heading"><h4 id="rideMileageHeading">Mileage pricing</h4><button id="rideTarget80" type="button" class="secondary">Use $80/hr preset</button></div>
               <div class="ride-field-row">
                 <label><span class="ride-field-label">Base fare</span><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input name="base" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></label>
                 <label><span class="ride-field-label">Minimum fare</span><span class="ride-unit-field has-prefix"><span class="ride-unit-prefix" aria-hidden="true">$</span><input name="minimum" type="number" inputmode="decimal" min="0" max="100000" step=".01" required></span></label>
@@ -177,5 +177,5 @@
     <div id="rideList"></div>
   </div>
 </section>
-<footer id="rideVersion">Private Luxury Ride · Build 269</footer>
+<footer id="rideVersion">Private Luxury Ride · Build 270</footer>
 <dialog id="confirmDelete"><h3 id="question"></h3><form method="dialog" class="ride-actions"><button value="no" class="secondary">Cancel</button><button class="primary" value="yes">Confirm</button></form></dialog><div id="status" role="status" hidden></div>
