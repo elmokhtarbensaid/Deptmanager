@@ -656,6 +656,13 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  const open=rides.reopenRide(saved);
  assert(rides.editableRide(open)&&!open.settledAt&&!open.settlement);
  assert.equal(open.arrangementId,saved.arrangementId);
+ assert.equal(rides.singleRide(saved),null);
+ const detached=rides.singleRide(open);
+ assert.deepEqual({...detached},deferred[0]);
+ assert.equal(rides.singleRide(detached),null);
+ assert.equal(open.arrangementId,saved.arrangementId);
+ assert.equal(rides.singleRide({...open,tripTiming:{startedAt:start}}).tripTiming.startedAt,start);
+ console.log('PASS moving unpaid rides to single trips preserves trip details and protects paid arrangements');
  const single={...trips[0],settledAt:at,settlement:{at,parts:[trips[0].quote],originalQuote:deferred[0].quote}};
  assert.deepEqual(rides.reopenRide(single).quote,deferred[0].quote);
  console.log('PASS combined receipts, payment timestamps and undo for both receipt types');

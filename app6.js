@@ -939,7 +939,7 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const n=Math.round(minutes);
   return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  }
- window.rideQuotes={reopenRide,deferredQuote,paymentSummary,combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
+ window.rideQuotes={singleRide,reopenRide,deferredQuote,paymentSummary,combinedFare,replaceCharges,setDropoff,estimateMinutes,estimateText,calculate,calculateFare,travelTimeDetails,updateTripTiming,timingAvailable,tripInProgress,receiptReady,mileageRate,parseMileageLimit,followingMileageLimit,applyPayment,methodName,pricingSnapshot,editableRide,reviseRide,receiptLayout,documentTitle,documentRows,message,pdf};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id),panel=el('rides');
  if(!panel)return;
@@ -1187,8 +1187,14 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   if(!ride.arrangementId&&settlement?.originalQuote)ride.quote=settlement.originalQuote;
   return ride;
  }
+ function singleRide(r){
+  if(!editableRide(r)||!r.arrangementId||r.settlement)return null;
+  const {arrangementId,...single}=r;
+  return single;
+ }
  function rideCard(r){
-  return '<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+(r.quote.fareType==='hourly'&&timingAvailable(r)?(r.tripTiming?.endedAt?'Final fare · ':'Estimate · '):'')+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(fareTypes[r.quote.fareType]||'Mileage')+' · '+(r.quote.fareType==='hourly'?esc(r.minutes)+' min · ':r.quote.fareType==='rideshare'?'':esc(r.miles)+' mi · ')+(r.arrangementId?'Combined payment':esc(methodName(r.quote)))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p>'+(r.dropoff?'<p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>':'')+(r.arrangementId?'':'<p>'+(r.settledAt?'Paid · '+esc(receiptTripTime(r.settledAt)):r.paidOn?'Paid · '+esc(r.paidOn):'Unpaid')+'</p>')+timingStatus(r)+dropoffForm(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+timingActions(r)+(r.tripTiming?.startedAt&&editableRide(r)?'<button type="button" class="secondary charge-total" data-ride="charges">Extra charges · '+money(r.quote.extra)+'</button>':'')+(editableRide(r)?'<button class="secondary" type="button" data-ride="edit">Edit ride</button>':'')+(editableRide(r)&&!r.arrangementId?'<button class="secondary" type="button" data-ride="method">Payment method</button><button class="secondary" type="button" data-ride="move">Move to multi-trip</button>'+(receiptReady(r)?'<button class="primary" type="button" data-ride="collect">Generate receipt</button>':''):'')+(receiptReady(r)&&!r.arrangementId&&(r.settledAt||r.paidOn||!editableRide(r))?'<button class="primary" type="button" data-ride="pdf">Receipt PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button>':'')+(r.settledAt&&!r.arrangementId?undoButton:'')+(!r.settledAt?'<button class="secondary" type="button" data-ride="delete">Delete</button>':'')+'</div>'+(editableRide(r)?rideEditor(r)+(r.arrangementId?'':methodEditor(r)):'')+(timingAvailable(r)?timingEditor(r):'')+'</article>';
+  const leave=editableRide(r)&&r.arrangementId?'<button class="secondary" type="button" data-ride="single">Move to single trip</button>':'';
+  return '<article class="ride-record"><div class="ride-record-head"><strong>'+esc(r.customer||'Private ride')+'</strong><strong>'+(r.quote.fareType==='hourly'&&timingAvailable(r)?(r.tripTiming?.endedAt?'Final fare · ':'Estimate · '):'')+money(r.quote.total)+'</strong></div><p class="muted">'+esc(r.date)+' · '+esc(fareTypes[r.quote.fareType]||'Mileage')+' · '+(r.quote.fareType==='hourly'?esc(r.minutes)+' min · ':r.quote.fareType==='rideshare'?'':esc(r.miles)+' mi · ')+(r.arrangementId?'Combined payment':esc(methodName(r.quote)))+'</p><p><strong>Pickup:</strong> '+esc(r.pickup)+'</p>'+(r.dropoff?'<p><strong>Drop-off:</strong> '+esc(r.dropoff)+'</p>':'')+(r.arrangementId?'':'<p>'+(r.settledAt?'Paid · '+esc(receiptTripTime(r.settledAt)):r.paidOn?'Paid · '+esc(r.paidOn):'Unpaid')+'</p>')+timingStatus(r)+dropoffForm(r)+'<div class="ride-actions" data-id="'+esc(r.id)+'">'+timingActions(r)+(r.tripTiming?.startedAt&&editableRide(r)?'<button type="button" class="secondary charge-total" data-ride="charges">Extra charges · '+money(r.quote.extra)+'</button>':'')+(editableRide(r)?'<button class="secondary" type="button" data-ride="edit">Edit ride</button>':'')+leave+(editableRide(r)&&!r.arrangementId?'<button class="secondary" type="button" data-ride="method">Payment method</button><button class="secondary" type="button" data-ride="move">Move to multi-trip</button>'+(receiptReady(r)?'<button class="primary" type="button" data-ride="collect">Generate receipt</button>':''):'')+(receiptReady(r)&&!r.arrangementId&&(r.settledAt||r.paidOn||!editableRide(r))?'<button class="primary" type="button" data-ride="pdf">Receipt PDF</button><button class="secondary" type="button" data-ride="share">Share</button><button class="secondary" type="button" data-ride="email">Email</button><button class="secondary" type="button" data-ride="sms">Text</button>':'')+(r.settledAt&&!r.arrangementId?undoButton:'')+(!r.settledAt?'<button class="secondary" type="button" data-ride="delete">Delete</button>':'')+'</div>'+(editableRide(r)?rideEditor(r)+(r.arrangementId?'':methodEditor(r)):'')+(timingAvailable(r)?timingEditor(r):'')+'</article>';
  }
  function arrangements(){
   const groups=new Map();
@@ -1203,12 +1209,18 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const first=trips[0],saved=trips.find(t=>t.settlement)?.settlement;
   const total=saved?paymentTotal(saved.parts):trips.reduce((sum,t)=>sum+tripCents(t.quote),0)/100;
   const ready=combinedFare(trips);
-  return '<div class="arrangement"><div class="multiBar"><strong>'+esc(first.customer)+' · '+trips.length+' trips</strong><strong>'+money(total)+'</strong></div><p>'+esc(first.arrangementId)+' · '+(saved?'Paid · '+esc(receiptTripTime(saved.at)):ready?'Unpaid':'Unpaid · Complete at least two trips and enter all drop-offs')+'</p><div class="ride-actions" data-id="'+esc(first.id)+'"><button type="button" class="primary" data-ride="combined" '+(ready?'':'disabled')+'>'+(saved?'View receipt':'Generate receipt')+'</button>'+(saved?undoButton:'')+'</div>'+trips.map(rideCard).join('')+'</div>';
+  return '<div class="arrangement"><div class="multiBar"><strong>'+esc(first.customer)+' · '+trips.length+(trips.length===1?' trip':' trips')+'</strong><strong>'+money(total)+'</strong></div><p>'+esc(first.arrangementId)+' · '+(saved?'Paid · '+esc(receiptTripTime(saved.at)):ready?'Unpaid':trips.length===1?'Unpaid · Add another trip or move this ride to Single trips.':'Unpaid · Complete all trips and enter all drop-offs')+'</p><div class="ride-actions" data-id="'+esc(first.id)+'"><button type="button" class="primary" data-ride="combined" '+(ready?'':'disabled')+'>'+(saved?'View receipt':'Generate receipt')+'</button>'+(saved?undoButton:'')+'</div>'+trips.map(rideCard).join('')+'</div>';
  }
  function updateHistory(){
   const records=Array.isArray(data.privateRides)?data.privateRides:[];
   const key=JSON.stringify(records);if(key===lastHistoryKey)return;lastHistoryKey=key;
   if(groupDialog.open)groupDialog.close();
+  if(accepted){
+   const picker=el('rideGroup'),selected=picker.value;
+   fillGroups(picker);
+   if([...picker.options].some(o=>o.value===selected))picker.value=selected;
+   syncBooking();
+  }
   const singles=records.filter(t=>!t.arrangementId).reverse(),groups=[...arrangements().values()].reverse();
   const box=(title,html)=>'<div class="ride-box ride-history"><h3>'+title+'</h3>'+(html||'<p class="muted">None yet.</p>')+'</div>';
   list.innerHTML=box('Multi-trip arrangements',groups.map(arrangementCard).join(''))+box('Single trips',singles.map(rideCard).join(''));
@@ -1585,6 +1597,16 @@ if(typeof document!=='undefined'){if(document.readyState==='loading')document.ad
   const b=e.target.closest('[data-ride]');if(!b)return;
   const r=(data.privateRides||[]).find(r=>r.id===b.parentElement.dataset.id);if(!r)return;
   const action=b.dataset.ride;
+  if(action==='single'){
+   const single=singleRide(r);
+   if(!single||!canWrite()||data.privateRides.some(t=>t.arrangementId===r.arrangementId&&(t.settledAt||t.settlement)))return;
+   if(savePatch({privateRides:data.privateRides.map(t=>t===r?single:t)})){
+    const card=[...list.querySelectorAll('.ride-record .ride-actions')].find(a=>a.dataset.id===r.id);
+    card?.closest('.ride-record')?.scrollIntoView({block:'nearest',behavior:'smooth'});
+    notifyDebt('Moved to Single trips. Choose a payment method when generating the receipt.');
+   }
+   return;
+  }
   if(action==='undo'){undoReceipt(r);return}
   if(['move','collect','combined'].includes(action)){showCheckout(r,action);return}
   if(r.arrangementId&&['method','pdf','share','email','sms'].includes(action)||r.settledAt&&!['pdf','share','email','sms'].includes(action))return;
