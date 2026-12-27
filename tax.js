@@ -790,12 +790,13 @@ function mountDocuments(y){
  const panel=get('taxDocList'),message=get('taxDocStatus'),form=get('taxDocForm');
  const uid=typeof user!=='undefined'?user?.uid:null;
  const ready=()=>active()&&owner===data&&selectedYear===y&&view==='documents'&&get('taxDocList')===panel&&uid&&user?.uid===uid&&auth?.currentUser?.uid===uid&&cloudReady&&!cloudConflict&&navigator.onLine;
- const writable=()=>ready()&&!record(data,y).locked;
+ let accessVerified=false;
+ const writable=()=>ready()&&accessVerified&&!record(data,y).locked;
  const say=s=>{if(ready())message.textContent=s};
  if(!ready()){form.querySelector('fieldset').disabled=true;message.textContent='Sign in, connect to the internet and wait for cloud sync to access private documents.';return}
  const collection=fb.collection(db,'users',uid,'taxDocumentYears',y,'documents');
  const chunkRef=(ref,i)=>fb.doc(ref,'chunks',String(i));
- let busy=false;
+ let busy=false;form.querySelector('fieldset').disabled=true;
  const task=async(fn,success)=>{
   if(busy||!ready())return;
   busy=true;form.querySelector('fieldset').disabled=true;panel.querySelectorAll('button').forEach(b=>b.disabled=true);
@@ -805,6 +806,7 @@ function mountDocuments(y){
  };
  async function list(){
   const result=await fb.getDocsFromServer(collection);if(!ready())return;
+  accessVerified=true;form.querySelector('fieldset').disabled=busy||!writable();
   panel.replaceChildren();
   const docs=result.docs.slice().sort((a,b)=>(b.data().createdAt?.seconds||0)-(a.data().createdAt?.seconds||0));
   if(!docs.length){panel.textContent='No documents stored for this year.';return}
@@ -839,7 +841,7 @@ function mountDocuments(y){
    const valid=file.type==='application/pdf'?String.fromCharCode(...bytes.slice(0,5))==='%PDF-':file.type==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
    if(!valid)throw Error('The selected file content does not match its type.');
    if(!writable())return;
-   const name=(file.name.replace(/[\\/\x00-\x1f]/g,'_').slice(0,140)||'document');
+   const name=(file.name.replace(/[\\/\x00-\x1f]/g,'_').replace(/\.[^.]*$/,'').slice(0,132)||'document')+docTypes[file.type];
    const ref=fb.doc(collection),chunks=Math.ceil(bytes.length/DOC_CHUNK),batch=fb.writeBatch(db);
    batch.set(ref,{name,category,note,type:file.type,size:bytes.length,chunks,createdAt:fb.serverTimestamp()});
    for(let i=0;i<chunks;i++)batch.set(chunkRef(ref,i),{bytes:fb.Bytes.fromUint8Array(bytes.slice(i*DOC_CHUNK,(i+1)*DOC_CHUNK))});

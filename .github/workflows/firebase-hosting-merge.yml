@@ -41,6 +41,8 @@ jobs:
           export NODE_PATH=/tmp/tax-rules-test/node_modules
           /tmp/tax-rules-test/node_modules/.bin/firebase emulators:exec --only firestore --project demo-tax-manager "node tests/tax-documents.cjs"
       - name: Deploy private document security rules
+        id: tax-rules
+        continue-on-error: true
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PERSONAL_FINANCE_MANAGER_6FDAF }}
         run: |
@@ -49,6 +51,9 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/firebase-tax-deploy.json"' EXIT
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-tax-deploy.json"
           /tmp/tax-rules-test/node_modules/.bin/firebase deploy --only firestore:rules --project personal-finance-manager-6fdaf --non-interactive
+      - name: Report rules deployment status
+        if: steps.tax-rules.outcome == 'failure'
+        run: echo "::warning::Private tax document rules not deployed. Document access stays denied until a project administrator publishes the tested rules."
       - name: Prepare hosting files
         run: node prepare-hosting.mjs
       - name: Deploy live site
