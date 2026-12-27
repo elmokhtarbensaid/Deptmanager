@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=288/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=288/);
+assert.match(html,/tax\.js\?v=289/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=289/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -201,3 +201,24 @@ for(const year of [2024,2025,2026]){
 assert.equal(JSON.stringify(normalizeGuide(null)),'{}');
 assert.match(html,/Advanced questions|taxGuideModes/);
 console.log('Guided form coverage, legacy values, independent eligibility review and annual calculations passed');
+
+// Historical reset clears only the calculator, not the filed comparison or imported activity.
+const {canResetYear,resetYearInputs}=ctx.window.taxTest;
+const original={status:'filed',settings:{grossReceipts:999,vehicleIds:['v_demo'],v_demoDep:100,guideAnswers:{vehicle:'yes'}},manual:{manualIncome:999},vehicles:[{name:'Demo'}],details:'old',actual:{fedBalance:123},notes:'keep',snapshot:{estimate:42}};
+const reset=resetYearInputs('2024',original);
+assert.equal(JSON.stringify(reset.settings),'{}');
+assert.equal(reset.manual,null);
+assert.equal(reset.vehicles.length,0);
+assert.equal(reset.details,'');
+assert.equal(reset.snapshot,null);
+assert.equal(reset.actual,original.actual);
+assert.equal(reset.notes,'keep');
+assert.equal(reset.status,'filed');
+assert.equal(original.settings.grossReceipts,999);
+assert.equal(resetYearInputs('2026',original),null);
+assert.equal(resetYearInputs('2025',{...original,locked:true}),null);
+assert.equal(canResetYear('2025',original),true);
+assert.equal(canResetYear('2023',original),true);
+assert.equal(canResetYear('2022',original),true);
+assert.match(fs.readFileSync('tax.js','utf8'),/Reset .* inputs/);
+console.log('Historical year reset isolation and locked/current year protections passed');

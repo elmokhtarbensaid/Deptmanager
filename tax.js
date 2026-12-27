@@ -711,6 +711,12 @@ function georgiaTax(r,filing,amount){
 }
 const yearOK=y=>/^\d{4}$/.test(String(y))&&Number(y)>=1900&&Number(y)<=2099;
 const record=(state,y)=>state.taxYears?.[y]||{};
+const canResetYear=(y,r)=>yearOK(y)&&Number(y)<=2025&&!r.locked;
+function resetYearInputs(y,r){
+ if(!canResetYear(y,r))return null;
+ const next={...r,settings:{},manual:null,vehicles:[],details:'',snapshot:null,lockedAt:null};
+ return next;
+}
 const formLines2024={gross:'Schedule C 3 + 6',expenses:'Schedule C 28 + 30 (plus COGS if any)',profit:'Schedule C 31',agi:'1040 11',taxable:'1040 15',fedTax:'1040 24',fedPayments:'1040 33',fedBalance:'1040 37 or minus 35a (incl. penalty)',gaTax:'GA 500 23',gaPayments:'GA 500 28',gaBalance:'GA 500 45 or minus 46',eitc:'1040 27',childCredit:'1040 28',se:'Schedule SE 12',regular:'1040 16',preCredit:'1040 18',ptcRepay:'8962 29',ptcRefund:'8962 26',gbc:'3800 38',fedPenalty:'1040 38',gaBase:'GA 500 15c',gaPenalty:'GA 500 42'};
 const actualFields=[
  ['gross','Business gross receipts after returns (before COGS)'],['expenses','Business deductions including cost of goods sold'],['profit','Business net profit'],['agi','Federal adjusted gross income'],['taxable','Federal taxable income'],
@@ -755,7 +761,7 @@ function annualRows(state,y,today){
  if(s.estimate)rows.push(...comparisonPdfRows(estimateValues(s.estimate),r.actual),['Estimated federal balance',balanceText(s.estimate.federal)],['Estimated Georgia balance',balanceText(s.estimate.georgia)],...(s.estimate.rows||[]));
  return rows;
 }
-if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData};return}
+if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs};return}
 const root=document.getElementById('tax');
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const get=id=>root.querySelector('#'+id);
@@ -803,7 +809,7 @@ const today=()=>billISO(new Date());
 const yearList=()=>[...new Set([...Object.keys(RULES),String(new Date().getFullYear()),selectedYear,...Object.keys(data.taxYears||{}),...(data.incomes||[]).map(x=>String(x.date||'').slice(0,4)),...(data.bills||[]).flatMap(b=>Object.keys(b.paid||{}).map(d=>String(b.cashPaidDates?.[d]||d).slice(0,4)))])].filter(yearOK).sort((a,b)=>b-a);
 function managerNav(){
  const r=record(data,selectedYear);
- return '<div class="taxManagerHead"><div><h2>Tax Manager</h2><p>'+esc(selectedYear)+' · '+esc(statuses[r.status]||statuses.draft)+(r.locked?' · Locked':'')+'</p></div><div class="taxYearTools"><label><span>Tax year</span><select id="taxYear">'+yearList().map(y=>'<option'+(y===selectedYear?' selected':'')+'>'+y+'</option>').join('')+'</select></label><button type="button" class="secondary" id="taxAddYear">+ Add year</button></div></div>'+
+ return '<div class="taxManagerHead"><div><h2>Tax Manager</h2><p>'+esc(selectedYear)+' · '+esc(statuses[r.status]||statuses.draft)+(r.locked?' · Locked':'')+'</p></div><div class="taxYearTools"><label><span>Tax year</span><select id="taxYear">'+yearList().map(y=>'<option'+(y===selectedYear?' selected':'')+'>'+y+'</option>').join('')+'</select></label><button type="button" class="secondary" id="taxAddYear">+ Add year</button>'+(!scenario&&view==='calculator'&&canResetYear(selectedYear,r)?'<button type="button" class="secondary" id="taxResetYear">Reset '+esc(selectedYear)+' inputs</button>':'')+'</div></div>'+
  '<nav class="taxManagerTabs" aria-label="Tax Manager views">'+[['calculator','Calculator'],['record','Annual record'],['history','All years'],['documents','Documents']].map(([k,l])=>'<button type="button" class="secondary" data-tax-view="'+k+'" aria-pressed="'+(view===k)+'">'+l+'</button>').join('')+'</nav>';
 }
 function persistYear(y,next){
@@ -820,6 +826,14 @@ function leaveScenario(){
  scenario=false;scenarioDraft=null;return true;
 }
 function bindManagerNav(){
+ const reset=get('taxResetYear');
+ if(reset)reset.onclick=()=>{
+  const y=selectedYear;
+  if(!active()||owner!==data||scenario||!canResetYear(y,record(data,y)))return;
+  if(!confirm('Reset '+y+' tax calculator? This permanently clears manually entered income, expenses, vehicles, credits, payments and calculator settings for this year. Filed return figures, Income Planner, Bills and other years will be kept.'))return;
+  const next=resetYearInputs(y,record(data,y));
+  if(next&&persistYear(y,next)){guidedMode='simple';guideExpanded.clear();mount();if(get('taxSaved'))get('taxSaved').textContent=y+' tax inputs reset.';}
+ };
  get('taxYear').onchange=e=>{if(!leaveScenario()){e.target.value=selectedYear;return}selectedYear=e.target.value;view='calculator';guidedMode='simple';guideExpanded.clear();mount()};
  get('taxAddYear').onclick=()=>{
   const y=prompt('Enter a tax year (1900–2099)',selectedYear);
