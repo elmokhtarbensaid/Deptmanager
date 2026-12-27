@@ -13,7 +13,7 @@ ctx.data={incomes:[{source:'Uber',amount:70000,date},{source:'Lyft',amount:29000
 const src=sources(ctx.data,'2026-12-26');
 assert.equal(src.rides.length,1);assert.equal(src.rides[0].amount,1000);
 assert.equal(src.bills.length,1);assert.equal(src.bills[0].amount,400);
-const s=defaults(src,{status:'joint',fees:10000,owned:'miles',ownedH1:1000,ownedH2:1000,rental:'actual',bill_r:'rental',bill_r_pct:50,future:2000});
+const s=defaults(src,{status:'joint',fees:10000,owned:'miles',ownedMileageOK:'yes',ownedH1:1000,ownedH2:1000,rental:'actual',bill_r:'rental',bill_r_pct:50,future:2000});
 const r=calculate(src,s);
 assert.equal(r.receipts,100000);assert.equal(r.costs,1685);assert.equal(r.profit,98315);
 assert.equal(calculate(src,{...s,rental:'miles'}).costs,1485);
@@ -33,3 +33,29 @@ const pdf=report(src,s,r,false);
 assert.ok(Buffer.from(pdf).toString().startsWith('%PDF'));
 if(process.env.TEST_PDF)fs.writeFileSync(process.env.TEST_PDF,pdf);
 console.log('Tax calculations, deposit reconciliation, receipts, deductions and PDF passed');
+const multi=defaults(src,{status:'joint',vehicleIds:['v_first','v_second','v_third'],v_firstName:'Owned car',v_firstType:'owned',v_firstStart:'2026-01-01',v_firstEnd:'2026-04-30',v_first:'miles',v_firstMileageOK:'yes',v_firstH1:1000,v_firstSale:'yes',v_firstSaleDate:'2026-05-01',v_firstSalePrice:12000,v_firstSaleMode:'ordinary',v_firstSaleOrdinary:3000,v_secondName:'Rental',v_secondType:'rental',v_secondStart:'2026-05-01',v_secondEnd:'2026-06-30',v_second:'actual',v_thirdName:'Replacement',v_thirdStart:'2026-07-01',v_third:'miles',v_thirdMileageOK:'yes',v_thirdH2:1000,bill_r:'byDate',expenseIds:['x_test'],x_testName:'Permit',x_testDate:'2026-09-02',x_testAmount:100});
+const mr=calculate(src,multi);
+assert.equal(mr.costs,1985); // 725 + 400 rental + 760 + 100
+assert.equal(mr.saleOrdinary,3000);
+assert.equal(mr.agi,calculate(src,{...multi,v_firstSaleMode:'pending'}).agi+3000);
+assert.equal(mr.se,calculate(src,{...multi,v_firstSaleMode:'pending'}).se);
+assert.equal(calculate(src,{...multi,v_secondStart:'2026-05-02'}).costs,1585); // no matching vehicle on payment date
+assert.equal(calculate(src,{...multi,v_thirdStart:'2026-05-01'}).costs,1585); // ambiguous
+assert.equal(calculate(src,{...multi,v_firstMileageOK:'no'}).costs,1260);
+assert.throws(()=>calculate(src,{...multi,v_firstH2:1}),/outside/);
+assert.equal(calculate(src,{...multi,x_testDate:'2026-12-31'}).costs,1885); // future unpaid item
+assert.equal(calculate(src,{...multi,bill_r:'review'}).costs,1585);
+assert.equal(calculate(src,{...multi,v_firstSaleOrdinary:-500}).saleOrdinary,-500);
+assert.equal(calc({extra:1000,misc:2000,paid:500}).refund,500);
+assert.ok(Buffer.from(report(src,multi,mr,false)).toString().startsWith('%PDF'));
+console.log('Vehicle date ranges, mileage eligibility, expense records, sale adjustments and negative AGI refund passed');
+const custom=defaults(src,{status:'joint',incomeIds:['i_cash','i_interest'],i_cashName:'Cash ride',i_cashDate:'2026-03-05',i_cashAmount:200,i_interestName:'Interest',i_interestDate:'2026-09-05',i_interestAmount:50,i_interestKind:'ordinary',expenseIds:['x_fuel'],x_fuelName:'Fuel',x_fuelDate:'2026-03-06',x_fuelAmount:30,x_fuelKind:'v_car',vehicleIds:['v_car'],v_car:'miles',v_carMileageOK:'yes',v_carStart:'2026-01-01'});
+const cr=calculate(src,custom);
+assert.equal(cr.receipts,100200);assert.equal(cr.costs,0);
+assert.equal(cr.agi,calculate(src,{...custom,i_interestAmount:0}).agi+50);
+assert.equal(cr.se,calculate(src,{...custom,i_interestAmount:0}).se);
+assert.equal(calculate(src,{...custom,v_car:'actual'}).costs,30);
+assert.equal(calculate(src,{...custom,x_fuelKind:'review'}).costs,0);
+assert.equal(calculate(src,{...custom,i_cashDate:'2026-12-31'}).receipts,100000);
+assert.equal(calculate({...src,inputTo:'2026-12-31'},{...custom,i_cashDate:'2026-12-31'},true).receipts,100200);
+console.log('Named cash income, non-SE ordinary income and vehicle-linked manual expenses passed');
