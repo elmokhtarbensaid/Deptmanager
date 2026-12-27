@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=289/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=289/);
+assert.match(html,/tax\.js\?v=290/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=290/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -199,7 +199,7 @@ for(const year of [2024,2025,2026]){
  assert.equal(before.federal,after.federal);assert.equal(before.georgia,after.georgia);
 }
 assert.equal(JSON.stringify(normalizeGuide(null)),'{}');
-assert.match(html,/Advanced questions|taxGuideModes/);
+assert.match(html,/taxSection/);
 console.log('Guided form coverage, legacy values, independent eligibility review and annual calculations passed');
 
 // Historical reset clears only the calculator, not the filed comparison or imported activity.
@@ -222,3 +222,37 @@ assert.equal(canResetYear('2023',original),true);
 assert.equal(canResetYear('2022',original),true);
 assert.match(fs.readFileSync('tax.js','utf8'),/Reset .* inputs/);
 console.log('Historical year reset isolation and locked/current year protections passed');
+
+// Build 290: source-based factual entries, meal limit, regular first-year depreciation,
+// single-page complete field coverage, prior data and conservative special-case fallback.
+const {pageLayout,factualVehicle,simpleSale}=ctx.window.taxTest;
+for(const year of [2023,2024,2025,2026]){
+ const source={year,groups:[],bills:[],rides:[],to:year+'-12-31'};
+ const inputs={status:'single',incomeSource:'gross',grossEntry:'platforms',grossUber:50000,grossLyft:20000,grossOther:4000,feeMode:'separate',feeUber:8000,feeLyft:3000,feeOther:500,mealMode:'facts',mealPaid:1000,vehicleIds:['v_car'],v_car:'actual',v_carType:'owned',v_carStart:year+'-07-01',v_carCostMode:'facts',v_carTotalMiles:20000,v_carActualMiles:15000,v_carRawCost:8000,v_carDepMode:'regular',v_carPurchaseCost:40000,v_carPurchaseCredit:4000,v_carFirstUse:year+'-07-01',v_carNewBusinessCar:'yes',v_carDepClass:'passenger',v_carOnlyAsset:'yes'};
+ const s=defaults(source,inputs),v=factualVehicle(s,'v_car');
+ assert.equal(v.share,.75);assert.equal(v.cost,6000);assert.equal(v.basis,27000);assert.equal(v.dep,5400);
+ const r=calculate(source,s);
+ assert.equal(r.gross,74000);assert.equal(r.receipts,62500);assert.equal(r.costs,11900);
+ assert.equal(r.profit,50600);
+ const grouped=Object.values(pageLayout(source,s)).flat().map(f=>f[0]);
+ const legacy=guideLayout(source,s);
+ const original=[...legacy.simple.flat(),...legacy.topics.flatMap(t=>t[3])].map(f=>f[0]);
+ assert.equal(new Set(grouped).size,grouped.length);assert.deepEqual([...grouped].sort(),[...original].sort());
+ assert.equal(factualVehicle({...s,v_carTotalMiles:1000},'v_car').dep,0);
+ assert.equal(factualVehicle({...s,v_carOnlyAsset:'review'},'v_car').dep,0);
+ assert.equal(factualVehicle({...s,v_carStart:year+'-10-01',v_carFirstUse:year+'-10-01'},'v_car').dep,1350);
+ assert.equal(factualVehicle({...s,v_carActualMiles:10000},'v_car').dep,1800);
+ assert.equal(factualVehicle({...s,v_carPurchaseCost:200000},'v_car').dep,({2023:12200,2024:12400,2025:12200,2026:12300})[year]*.75);
+ const old=defaults(source,{status:'single',incomeSource:'gross',grossReceipts:50000,fees:3000,scMeals:250,vehicleIds:['v_car'],v_car:'actual',v_carCost:1000,v_carDep:2000});
+ assert.equal(old.grossEntry,'total');assert.equal(old.mealMode,'verified');assert.equal(calculate(source,old).costs,3250);
+ assert.equal(simpleSale({...s,v_carSaleHistory:'yes',v_carPurchaseDate:'2020-01-01',v_carSaleDate:year+'-12-01',v_carSalePrice:18000,v_carPurchasePrice:30000,v_carPriorDep:15000,v_carActualMiles:20000,v_carDepMode:'verified'},'v_car',0),3000);
+}
+assert.match(fs.readFileSync('tax.js','utf8'),/Document storage is disabled/);
+console.log('Factual platform income, meals, first-year depreciation, sale recapture, single-page field coverage and legacy data passed');
+const cleared=ctx.window.taxTest.resetFiledRecord('2025',original);
+assert.equal(JSON.stringify(cleared.actual),'{}');
+assert.equal(cleared.status,'draft');assert.equal(cleared.notes,'');
+assert.equal(cleared.settings,original.settings);
+assert.equal(ctx.window.taxTest.resetFiledRecord('2026',original),null);
+assert.equal(ctx.window.taxTest.resetFiledRecord('2025',{...original,locked:true}),null);
+console.log('Filed record reset independently preserves calculator and other years');

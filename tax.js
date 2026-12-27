@@ -244,17 +244,30 @@ const vehicleFields=(k,raw)=>{const r=ruleOf(raw);return [
  [k+'Start','First day used for business in '+r.year,'date',null,'Use the first day of actual business use, not necessarily the purchase date.'],
  [k+'End','Last day used for business (blank if still using)','date'],
  [k,'Deduction method',methods,null,'Choose one method per vehicle. If unsure what was claimed previously, leave this as no deduction until confirmed.'],
- [k+'MileageOK','Mileage eligibility',{no:'Not confirmed',yes:'Confirmed eligible'},null,'Owned: standard mileage used in first business year. Leased: use mileage throughout the lease. Confirm prior depreciation and IRS restrictions.',k,'miles'],
+ [k+'MileageOK','Standard mileage eligibility',{no:'Not confirmed',yes:'Confirmed eligible'},null,'Owned: standard mileage used in first business year (or eligible first-year choice). Leased: use mileage throughout the lease. Confirm prior depreciation and IRS restrictions.'],
  [k+'H1',mileageLabel(raw,k,'H1'),'miles',k,'Only documented business miles, at $'+r.mileage[0]+'/mile.'],
  ...(r.year===2026?[[k+'H2',mileageLabel(raw,k,'H2'),'miles',k,'Only documented business miles, at $'+r.mileage[1]+'/mile.']]:[]),
+ [k+'CostMode','Vehicle cost entry',{verified:'Use business-only amounts / previous entries',facts:'Calculate from spending and mileage'},null,'Use total costs before business-use allocation, or preserve previously calculated amounts.',k,'actual'],
+ [k+'TotalMiles','Total miles (business and personal)',null,null,'Miles for this vehicle during the same period as the expenses.',k+'CostMode','facts'],
+ [k+'RawCost','Fuel, insurance, repairs and other costs',null,null,'Full amounts for the business-use period; exclude rental, loan principal and bills already counted.',k+'CostMode','facts'],
+ [k+'RawRent','Rental payments',null,null,'Full rental payments, excluding amounts already included in Bills.',k+'CostMode','facts'],
+ [k+'RentalReview','Rental or lease treatment',{review:'Not sure — review lease inclusion',short:'No lease inclusion required',manual:'Use verified business rent instead'},null,'Long leases may require an income inclusion. Only select no inclusion if applicable.',k+'CostMode','facts'],
+ [k+'DepMode','Depreciation method',{verified:'Use verified amount (previous or special case)',regular:'Calculate regular first-year depreciation',none:'No depreciation'},null,'Regular depreciation assumes an election out of bonus depreciation and no Section 179 election. Prior-year, bonus and special cases use the verified override.',k,'actual'],
+ [k+'PurchaseCost','Full purchase cost including taxes',null,null,'Price before any clean vehicle credit. Do not enter the down payment or loan balance.',k+'DepMode','regular'],
+ [k+'PurchaseCredit','Purchase credit reducing vehicle cost',null,null,'Actual credit or basis reduction from the purchase documents, including a transferred credit if applicable.',k+'DepMode','regular'],
+ [k+'FirstUse','First-ever business-use date','date',null,'Automatic regular depreciation supports vehicles acquired and first used for business in this tax year.',k+'DepMode','regular'],
+ [k+'NewBusinessCar','Vehicle purchase history',{review:'Not confirmed',yes:'Purchased and first used for business this year; no prior personal use'},null,'Prior personal conversion or previous business use needs a different basis calculation.',k+'DepMode','regular'],
+ [k+'DepClass','Vehicle category',{review:'Not confirmed',passenger:'Passenger car subject to annual limit',heavy:'Vehicle not subject to passenger-car limit'},null,'Confirm the applicable vehicle weight/classification. Heavy vehicles may have separate Section 179 limits.',k+'DepMode','regular'],
+ [k+'OnlyAsset','Other depreciable purchases',{review:'Other assets / unsure',yes:'This is my only depreciable purchase this year'},null,'Multiple assets can change the depreciation convention.',k+'DepMode','regular'],
  [k+'Cost','Other actual vehicle costs ($)','actual',k,'Business portion only, not already counted in paid bills. Include eligible rent, fuel, insurance and maintenance; no loan principal.'],
  [k+'Rent','Deductible vehicle rent / lease (Schedule C line 20a)','actual',k,'Enter rental payments not already included in actual vehicle costs or paid bills.'],
  [k+'Basis','Adjusted business depreciable basis (Form 4562)','actual',k,'Record the verified basis after credit and business-use adjustments; not automatically deducted.'],
  [k+'UsePct','Business-use percentage (Form 4562)','actual',k,'For records only. All entered costs and depreciation must already reflect business use.'],
- [k+'ActualMiles','Business miles with actual expenses (records only)','actual',k,'Record mileage from the vehicle statement even when actual expenses are used. No standard mileage deduction is added.'],
+ ...(r.year===2026?[[k+'ActualH1','Business miles Jan–Jun (for mileage comparison)',null,null,'Enter January–June portion of business miles. July–December is calculated from the total.',k,'actual']]:[]),
+ [k+'ActualMiles','Business miles during this vehicle’s use','actual',k,'Enter documented business miles. No standard mileage deduction is added in actual mode.'],
  [k+'Dep','Allowed '+r.year+' depreciation ($)','actual',k,'Owned vehicles only. Enter the allowed Form 4562 amount (including Section 179/bonus if applicable), not purchase price or loan payments.'],
  [k+'DepNote','Depreciation method / recovery period','text',null,'For example, MACRS 5-year 200DB HY. Record only.',k,'actual'],
- [k+'Sale','Sold this vehicle?',{no:'No',yes:'Yes'},null,'Record the sale separately from Income Planner.'],
+ [k+'Sale','Sold this vehicle? (enter sale details below)',{no:'No',yes:'Yes'},null,'Record the sale separately from Income Planner.'],
  [k+'PurchaseDate','Original purchase date','date',null,'For your tax preparer; can be before '+r.year+'.',k+'Sale','yes'],
  [k+'PurchasePrice','Original purchase price ($)',null,null,'Full purchase cost, not the loan balance.',k+'Sale','yes'],
  [k+'SaleDate','Date sold','date',null,'Enter the actual sale date.',k+'Sale','yes'],
@@ -262,7 +275,9 @@ const vehicleFields=(k,raw)=>{const r=ruleOf(raw);return [
  [k+'SaleFees','Selling expenses ($)',null,null,'Direct costs of the sale.',k+'Sale','yes'],
  [k+'LoanPayoff','Loan paid off at sale ($)',null,null,'For records only; loan payoff does not reduce taxable gain.',k+'Sale','yes'],
  [k+'PriorDep','Prior depreciation (if known) ($)',null,null,'Include depreciation allowed or allowable, including the depreciation part of mileage. Leave blank if unknown; ask your preparer.',k+'Sale','yes'],
- [k+'SaleMode','Tax treatment of this sale',{pending:'Not reviewed / unsure',none:'Confirmed no taxable effect',ordinary:'Confirmed ordinary gain or loss only',complex:'Capital gain or mixed treatment — review'},null,'Your preparer should determine the business portion, adjusted basis and recapture (Form 4797). The sale itself is not driving income.',k+'Sale','yes'],
+ [k+'SaleMode','Tax treatment of this sale',{pending:'Not reviewed / unsure',facts:'Calculate simple depreciation recapture',none:'Confirmed no taxable effect',ordinary:'Use verified ordinary gain or loss',complex:'Capital gain or mixed treatment — review'},null,'Your preparer should determine the business portion, adjusted basis and recapture (Form 4797). The sale itself is not driving income.',k+'Sale','yes'],
+ [k+'SaleHistory','Sale history',{review:'Not confirmed',yes:'100% business use throughout ownership; complete depreciation history and no other basis adjustments'},null,'For a simple depreciation recapture calculation only. Personal use, other adjustments, losses and gains above depreciation require review.',k+'SaleMode','facts'],
+ [k+'SaleCredit','Purchase credit / other reduction in original cost',null,null,'Use the amount reducing tax basis, not a loan payoff.',k+'SaleMode','facts'],
  [k+'SaleOrdinary','Confirmed ordinary gain (+) or loss (−) ($)','signed',null,'Enter only the verified ordinary amount; it affects AGI, not self-employment earnings.',k+'SaleMode','ordinary']
 ];};
 const expenses=raw=>Array.isArray(raw?.expenseIds)?[...new Set(raw.expenseIds.filter(k=>typeof k==='string'&&/^x_[a-z0-9]+$/.test(k)))].slice(0,100):[];
@@ -305,7 +320,11 @@ function fields(src,raw={}){
  ['wages','Your W-2 wages'],['spouse','Spouse W-2 wages (joint only)'],['other','Other ordinary taxable income'],
  ['health','Allowed self-employed health insurance (Schedule 1 line 17)'],['retire','Allowed self-employed retirement deduction (Schedule 1 line 16)'],['adjust','Other adjustments to income (Schedule 1 Part II)'],['fedNol','Allowed federal NOL deduction',null,null,'Enter the verified allowable loss carryover, not the original loss. Do not duplicate it under other income.']]],
  ['Business income','Choose annual gross receipts or bank deposits after fees. Exclude transfers, gifts and wages already entered above. Other and Limousine include private work. Never subtract fees withheld from deposits again.',[
- ['incomeSource','Business income entry method',{planner:'Use Planner net deposits + missing income',gross:'Enter annual gross receipts from tax documents'},null,'Gross mode replaces Planner business income, extra receipts and dated business receipts. Other ordinary income remains included.'],
+ ['incomeSource','Business income entry method',{planner:'Use Planner net deposits + missing income',gross:'Enter annual gross receipts from tax documents'},null,'Annual gross income replaces Planner deposits. By-source mode also includes separate dated entries; total mode excludes dated business receipts to preserve earlier records.'],
+ ['grossEntry','How to enter gross receipts',{total:'One annual total',platforms:'By income source'},null,'Do not enter the same receipts twice.','incomeSource','gross'],
+ ['grossUber','Uber gross income',null,null,'1099-K and additional earnings, before fees.','grossEntry','platforms'],
+ ['grossLyft','Lyft gross income',null,null,'Rider payments and non-ride earnings, before fees.','grossEntry','platforms'],
+ ['grossOther','Cash, private rides and other business income',null,null,'Gross income not already included in Uber, Lyft or dated income entries below.','grossEntry','platforms'],
  ['grossReceipts','Gross business receipts before platform fees (Schedule C line 1)',null,null,'Combine gross Uber, Lyft and other business receipts, including cash. Do not include personal transfers.', 'incomeSource','gross'],
  ['grossReturns','Returns and allowances (Schedule C line 2)',null,null,'Refunds to customers, not Uber or Lyft fees.','incomeSource','gross'],
  ...src.groups.map(g=>[g.id,g.name+' · '+money(g.amount),{yes:'Business income',no:'Exclude'},null,'','incomeSource','planner']),
@@ -321,7 +340,7 @@ function fields(src,raw={}){
  ['Additional business expenses','Enter only costs missing from Bills. Use named, dated entries for other expenses. Business tolls, parking and loan interest may qualify separately from mileage; never enter costs twice.',[
  ['tolls','Business tolls & parking'],['phone','Business phone & data'],['supplies','Supplies & equipment expensed'],['insurance','Business coverage outside vehicles'],['licenses','Deductible business taxes & licenses (Schedule C line 23)'],['misc','Additional deductible business expenses ($)'],
  ['scAdvertising','Advertising (Schedule C line 8)'],['scCommissions','Other commissions and fees (line 10)'],['scContract','Contract labor (line 11)'],['scDepletion','Allowed depletion (line 12)'],['scBenefits','Employee benefit programs (line 14)'],['scPension','Employee pension / profit-sharing plans (line 19)'],['scEnergy','Verified energy-efficient building deduction (line 27b)'],['scDep','Nonvehicle depreciation and Section 179 (line 13)',null,null,'Verified allowed amount from Form 4562; exclude amounts already entered under Vehicles.'],
- ['scInterest','Business interest (line 16)'],['scLegal','Legal and tax-preparation fees (line 17)'],['scOffice','Office expenses (line 18)'],['scRent','Other business property rental (line 20b)'],['scRepairs','Nonvehicle repairs and maintenance (line 21)'],['scTravel','Business travel (line 24a)'],['scMeals','Allowed deductible meals (line 24b)',null,null,'Enter the deductible portion, not the whole restaurant bill.'],['scUtilities','Utilities (line 25)'],['scWages','Employee wages (line 26)'],['scHome','Allowed business use of home (line 30)',null,null,'Verified Form 8829 line 36 or simplified method amount; not the full home costs.'],['scCogs','Cost of goods sold (line 4)',null,null,'Verified Schedule C Part III amount; not deducted a second time elsewhere.'],...expenses(raw).flatMap(k=>expenseFields(k,raw))]],
+ ['scInterest','Business interest (line 16)'],['scLegal','Legal and tax-preparation fees (line 17)'],['scOffice','Office expenses (line 18)'],['scRent','Other business property rental (line 20b)'],['scRepairs','Nonvehicle repairs and maintenance (line 21)'],['scTravel','Business travel (line 24a)'],['mealMode','Business meals',{facts:'Enter actual qualifying meal costs',verified:'Use previously calculated deduction'}],['mealPaid','Total qualifying business meal costs',null,null,'Exclude ordinary personal meals. The app generally deducts 50%.','mealMode','facts'],['scMeals','Allowed deductible meals (line 24b)',null,null,'Override for verified amounts or exceptions.','mealMode','verified'],['scUtilities','Utilities (line 25)'],['scWages','Employee wages (line 26)'],['scHome','Allowed business use of home (line 30)',null,null,'Verified Form 8829 line 36 or simplified method amount; not the full home costs.'],['scCogs','Cost of goods sold (line 4)',null,null,'Verified Schedule C Part III amount; not deducted a second time elsewhere.'],...expenses(raw).flatMap(k=>expenseFields(k,raw))]],
  ['Deductions & credits','Use verified allowable amounts. QBI assumes one active qualified business, no capital gains or carryovers. Enter only deductions and credits eligible in the selected year. Tips stay in business income.',[
  ['qbi','Qualified business income (QBI)',{off:'Excluded',auto:'Calculate if eligible',manual:'Enter verified deduction'}],['qbiAmount','Verified QBI deduction','manual','qbi'],['qbiLoss','Prior qualified business loss carryover',null,null,'Verified Form 8995 or 8995-A carryover. Excluded from current qualified profit only; not a second Schedule C expense.','qbi','auto'],
  ['ded','Federal deduction',{standard:'Standard',custom:'Enter allowed amount'}],['item','Federal deduction amount','custom','ded'],
@@ -384,6 +403,13 @@ function guideLayout(src,s){
   ]
  };
 }
+function pageLayout(src,s){
+ const g=fields(src,s),pick=(i,f)=>g[i][2].filter(([k])=>f(k)),all=()=>true,one=(...keys)=>k=>keys.includes(k);
+ const basic=one('status','children','dependents','wages','spouse','other');
+ const basicCosts=one('tolls','phone','supplies','insurance','licenses','misc','scAdvertising','scCommissions','scLegal','scOffice','scRent','scRepairs','scTravel','mealMode','mealPaid','scMeals','scUtilities','scInterest','scWages');
+ const credit=k=>/^(eitc|qbi|gbc)/.test(k);
+ return {family:pick(0,basic),income:pick(1,all),bills:pick(3,all),expenses:pick(4,k=>basicCosts(k)||k.startsWith('x_')),specialCosts:pick(4,k=>!basicCosts(k)&&!k.startsWith('x_')),vehicles:pick(2,all),health:[...pick(0,k=>k==='health'),...pick(5,k=>k.startsWith('ptc'))],credits:pick(5,credit),payments:pick(6,k=>!['fedPenalty','gaPenalty','gaOtherCharges'].includes(k)),overrides:[...pick(0,k=>!basic(k)&&k!=='health'),...pick(5,k=>!credit(k)&&!k.startsWith('ptc')),...pick(6,k=>['fedPenalty','gaPenalty','gaOtherCharges'].includes(k))],scenario:pick(7,all)};
+}
 function guideHasData(src,s,id,items){
  if(id==='vehicle'&&s.vehicleIds.length||id==='expenses'&&s.expenseIds.length||id==='income'&&s.incomeIds.length)return true;
  const baseline=defaults(src);
@@ -395,6 +421,9 @@ function defaults(src,raw={}){
  for(const [,,items] of fields(src,{...raw,cutoff:src.inputTo||src.to||end}))for(const [key,,type] of items){
   if(typeof type==='object'&&type!==null){
    s[key]=Object.hasOwn(type,raw[key])?raw[key]:Object.keys(type)[0];
+   if(key==='grossEntry'&&!Object.hasOwn(type,raw[key]))s[key]=Number(raw.grossReceipts)>0?'total':'platforms';
+   if(key==='feeMode'&&!Object.hasOwn(type,raw[key])&&!Number(raw.fees))s[key]='separate';
+   if(key==='mealMode'&&!Object.hasOwn(type,raw[key])&&Number(raw.scMeals)>0)s[key]='verified';
    if(key==='eitcKids'&&!Object.hasOwn(type,raw[key]))s[key]='same';
    if(key==='eitcMode'&&!Object.hasOwn(type,raw[key])&&Number(raw.eitc)>0)s[key]='manual';
    if(/Type$/.test(key)&&key==='rentalType'&&!raw[key])s[key]='rental';
@@ -435,6 +464,47 @@ function marketplace(s,agi,year){
  const repay=Math.min(pos(advance-allowed),cap*(s.status==='single'?1:2)),refund=pos(allowed-advance);
  return {repay,refund,details:[['Form 8962 / household income',income],['Form 8962 / federal poverty guideline',fpl],['Form 8962 / annual contribution ('+pct+'% FPL; applicable figure '+applicable.toFixed(4)+')',contribution],['Form 8962 / allowable PTC',allowed],['Form 8962 / advance credit',advance],['Form 8962 / excess advance before repayment limitation',pos(advance-allowed)]]};
 }
+const passengerFirstYear={2023:12200,2024:12400,2025:12200,2026:12300};
+function factualVehicle(s,k){
+ const owned=s[k+'Type']==='owned',raw=s[k+'CostMode']==='facts',miles=s[k+'ActualMiles'],totalMiles=s[k+'TotalMiles'],warnings=[];
+ const share=totalMiles>0&&miles>=0&&miles<=totalMiles?miles/totalMiles:null;
+ let cost=s[k+'Cost'],rent=s[k+'Rent'],dep=owned?s[k+'Dep']:0,basis=null,rate=null;
+ if(raw){
+  cost=rent=0;
+  if(share===null)warnings.push('Enter total and business miles (business miles cannot exceed total). Raw costs are excluded until the mileage split is known.');
+  else{cost=round(s[k+'RawCost']*share);
+   if(s[k+'RentalReview']==='manual')rent=s[k+'Rent'];
+   else if(s[k+'RentalReview']==='short')rent=round(s[k+'RawRent']*share);
+   else if(s[k+'RawRent'])warnings.push('Rental payments excluded until any lease inclusion is reviewed.');
+  }
+  if(s[k+'Cost']||s[k+'Rent']&&s[k+'RentalReview']!=='manual')warnings.push('Previously entered business-only costs are not included while raw cost mode is selected.');
+ }
+ if(owned&&s[k+'DepMode']==='none')dep=0;
+ if(owned&&s[k+'DepMode']==='regular'){
+  dep=0;
+  const first=s[k+'FirstUse'],year=ruleOf(s).year;
+  if(share===null||!s[k+'PurchaseCost']||s[k+'PurchaseCredit']>s[k+'PurchaseCost']||!first||!first.startsWith(String(year)+'-')||s[k+'Start']!==first||s[k+'NewBusinessCar']!=='yes'||s[k+'OnlyAsset']!=='yes'||s[k+'DepClass']==='review'||s.vehicleIds.filter(id=>s[id+'Type']==='owned'&&s[id+'FirstUse']?.startsWith(String(year)+'-')).length>1)warnings.push('First-year depreciation excluded: confirm purchase cost, first business use, mileage, vehicle type and that this is the only depreciable purchase. Use verified override for other cases.');
+  else{
+   basis=round((s[k+'PurchaseCost']-s[k+'PurchaseCredit'])*share);
+   const q4=Number(first.slice(5,7))>=10;
+   rate=share>.5?(q4?.05:.20):(q4?.025:.10);
+   if(s[k+'Sale']==='yes'&&s[k+'SaleDate']?.startsWith(String(year)+'-'))rate=0;
+   const cap=s[k+'DepClass']==='passenger'?passengerFirstYear[year]*share:Infinity;
+   dep=s.returnRound==='dollars'?Math.round(Math.min(basis*rate,cap)):round(Math.min(basis*rate,cap));
+  }
+ }
+ return {share,cost,rent,dep,basis,rate,warnings};
+}
+function simpleSale(s,k,dep){
+ if(s[k+'SaleHistory']!=='yes'||s[k+'Type']!=='owned'||!s[k+'SaleDate']||!s[k+'PurchaseDate']||!s[k+'PurchasePrice']||s[k+'SaleCredit']>s[k+'PurchasePrice']||!s[k+'SalePrice'])return null;
+ if(s[k+'CostMode']==='facts'&&factualVehicle(s,k).share!==1)return null;
+ if(s[k+'CostMode']!=='facts'&&s[k+'UsePct']!==100)return null;
+ if(s[k+'DepMode']==='regular'&&factualVehicle(s,k).warnings.length)return null;
+ const basis=s[k+'PurchasePrice']-s[k+'SaleCredit'],depreciation=s[k+'PriorDep']+dep;
+ if(depreciation>basis)return null;
+ const gain=round(s[k+'SalePrice']-s[k+'SaleFees']-(basis-depreciation));
+ return gain>=0&&gain<=depreciation?gain:null;
+}
 function calculate(src,s,forecast=false){
  const r=ruleOf(src),{from,end}=datesOf(src);if(s.year!=null&&s.year!==r.year)throw Error('Settings belong to a different tax year.');s={...s,year:r.year};if(s.feeMode==='separate')s.fees=round(s.feeUber+s.feeLyft+s.feeOther);
  const rows=[],ledger=[],warnings=[];
@@ -463,12 +533,14 @@ function calculate(src,s,forecast=false){
   if(amount&&(!s[k+'Name'].trim()||!date||date<from||date>(src.inputTo||src.to||end)))warnings.push('Additional income not included: enter a description and receipt date within the estimate period.');
   else if(amount){
    const business=s[k+'Kind']==='business';
-   if(business&&!manualGross)manualBusiness+=amount;else if(!business)manualOrdinary+=amount;else{warnings.push('Dated business income is excluded in annual gross-receipts mode.');continue}
+   if(business&&(!manualGross||s.grossEntry==='platforms'))manualBusiness+=amount;else if(!business)manualOrdinary+=amount;else{warnings.push('Dated business income is excluded in annual gross-receipts mode.');continue}
    line(date+' / '+s[k+'Name']+' ('+(business?'business':'other ordinary taxable income')+')',amount);
    ledger.push([date+'   '+s[k+'Name']+' (manual '+(business?'business':'ordinary')+' income)',money(amount)]);
   }
  }
- const receipts=round((manualGross?add('Annual gross business receipts','grossReceipts')-add('Returns and allowances','grossReturns')-s.fees:deposits+manualBusiness+add('Missing income','extra')-add('Less excluded deposits','remove'))+add('Other Schedule C income','scOtherBusiness')+(forecast?add('Expected deposits','future'):0));
+ const annualGross=s.grossEntry==='platforms'?add('Uber gross receipts','grossUber')+add('Lyft gross receipts','grossLyft')+add('Other gross receipts','grossOther')+manualBusiness:s.grossReceipts;
+ if(manualGross)line('Annual gross business receipts',annualGross);
+ const receipts=round((manualGross?annualGross-add('Returns and allowances','grossReturns')-s.fees:deposits+manualBusiness+add('Missing income','extra')-add('Less excluded deposits','remove'))+add('Other Schedule C income','scOtherBusiness')+(forecast?add('Expected deposits','future'):0));
  if(manualGross)line('Annual gross method: platform fees deducted once',s.fees);
  if(receipts<0)throw Error('Removed deposits exceed included income.');
  line('Gross receipts reconstructed with '+money(s.fees)+' in withheld fees',round(receipts+s.fees));
@@ -501,6 +573,7 @@ function calculate(src,s,forecast=false){
   const n=nameOf(s,k),[start,stop]=period(s,k,src);
   heading(n+' · business use '+start+' to '+stop+' / '+methods[s[k]]);
   if(!s[k+'Start'])warnings.push(n+': enter the business-use start date; automatic date matching is unavailable until then.');
+  let currentDep=0;
   if(s[k]==='miles'){
    if(s[k+'MileageOK']!=='yes')warnings.push(n+': mileage eligibility not yet confirmed. Mileage is excluded until verified.');
    else for(const [h,rate] of [['H1',r.mileage[0]],['H2',r.mileage[1]]]){
@@ -508,9 +581,12 @@ function calculate(src,s,forecast=false){
     if(miles)line(n+' / '+(mileageRange(s,k,h,src.inputTo||src.to||end)||[]).join(' to ')+' / '+miles+' mi x $'+rate,a);costs+=a;
    }
   }else if(s[k]==='actual'){
-   line(n+' / additional documented actual costs',s[k+'Cost']);costs+=s[k+'Cost'];
-   if(s[k+'Rent']){line(n+' / vehicle rental or lease',s[k+'Rent']);costs+=s[k+'Rent']}
-   if(s[k+'Type']==='owned'){line(n+' / verified depreciation',s[k+'Dep']);costs+=s[k+'Dep']}
+   const v=factualVehicle(s,k);currentDep=v.dep;
+   for(const warning of v.warnings)warnings.push(n+': '+warning);
+   if(v.share!==null&&s[k+'CostMode']==='facts')line(n+' / business use ('+s[k+'ActualMiles']+' ÷ '+s[k+'TotalMiles']+' miles)',0);
+   line(n+' / actual operating costs'+(s[k+'CostMode']==='facts'&&v.share!==null?' × '+(v.share*100).toFixed(2)+'%':''),v.cost);costs+=v.cost;
+   if(v.rent){line(n+' / vehicle rental or lease',v.rent);costs+=v.rent}
+   if(s[k+'Type']==='owned'){line(n+(v.rate!==null?' / regular depreciation on '+money(v.basis)+' × '+(v.rate*100)+'%':' / depreciation'),v.dep);costs+=v.dep}
    else if(s[k+'Dep'])warnings.push(n+': depreciation is excluded for a rental.');
   }
   if(s[k+'Sale']==='yes'){
@@ -518,11 +594,14 @@ function calculate(src,s,forecast=false){
    line(n+' / sale price (record only, not driving revenue)',s[k+'SalePrice']);
    line(n+' / sale costs (record only)',s[k+'SaleFees']);
    if(!s[k+'SaleDate']||!s[k+'SalePrice'])warnings.push(n+': sale date or proceeds missing.');
-   if(mode==='ordinary'&&s[k+'SaleDate']&&s[k+'Type']==='owned')saleOrdinary+=s[k+'SaleOrdinary'];
+   if(mode==='facts'){const gain=s[k]==='actual'?simpleSale(s,k,currentDep):null;if(gain===null)warnings.push(n+': automatic sale calculation needs complete depreciation and basis history, actual method and 100% business use; losses or gains exceeding recapture require verified review.');else {line(n+' / ordinary depreciation recapture',gain);saleOrdinary+=gain;}}
+   else if(mode==='ordinary'&&s[k+'SaleDate']&&s[k+'Type']==='owned')saleOrdinary+=s[k+'SaleOrdinary'];
    else if(mode!=='none'||s[k+'Type']!=='owned')warnings.push(n+': vehicle sale tax impact is not included. Ask your tax preparer to determine gain/loss, depreciation recapture and any capital gain.');
   }
  }
- for(const [key,label] of fields(src,s)[4][2].filter(([key])=>!key.startsWith('x_')))costs+=add(label,key);
+ for(const [key,label] of fields(src,s)[4][2].filter(([key])=>!key.startsWith('x_')&&!['mealMode','mealPaid','scMeals'].includes(key)))costs+=add(label,key);
+ const meals=s.mealMode==='facts'?round(s.mealPaid*.5):s.scMeals;
+ if(meals){line(s.mealMode==='facts'?'Qualifying business meals ('+money(s.mealPaid)+' × 50%)':'Verified deductible meals',meals);costs+=meals;}
  for(const k of s.expenseIds){
   const date=s[k+'Date'],amount=s[k+'Amount'];
   if(amount&&(!s[k+'Name'].trim()||!date||date<from||date>(src.inputTo||src.to||end)))warnings.push('Additional expense not included: enter a description and a payment date within the recorded year.');
@@ -632,17 +711,37 @@ function calculate(src,s,forecast=false){
  return {rows,ledger,warnings,due,refund,federal,georgia,receipts,costs,profit,se,fed,ga,agi,taxable,refundable,saleOrdinary,eic,eicEarned,fedPaid,gaPayments:round(s.gaPaid+s.gaWithheld+s.gaRef),gross:round(receipts+s.fees),grossCosts:round(costs+s.fees),regular,preCredit,ptcRepay:ptc.repay,ptcRefund:ptc.refund,gbc,gbcUnused:s.gbcMode==='simple'&&gbcBasicOK?pos(available-gbc):null,fedPenalty:s.fedPenalty,gaPenalty:s.gaPenalty,gaOtherCharges:s.gaOtherCharges,gaBase,fedBalance,gaBalance};
 }
 const scope='2026 planning estimate if income stopped at the cutoff. Annual deductions and credits apply in full. W-2 amounts assume equal taxable, Social Security and Medicare wages. AGI approximates modified AGI. Verify eligibility and reconcile deposits with annual tax summaries.';
-const limitsNote='EITC uses the 2026 IRS EIC table, ordinary wages and Schedule C earnings; eligibility must be confirmed and special cases require a verified amount. Enter verified tips and other special deductions or credits. Unreviewed vehicle sales, capital gain or mixed sale treatment, investment rates, AMT, complex marketplace reconciliation, depreciation methods, carrybacks and penalty computations require verified manual inputs. This is not a filing or an installment calculation.';
+const limitsNote='EITC uses the 2026 IRS EIC table, ordinary wages and Schedule C earnings; eligibility must be confirmed and special cases require a verified amount. Enter verified tips and other special deductions or credits. Regular first-year vehicle depreciation and simple depreciation recapture are supported with complete facts; other depreciation methods, unreviewed or mixed sales, investment rates, AMT, complex marketplace reconciliation, carrybacks and penalties require verified inputs. This is not a filing or an installment calculation.';
 const review=src=>'Private Rides cross-check only · '+src.rides.length+' recorded payments totaling '+money(total(src.rides))+'. Log any missing deposits in Income Planner. Quotes, scheduled bills, card repayments and payoff plans are excluded.';
 const eicFieldHidden=(s,k)=>['eitcKids','eitcInvest'].includes(k)&&!['review','auto'].includes(s.eitcMode);
 const hidden=(s,type,parent,condition,expected)=>!!(parent&&(type==='percent'?['skip','review'].includes(s[parent]):s[parent]!==type)||condition&&s[condition]!==expected);
+function factHidden(s,key){
+ if(key==='grossReceipts')return s.grossEntry==='platforms';
+ if(key==='grossEntry')return s.incomeSource!=='gross';
+ if(['grossUber','grossLyft','grossOther'].includes(key))return s.incomeSource!=='gross';
+ for(const k of s.vehicleIds){
+  if(!key.startsWith(k)||key===k)continue;
+  const part=key.slice(k.length);
+  if(part==='MileageOK'&&s[k]==='none')return true;
+  if(part==='ActualH1'&&s[k+'MileageOK']!=='yes')return true;
+  if(['CostMode','TotalMiles','RawCost','RawRent','RentalReview','DepMode','PurchaseCost','PurchaseCredit','FirstUse','NewBusinessCar','DepClass','OnlyAsset'].includes(part)&&s[k]!=='actual')return true;
+  if(['RawRent','RentalReview','Rent'].includes(part)&&s[k+'Type']==='owned'&&s[k+'CostMode']==='facts')return true;
+  if(['DepMode','PurchaseCost','PurchaseCredit','FirstUse','NewBusinessCar','DepClass','OnlyAsset','Dep','Basis','DepNote'].includes(part)&&s[k+'Type']!=='owned')return true;
+  if(part==='Cost'&&s[k+'CostMode']==='facts')return true;
+  if(part==='Rent'&&s[k+'CostMode']==='facts'&&s[k+'RentalReview']!=='manual')return true;
+  if(['Basis','DepNote','Dep'].includes(part)&&s[k+'DepMode']!=='verified')return true;
+  if(part==='UsePct'&&s[k+'CostMode']==='facts')return true;
+  if(['SaleHistory','SaleCredit','SaleOrdinary'].includes(part)&&s[k+'Sale']!=='yes')return true;
+ }
+ return false;
+}
 function estimateRows(src,s,result,forecast){
  const r=ruleOf(src);
  const rows=[['Estimated amount to set aside',money(result.due)],['Estimated refunds',money(result.refund)],...result.rows,['Inputs and assumptions']];
  for(const [name,,items] of fields(src,s)){
   if(name==='Paid business bills'||(!forecast&&name==='Year-end scenario'))continue;
   for(const [k,label,type,parent,,condition,expected] of items){
-   if(hidden(s,type,parent,condition,expected)||eicFieldHidden(s,k)||k.startsWith('income_')||(!s[k]&&(!type||typeof type!=='object'))||(k==='spouse'&&s.status!=='joint'))continue;
+   if(hidden(s,type,parent,condition,expected)||factHidden(s,k)||eicFieldHidden(s,k)||k.startsWith('income_')||(!s[k]&&(!type||typeof type!=='object'))||(k==='spouse'&&s.status!=='joint'))continue;
    rows.push([name==='Vehicles'?(nameOf(s,s.vehicleIds.find(id=>k===id||k.startsWith(id)&&k.slice(id.length).match(/^[A-Z]/))||'')+' / '+label):label,type&&typeof type==='object'?type[s[k]]:['count','miles','date','text'].includes(type)?String(s[k]):money(s[k])]);
   }
  }
@@ -689,10 +788,10 @@ function annualPdf(title,subtitle,footer,rows){
 }
 // Annual rules are pinned; never fall back to a different year's rules in the UI.
 const RULES=Object.freeze({
- 2023:Object.freeze({year:2023,version:'2023-US-GA-r1',std:{joint:27700,head:20800,single:13850,separate:13850},ss:160200,mileage:[.655,.655],ctc:2000,actc:1600,qbi:{joint:364200,other:182100},tips:false,invest:11000,eicMax:[600,3995,6604,7430],eicStart:[9800,21560],eicJoint:[16370,28120],eicCap:[17640,46560,52918,56838,24210,53120,59478,63398],brackets:{joint:[22000,89450,190750,364200,462500,693750],single:[11000,44725,95375,182100,231250,578125],separate:[11000,44725,95375,182100,231250,346875],head:[15700,59850,95350,182100,231250,578100]},gaStd:{joint:7100,head:5400,single:5400,separate:3550},gaDependent:3000,gaPersonal:{joint:7400,head:2700,single:2700,separate:3700},source:'IRS Rev. Proc. 2022-38; 2023 IRS 1040 and Schedule 8812; Georgia 2023 IT-511 / tax rate schedule; SSA 2023 wage base.'}),
- 2024:Object.freeze({year:2024,version:'2024-US-GA-r1',std:{joint:29200,head:21900,single:14600,separate:14600},ss:168600,mileage:[.67,.67],ctc:2000,actc:1700,qbi:{joint:383900,other:191950},tips:false,invest:11600,eicMax:[632,4213,6960,7830],eicStart:[10330,22720],eicJoint:[17250,29640],eicCap:[18591,49084,55768,59899,25511,56004,62688,66819],brackets:{joint:[23200,94300,201050,383900,487450,731200],single:[11600,47150,100525,191950,243725,609350],separate:[11600,47150,100525,191950,243725,365600],head:[16550,63100,100500,191950,243700,609350]},gaStd:{joint:24000,head:12000,single:12000,separate:12000},gaDependent:4000,gaRate:.0539,source:'IRS Rev. Proc. 2023-34; 2024 IRS 1040 and Schedule 8812; Georgia 2024 IT-511; SSA 2024 wage base.'}),
- 2025:Object.freeze({year:2025,version:'2025-US-GA-r1',std:{joint:31500,head:23625,single:15750,separate:15750},ss:176100,mileage:[.70,.70],ctc:2200,actc:1700,qbi:{joint:394600,other:197300},tips:true,invest:11950,eicMax:[649,4328,7152,8046],eicStart:[10620,23350],eicJoint:[17730,30470],eicCap:[19104,50434,57310,61555,26214,57554,64430,68675],brackets:{joint:[23850,96950,206700,394600,501050,751600],single:[11925,48475,103350,197300,250525,626350],separate:[11925,48475,103350,197300,250525,375800],head:[17000,64850,103350,197300,250500,626350]},gaStd:{joint:24000,head:12000,single:12000,separate:12000},gaDependent:4000,gaRate:.0519,source:'IRS Rev. Proc. 2024-40 and 2025-32 (as modified by OBBBA); 2025 IRS 1040; Georgia 2025 IT-511; SSA 2025 wage base.'}),
- 2026:Object.freeze({year:2026,version:'2026-US-GA-r1 (Build 284)',std:{joint:32200,head:24150,single:16100,separate:16100},ss:184500,mileage:[.725,.76],ctc:2200,actc:1700,qbi:{joint:403500,head:201750,other:201775},qbiMin:true,tips:true,invest:12200,eicStart:[10860,23890],eicJoint:[18140,31160],eicCap:[19540,51593,58629,62974,26820,58863,65899,70244],brackets:limits,gaStd:{joint:30000,head:15000,single:15000,separate:15000},gaDependent:5000,gaRate:.0499,source:'IRS Publications 505 and 596 (2026), Rev. Proc. 2025-32, Georgia 2026 Form 500 instructions.'})
+ 2023:Object.freeze({year:2023,version:'2023-US-GA-r2',std:{joint:27700,head:20800,single:13850,separate:13850},ss:160200,mileage:[.655,.655],ctc:2000,actc:1600,qbi:{joint:364200,other:182100},tips:false,invest:11000,eicMax:[600,3995,6604,7430],eicStart:[9800,21560],eicJoint:[16370,28120],eicCap:[17640,46560,52918,56838,24210,53120,59478,63398],brackets:{joint:[22000,89450,190750,364200,462500,693750],single:[11000,44725,95375,182100,231250,578125],separate:[11000,44725,95375,182100,231250,346875],head:[15700,59850,95350,182100,231250,578100]},gaStd:{joint:7100,head:5400,single:5400,separate:3550},gaDependent:3000,gaPersonal:{joint:7400,head:2700,single:2700,separate:3700},source:'IRS Rev. Proc. 2022-38; 2023 IRS 1040 and Schedule 8812; Georgia 2023 IT-511 / tax rate schedule; SSA 2023 wage base.'}),
+ 2024:Object.freeze({year:2024,version:'2024-US-GA-r2',std:{joint:29200,head:21900,single:14600,separate:14600},ss:168600,mileage:[.67,.67],ctc:2000,actc:1700,qbi:{joint:383900,other:191950},tips:false,invest:11600,eicMax:[632,4213,6960,7830],eicStart:[10330,22720],eicJoint:[17250,29640],eicCap:[18591,49084,55768,59899,25511,56004,62688,66819],brackets:{joint:[23200,94300,201050,383900,487450,731200],single:[11600,47150,100525,191950,243725,609350],separate:[11600,47150,100525,191950,243725,365600],head:[16550,63100,100500,191950,243700,609350]},gaStd:{joint:24000,head:12000,single:12000,separate:12000},gaDependent:4000,gaRate:.0539,source:'IRS Rev. Proc. 2023-34; 2024 IRS 1040 and Schedule 8812; Georgia 2024 IT-511; SSA 2024 wage base.'}),
+ 2025:Object.freeze({year:2025,version:'2025-US-GA-r2',std:{joint:31500,head:23625,single:15750,separate:15750},ss:176100,mileage:[.70,.70],ctc:2200,actc:1700,qbi:{joint:394600,other:197300},tips:true,invest:11950,eicMax:[649,4328,7152,8046],eicStart:[10620,23350],eicJoint:[17730,30470],eicCap:[19104,50434,57310,61555,26214,57554,64430,68675],brackets:{joint:[23850,96950,206700,394600,501050,751600],single:[11925,48475,103350,197300,250525,626350],separate:[11925,48475,103350,197300,250525,375800],head:[17000,64850,103350,197300,250500,626350]},gaStd:{joint:24000,head:12000,single:12000,separate:12000},gaDependent:4000,gaRate:.0519,source:'IRS Rev. Proc. 2024-40 and 2025-32 (as modified by OBBBA); 2025 IRS 1040; Georgia 2025 IT-511; SSA 2025 wage base.'}),
+ 2026:Object.freeze({year:2026,version:'2026-US-GA-r2 (Build 290)',std:{joint:32200,head:24150,single:16100,separate:16100},ss:184500,mileage:[.725,.76],ctc:2200,actc:1700,qbi:{joint:403500,head:201750,other:201775},qbiMin:true,tips:true,invest:12200,eicStart:[10860,23890],eicJoint:[18140,31160],eicCap:[19540,51593,58629,62974,26820,58863,65899,70244],brackets:limits,gaStd:{joint:30000,head:15000,single:15000,separate:15000},gaDependent:5000,gaRate:.0499,source:'IRS Publications 505 and 596 (2026), Rev. Proc. 2025-32, Georgia 2026 Form 500 instructions.'})
 });
 const ruleOf=x=>{const year=Number(x?.year??2026),r=RULES[year];if(!r)throw Error('Automatic tax rules are not available for '+year+'.');return r};
 const datesOf=x=>{const year=ruleOf(x).year;return {from:year+'-01-01',end:year+'-12-31'}};
@@ -712,6 +811,10 @@ function georgiaTax(r,filing,amount){
 const yearOK=y=>/^\d{4}$/.test(String(y))&&Number(y)>=1900&&Number(y)<=2099;
 const record=(state,y)=>state.taxYears?.[y]||{};
 const canResetYear=(y,r)=>yearOK(y)&&Number(y)<=2025&&!r.locked;
+function resetFiledRecord(y,r){
+ if(!canResetYear(y,r))return null;
+ return {...r,actual:{},status:'draft',filingStatus:'',federalFiled:'',georgiaFiled:'',notes:'',snapshot:null,lockedAt:null};
+}
 function resetYearInputs(y,r){
  if(!canResetYear(y,r))return null;
  const next={...r,settings:{},manual:null,vehicles:[],details:'',snapshot:null,lockedAt:null};
@@ -761,7 +864,7 @@ function annualRows(state,y,today){
  if(s.estimate)rows.push(...comparisonPdfRows(estimateValues(s.estimate),r.actual),['Estimated federal balance',balanceText(s.estimate.federal)],['Estimated Georgia balance',balanceText(s.estimate.georgia)],...(s.estimate.rows||[]));
  return rows;
 }
-if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs};return}
+if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,resetFiledRecord,pageLayout,factualVehicle,simpleSale};return}
 const root=document.getElementById('tax');
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const get=id=>root.querySelector('#'+id);
@@ -796,8 +899,8 @@ function modifyList(action,k){
   if(s[key].length>=(isVehicle?40:100))return;
   const id=(isVehicle?'v_':isIncome?'i_':'x_')+Date.now().toString(36)+Math.random().toString(36).slice(2,9);
   s[key]=[...s[key],id];
-  if(isVehicle)s[id+'Name']='Vehicle '+s[key].length;
-  if(saveSettings(s)){mount();const detail=get('taxItem_'+id);if(detail){detail.open=true;detail.querySelector('input')?.focus()}}
+  if(isVehicle){s[id+'Name']='Vehicle '+s[key].length;s[id+'CostMode']='facts';s[id+'DepMode']='regular';}
+  if(saveSettings(s)){mount();const detail=get('taxItem_'+id);if(detail){detail.open=true;detail.closest('.taxSection')?.setAttribute('open','');detail.querySelector('input')?.focus()}}
  }else{
   if(!confirm('Remove this '+(isVehicle?'vehicle and its tax settings':isIncome?'additional income':'additional expense')+' from the estimate? Existing Income Planner and Bills records will not be deleted.'))return;
   s[key]=s[key].filter(id=>id!==k);
@@ -887,9 +990,7 @@ function renderManager(){
   content='<div class="taxActions"><button class="primary" id="taxComparePdf">Download all-years PDF</button></div><p>Positive balances are due; negative balances are refunds. Filed amounts and estimates are separate. Blank means not entered.</p><div class="taxHistoryScroll"><table class="taxHistory"><thead><tr>'+['Year','Status','Rule version','Deposits','Net paid bills','Estimated federal','Estimated Georgia','Filed federal','Filed Georgia'].map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+
   yearList().map(year=>{const rec=record(data,year),s=yearSummary(data,year,today());return '<tr><td><button type="button" class="secondary" data-tax-open="'+year+'">'+year+'</button></td><td>'+esc(statuses[rec.status]||statuses.draft)+(rec.locked?' · Locked':'')+'</td><td>'+esc(s.estimate?.version||RULES[year]?.version||'Manual')+'</td><td>'+money(s.imports.income)+'</td><td>'+money(s.imports.expenses)+'</td><td>'+esc(balanceText(s.estimate?.federal))+'</td><td>'+esc(balanceText(s.estimate?.georgia))+'</td><td>'+esc(balanceText(rec.actual?.fedBalance))+'</td><td>'+esc(balanceText(rec.actual?.gaBalance))+'</td></tr>'}).join('')+'</tbody></table></div>';
  }else if(view==='documents'){
-  content='<h3>'+y+' tax documents</h3><p>Upload PDF, JPEG or PNG files up to 5 MB each. Documents are stored privately under your Firebase account, not in the finance JSON export. Sign in online to upload or download.</p>'+
-  '<form id="taxDocForm"><fieldset '+(locked?'disabled':'')+'><div class="taxGrid">'+selectField('category','Document type','return',{return:'Filed return',income:'1099 / W-2 / income statement',expense:'Expense receipt',vehicle:'Vehicle / mileage',payment:'Tax payment or refund',other:'Other document'})+
-  inputField('note','Description (optional)','','text','maxlength="160"')+'<label><span>Choose document</span><input name="file" type="file" accept="application/pdf,image/jpeg,image/png" required></label></div><button type="submit" class="primary">Upload document</button></fieldset></form><p id="taxDocStatus" role="status"></p><div id="taxDocList"></div>';
+  content='<h3>'+y+' tax documents</h3><p>Document storage is disabled. Your figures and annual records remain available in Tax Manager.</p>';
  }else if(view==='calculator'){
   if(locked){
    content='<h3>Locked annual archive</h3><p>Saved '+esc(r.lockedAt||'')+'. Later edits to Income Planner or Bills do not change this archive. Reopen from Annual record to edit.</p>'+
@@ -907,7 +1008,7 @@ function renderManager(){
    inputField('federalFiled','Federal filing date',r.federalFiled,'date')+inputField('georgiaFiled','Georgia filing date',r.georgiaFiled,'date')+
    actualFields.map(([k,l])=>numberField(k,y==='2024'?l+(formLines2024[k]?' · '+formLines2024[k]:''):l,r.actual?.[k],['profit','agi','fedBalance','gaBalance'].includes(k))).join('')+'</div><label>Filing notes<textarea name="notes" rows="3" maxlength="3000">'+esc(r.notes||'')+'</textarea></label><button type="submit" class="primary">Save annual record</button></fieldset></form>'+
    comparisonPanel(estimateValues(summary.estimate),r.actual)+'<h3>Year protection</h3><p>'+(locked?'This year is locked. Its imported totals, estimate and manual records cannot be edited until reopened.':'Lock the year to preserve the current imported figures, saved estimate and annual record. Locking does not file a return.')+'</p>'+
-   '<div class="taxActions"><button class="secondary" id="taxLock">'+(locked?'Reopen year':'Lock year')+'</button><button class="primary" id="taxAnnualPdf">Download annual tax PDF</button></div>';
+   '<div class="taxActions">'+(canResetYear(y,r)?'<button type="button" class="secondary" id="taxResetFiled">Reset '+esc(y)+' filed record</button>':'')+'<button class="secondary" id="taxLock">'+(locked?'Reopen year':'Lock year')+'</button><button class="primary" id="taxAnnualPdf">Download annual tax PDF</button></div>';
  }
  root.innerHTML='<div class="panel">'+managerNav()+content+'</div>';
  bindManagerNav();
@@ -933,6 +1034,11 @@ function renderManager(){
   if(vehicles.some(v=>v.end&&v.end<v.start||v.saleDate&&v.saleDate<v.start||v.saleDate&&v.end&&v.saleDate<v.end)){alert('Check vehicle start, end and sale dates. Sale cannot precede the end of business use.');return}
   if(persistYear(y,{...record(data,y),manual,vehicles,details:String(f.get('details')||'')}))mount();
  };
+ if(get('taxResetFiled'))get('taxResetFiled').onclick=()=>{
+  if(!active()||owner!==data||!canResetYear(y,record(data,y)))return;
+  if(!confirm('Clear filed return figures and filing notes for '+y+'? This does not clear calculator inputs, Income Planner, Bills or any other tax year.'))return;
+  const next=resetFiledRecord(y,record(data,y));if(next&&persistYear(y,next))mount();
+ };
  if(get('taxActualForm'))get('taxActualForm').oninput=e=>{e.currentTarget.dataset.dirty='yes'};
  if(get('taxActualForm'))get('taxActualForm').onsubmit=e=>{
   e.preventDefault();if(record(data,y).locked)return;
@@ -947,7 +1053,7 @@ function renderManager(){
   const next=locked?{...current,locked:false,snapshot:null,lockedAt:null}:lockRecord(data,y,today());
   if(persistYear(y,next))mount();
  };
- if(view==='documents')mountDocuments(y);
+ // Document storage stays disabled.
 }
 // Private documents are separate Firestore records: no public links, file payloads in
 // finance JSON, persistent browser cache, or storage bucket/billing prerequisite.
@@ -1024,7 +1130,7 @@ function mount(){
   if(databaseBlocked&&document.documentElement.dataset.appAccess==='open')root.textContent='Tax calculator unavailable while data protection is active.';
   return;
  }
- const opened=[...root.querySelectorAll('details[open]')].map(d=>d.id);
+ const opened=[...root.querySelectorAll('details[open]')].map(d=>d.id);const closedSections=[...root.querySelectorAll('.taxSection:not([open])')].map(d=>d.id);
  if(owner&&owner!==data){scenario=false;scenarioDraft=null;guidedMode='simple'}
  owner=data;
  try{
@@ -1041,46 +1147,44 @@ function mount(){
     type==='text'?'<input type="text" maxlength="100"'+name+' value="'+value+'">':
     type==='date'?'<input type="date"'+name+' value="'+value+'">':
     '<input type="number" inputmode="decimal" min="'+(type==='signed'?-999999999:0)+'" step="'+(type==='count'?1:.01)+'" max="'+(type==='percent'?100:type==='count'?50:999999999)+'"'+name+' placeholder="0" value="'+(s[key]?value:'')+'">';
-   const questions={status:'How will you file your taxes?',children:'How many eligible children under 17?',dependents:'How many Georgia qualifying dependents?',wages:'How much W-2 income did you earn?',spouse:'How much W-2 income did your spouse earn?',other:'Any other ordinary taxable income?',incomeSource:'How do you want to enter business income?',grossReceipts:'How much business income before platform fees?',extra:'How much cash or business income is missing from Planner?',misc:'How much additional deductible business expense?',qbi:'How should the app calculate your QBI deduction?',eitcMode:'Have you verified eligibility for the EITC?',eitcKids:'How many children qualify for EITC?',eitcInvest:'How much investment income did you receive?',ptcMode:'How should the app calculate your Marketplace credit?',gbcMode:'How should the app handle business credits?',ded:'Standard or verified itemized federal deductions?',gaDed:'Standard or verified Georgia deductions?',withheld:'How much federal tax was withheld?',paid:'How much federal estimated tax did you pay?',gaWithheld:'How much Georgia tax was withheld?',gaPaid:'How much Georgia estimated tax did you pay?'};
-   const v=s.vehicleIds.find(id=>key===id||key.startsWith(id));
-   const vehicleQuestions={Name:'What is the vehicle name?',Type:'Did you own or rent it?',Start:'When did you start using it for work this year?',End:'When did you stop using it for work?',MileageOK:'Have you confirmed standard mileage eligibility?',Cost:'How much did you spend on eligible vehicle costs?',Rent:'How much additional deductible rent did you pay?',Sale:'Did you sell or dispose of it?',SaleDate:'When did you sell it?',SalePrice:'How much did you sell it for?'};
-   const question=questions[key]||(v&&(key===v?'Which deduction method is eligible for this vehicle?':vehicleQuestions[key.slice(v.length)]))||label;
-   return '<label><span>'+esc(question)+'</span>'+input+(help?'<small>'+esc(help)+'</small>':'')+'</label>';
+   const labels={status:'Filing status',children:'Children under 17 eligible for credit',dependents:'Georgia dependents',wages:'W-2 income',spouse:'Spouse W-2 income',other:'Other taxable income',grossReceipts:'Annual gross income',extra:'Missing cash / business income',misc:'Other deductible costs',eitcMode:'EITC eligibility',ptcMode:'Marketplace insurance',qbi:'Business income deduction (QBI)'};
+   return '<label><span>'+esc(labels[key]||label)+'</span>'+input+(help?'<small>'+esc(help)+'</small>':'')+'</label>';
   };
   const grid=items=>'<div class="taxGrid">'+items.map(control).join('')+'</div>';
   const item=(id,title,body,action)=>'<details class="taxItem" id="taxItem_'+id+'"><summary>'+esc(title)+'</summary>'+body+'<button type="button" class="secondary taxRemove" data-tax-action="'+action+'" data-key="'+id+'">Remove '+(action==='removeVehicle'?'vehicle':action==='removeIncome'?'income':'expense')+'</button></details>';
-  const layout=guideLayout(src,s);
-  const section=(id,title,hint,body)=>'<section class="taxGuideCard" id="'+id+'"><h4>'+esc(title)+'</h4><p>'+esc(hint)+'</p>'+body+'</section>';
-  const question=([id,title,hint,items])=>{
-   let content=grid(items);
-   if(id==='income')content=grid(items.filter(([k])=>!k.startsWith('i_')))+s.incomeIds.map(k=>item(k,(s[k+'Name']||'New income')+' · '+money(s[k+'Amount']),grid(incomeFields(k)),'removeIncome')).join('')+'<button type="button" class="secondary" data-tax-action="addIncome">+ Add cash / other income</button>';
-   if(id==='vehicle')content=s.vehicleIds.map(k=>item(k,nameOf(s,k)+' · '+methods[s[k]],grid(vehicleFields(k,s)),'removeVehicle')).join('')+'<button type="button" class="secondary" data-tax-action="addVehicle">+ Add vehicle</button>';
-   if(id==='expenses')content=grid(items.filter(([k])=>!k.startsWith('x_')))+s.expenseIds.map(k=>item(k,(s[k+'Name']||'New expense')+' · '+money(s[k+'Amount']),grid(expenseFields(k,s)),'removeExpense')).join('')+'<button type="button" class="secondary" data-tax-action="addExpense">+ Add expense</button>';
-   if(id==='eitc'){const eicItems=items;content='<div class="taxEic"><h4>Earned Income Tax Credit (EITC)</h4><div id="taxEicSummary" class="taxEicSummary" aria-live="polite"></div>'+
-     grid(eicItems)+'<details id="taxEicEligibility"><summary>Eligibility checklist</summary><ul>'+
-     '<li>You and your spouse (if filing jointly) have valid Social Security numbers and meet IRS residency rules.</li>'+
-     '<li>Every EITC child has a valid SSN and meets the IRS relationship, age, residency and joint-return rules. If you have no qualifying children, confirm the age, residency and dependency rules for filers without children.</li>'+
-     '<li>You meet the IRS citizenship or resident-alien and other eligibility tests, do not file Form 2555, and are not another taxpayer’s qualifying child.</li>'+
-     (src.year===2026?'<li>Confirm eligibility for refunded federal benefits (2026 Schedule 3-A); at least one spouse must qualify on a joint return. Special cases, including separated spouses, may need manual entry.</li>':'<li>Confirm all eligibility requirements for '+src.year+'. Special cases, including separated spouses, require manual entry.</li>')+
-     '</ul><p><a href="https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit/who-qualifies-for-the-earned-income-tax-credit-eitc" target="_blank" rel="noopener">Check IRS eligibility</a> · <a href="https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit/earned-income-and-earned-income-tax-credit-eitc-tables" target="_blank" rel="noopener">Annual EITC limits</a></p></details></div>';}
-   return section('taxQuestion_'+id,title,hint,'<div class="taxGuideChoices" role="group" aria-label="'+esc(title)+'">'+[['yes','Yes'],['no','No'],['unsure','Not sure']].map(([v,l])=>'<button type="button" class="secondary" data-guide-topic="'+id+'" data-guide-answer="'+v+'" aria-pressed="false">'+l+'</button>').join('')+'</div><p class="taxGuideMessage" id="taxGuideMessage_'+id+'" role="status"></p><div id="taxFollow_'+id+'" hidden>'+content+'</div>');
-  };
-  const [family,income,bills,expenses,yearEnd]=layout.simple;
-  const billContent=grid(bills.filter(([k])=>k==='billsMode'))+(src.bills.length?src.bills.map(g=>'<div class="taxBill"><strong>'+esc(g.name)+'</strong><span>'+money(g.amount)+' net paid · '+g.rows.length+' records</span>'+grid(bills.filter(([k])=>k===g.id||k===g.id+'_pct'))+'</div>').join(''):'<p>No paid business bills in this period.</p>');
-  const simpleContent=section('taxGroup0','Who are you filing for?','Choose filing status, qualifying children and dependents. Include wages from a spouse only for a joint return.',grid(family))+
-   section('taxGroup1','How much did you earn?','Use income already recorded in the Planner or enter annual gross business receipts. Add any missing cash income once.',grid(income)+'<p>'+review(src)+'</p>')+
-   '<details id="taxGroup3"><summary>Review paid business bills · '+money(total(src.bills))+'</summary><p>Paid business bills are imported; exclude personal costs, loan principal and costs otherwise deducted. Choose a vehicle for vehicle costs.</p>'+billContent+'</details>'+
-   section('taxGroup4','What other business expenses did you pay?','Enter additional deductible costs not in Bills. For vehicle costs or detailed categories, use Advanced questions instead; do not enter the same amount twice.',grid(expenses))+
-   '<div class="taxGuideCard"><h4>Vehicle costs, credits and tax payments</h4><p>Answer the relevant Advanced questions to include mileage, vehicle purchases or sales, eligible credits and payments. Existing detailed amounts stay included.</p><div class="taxGuideChoices"><button type="button" class="secondary" data-guide-open="vehicle">Vehicle questions</button><button type="button" class="secondary" data-guide-open="eitc">Credit questions</button><button type="button" class="secondary" data-guide-open="payments">Tax payments</button></div></div>';
-  const guideContent='<div class="taxGuideChoices taxGuideModes" role="group" aria-label="Tax information mode"><button type="button" class="secondary" data-guide-mode="simple" aria-pressed="true">Simple</button><button type="button" class="secondary" data-guide-mode="advanced" aria-pressed="false">Advanced questions</button></div><div id="taxGuideSimple">'+simpleContent+'</div><div id="taxGuideAdvanced" hidden><p id="taxGuideProgress" role="status"></p><p>Answer each question that applies to you. Choose Not sure if you need to check. Answers never erase existing tax amounts.</p><button type="button" class="secondary" data-guide-mode="simple">Back to income &amp; expenses</button>'+layout.topics.map(question).join('')+'</div><details id="taxGroup7"'+(!scenario?' hidden':'')+'><summary>What-if income &amp; expenses</summary>'+grid(yearEnd)+'</details>';
+  const layout=pageLayout(src,s);
+  const section=(id,title,hint,body,open=false)=>'<details class="taxGuideCard taxSection" id="'+id+'"'+(open?' open':'')+'><summary>'+esc(title)+'</summary><p>'+esc(hint)+'</p>'+body+'</details>';
+  const sub=(title,body)=>'<details class="taxSub"><summary>'+esc(title)+'</summary>'+body+'</details>';
+  const incomeRows=s.incomeIds.map(k=>item(k,(s[k+'Name']||'New income')+' · '+money(s[k+'Amount']),grid(incomeFields(k)),'removeIncome')).join('');
+  const expenseRows=s.expenseIds.map(k=>item(k,(s[k+'Name']||'New expense')+' · '+money(s[k+'Amount']),grid(expenseFields(k,s)),'removeExpense')).join('');
+  const billContent=grid(layout.bills.filter(([k])=>k==='billsMode'))+(src.bills.length?src.bills.map(g=>'<div class="taxBill"><strong>'+esc(g.name)+'</strong><span>'+money(g.amount)+' net paid · '+g.rows.length+' records</span>'+grid(layout.bills.filter(([k])=>k===g.id||k===g.id+'_pct'))+'</div>').join(''):'<p>No paid business bills in this period.</p>');
+  const pairedKeys=['grossUber','grossLyft','grossOther','feeUber','feeLyft','feeOther'];
+  const incomeMain=layout.income.filter(([k])=>!k.startsWith('i_')&&!['grossReturns','remove','scOtherBusiness',...pairedKeys].includes(k));
+  const platformRows=['Uber','Lyft','Other'].map(platform=>'<div class="taxPlatformRow" data-tax-platform><strong>'+ (platform==='Other'?'Cash / Other':platform)+'</strong>'+control(layout.income.find(([k])=>k==='gross'+platform))+control(layout.income.find(([k])=>k==='fee'+platform))+'</div>').join('');
+  const incomeOther=layout.income.filter(([k])=>['grossReturns','remove','scOtherBusiness'].includes(k));
+  const vehicles=s.vehicleIds.map(k=>{
+   const all=vehicleFields(k,s),isBasic=key=>[k+'Name',k+'Type',k+'Start',k+'End',k,k+'MileageOK',k+'H1',k+'H2',k+'CostMode',k+'TotalMiles',k+'ActualMiles',k+'ActualH1',k+'RawCost',k+'RawRent',k+'RentalReview',k+'Cost',k+'Rent',k+'DepMode',k+'PurchaseCost',k+'PurchaseCredit',k+'FirstUse',k+'NewBusinessCar',k+'DepClass',k+'OnlyAsset',k+'Dep',k+'Sale'].includes(key);
+   return item(k,nameOf(s,k)+' · '+methods[s[k]],grid(all.filter(([key])=>isBasic(key)))+'<div class="taxBill" id="taxVehiclePreview_'+k+'"></div>'+sub('Sale details &amp; optional records',grid(all.filter(([key])=>!isBasic(key)))),'removeVehicle');
+  }).join('');
+  const eitc=layout.credits.filter(([k])=>k.startsWith('eitc'));
+  const otherCredits=layout.credits.filter(([k])=>!k.startsWith('eitc'));
+  const creditContent='<div class="taxEic"><h4>Earned Income Tax Credit (EITC)</h4><div id="taxEicSummary" class="taxEicSummary" aria-live="polite"></div>'+grid(eitc)+'<details id="taxEicEligibility"><summary>Eligibility checklist</summary><p>Confirm valid Social Security numbers, residency, age, qualifying child rules (if relevant), and other IRS requirements. Separate-filing and special cases may need manual review.</p><p><a href="https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit-eitc/who-qualifies-for-the-earned-income-tax-credit-eitc" target="_blank" rel="noopener">IRS eligibility checklist</a></p></details></div>'+grid(otherCredits.filter(([k])=>k.startsWith('qbi')))+sub('Other business credits',grid(otherCredits.filter(([k])=>!k.startsWith('qbi'))))+grid(layout.payments);
+  const guideContent=section('taxGroup0','Personal information','Filing status, household and nonbusiness income.',grid(layout.family),true)+
+   section('taxGroup1','Income','Choose bank deposits from Income Planner or gross earnings before fees. Enter each amount once.',grid(incomeMain)+'<div class="taxPlatformRows">'+platformRows+'</div><div id="taxIncomePreview" class="taxBill" aria-live="polite"></div>'+incomeRows+'<button type="button" class="secondary" data-tax-action="addIncome">+ Add income</button>'+sub('Other income adjustments',grid(incomeOther))+'<p>'+review(src)+'</p>',true)+
+   section('taxGroup3','Business expenses','Review imported bills and add costs not already recorded.',sub('Paid bills · '+money(total(src.bills)),billContent)+grid(layout.expenses.filter(([k])=>!k.startsWith('x_')))+expenseRows+'<button type="button" class="secondary" data-tax-action="addExpense">+ Add expense</button>'+sub('Other expense categories',grid(layout.specialCosts)))+
+   section('taxGroup2','Vehicles','Add each vehicle and its actual dates. Keep rental and purchase records separate.',vehicles+'<button type="button" class="secondary" data-tax-action="addVehicle">+ Add vehicle</button>')+
+   section('taxQuestion_ptc','Health insurance','Marketplace premiums and assistance from Form 1095-A; other health deductions where applicable.',grid(layout.health))+
+   section('taxQuestion_eitc','Tax credits &amp; payments','Eligibility, tax withheld and estimated payments for this year.',creditContent)+
+   section('taxOverrides','Optional tax adjustments &amp; overrides','Special or accountant-verified amounts only. Standard deductions and ordinary tax calculations are automatic.',grid(layout.overrides))+
+   '<details id="taxGroup7"'+(!scenario?' hidden':'')+'><summary>What-if income &amp; expenses</summary>'+grid(layout.scenario)+'</details>';
   root.innerHTML='<div class="panel">'+managerNav()+legacyManualNotice(record(data,selectedYear))+'<h3>Tax calculator</h3><p>'+src.year+' · Georgia · Records through '+src.to+' · '+RULES[src.year].version+'</p>'+(src.year<2026?'<p>Reconstruct this year from saved income and bills, or enter missing amounts manually below. Filed return amounts stay separate in Annual record.</p>':'')+'<div id="taxOverview" aria-live="polite"></div><div id="taxCompareLive"></div>'+
    '<div class="taxActions"><button id="taxPdf" class="primary">Download tax PDF</button><button id="taxMode" class="secondary"></button></div>'+
    (scenario?'<p class="taxScenarioNote"><strong>What-if mode.</strong> Change any setting below or add expected income or expenses through December 31. Your actual records and saved tax settings will not change. Switching back discards this scenario.</p>':'')+
-   '<details id="taxMath"><summary>How it’s calculated</summary><div id="taxSteps"></div></details>'+
    '<h3>Tax information</h3><p id="taxSaved" role="status"></p><form id="taxForm">'+guideContent+'</form>'+
+   '<details class="taxGuideCard taxSection" id="taxMath"><summary>Tax calculation breakdown</summary><div id="taxSteps"></div></details>'+
    '<details id="taxInfo"><summary>Estimate assumptions & limits</summary><p>'+scopeFor(src.year)+'</p><p>'+noteFor(src.year)+'</p><p><a href="https://www.irs.gov/instructions/i1040sc" target="_blank" rel="noopener">IRS Schedule C vehicle rules</a> · <a href="https://www.irs.gov/publications/p544" target="_blank" rel="noopener">IRS sale of business assets</a></p></details></div>';
   bindManagerNav();
-  for(const id of opened)if(get(id))get(id).open=true;
+  for(const id of opened)if(get(id))get(id).open=true;for(const id of closedSections)if(get(id))get(id).open=false;
   form=get('taxForm');
   form.onsubmit=e=>e.preventDefault();
   form.oninput=()=>{get('taxSaved').textContent=scenario?'Editing what-if scenario.':'Editing · changes save when you finish each field.';update()};
@@ -1088,13 +1192,7 @@ function mount(){
   form.onclick=e=>{
    const btn=e.target.closest('button');if(!btn)return;
    if(btn.dataset.taxAction){modifyList(btn.dataset.taxAction,btn.dataset.key);return}
-   if(btn.dataset.guideMode){guidedMode=btn.dataset.guideMode;applyGuide(readForm());return}
-   if(btn.dataset.guideOpen){openGuide(btn.dataset.guideOpen);return}
-   if(btn.dataset.guideTopic){
-    const next=readForm();const id=btn.dataset.guideTopic;
-    next.guideAnswers[id]=btn.dataset.guideAnswer;guideExpanded.delete(id);
-    formMeta.guideAnswers=next.guideAnswers;update(true);
-   }
+
   };
   get('taxMode').onclick=()=>{
    if(scenario){if(!confirm('Exit what-if mode and discard this scenario? Your actual tax settings are unchanged.'))return;scenario=false;scenarioDraft=null}
@@ -1114,25 +1212,21 @@ function mount(){
  }catch(e){root.textContent='Tax estimate unavailable. '+e.message}
 }
 function applyGuide(s){
- const advanced=guidedMode==='advanced';
- get('taxGuideSimple').hidden=advanced;get('taxGuideAdvanced').hidden=!advanced;
- for(const b of form.querySelectorAll('[data-guide-mode]'))b.setAttribute('aria-pressed',String(b.dataset.guideMode===guidedMode));
- const topics=guideLayout(src,s).topics;
- for(const [id,,,items] of topics){
-  const saved=guideHasData(src,s,id,items),answer=s.guideAnswers[id]|| (saved?'yes':'');
-  const visible=answer==='yes'||saved||guideExpanded.has(id);
-  get('taxFollow_'+id).hidden=!visible;
-  for(const b of form.querySelectorAll('[data-guide-topic="'+id+'"]'))b.setAttribute('aria-pressed',String(b.dataset.guideAnswer===answer));
-  get('taxGuideMessage_'+id).textContent=saved&&answer!=='yes'?'Existing amounts remain included. Review or remove them below if they do not apply.':answer==='unsure'?'Check this before relying on the estimate.':answer==='no'?'No additional information entered for this topic.':'';
+ for(const row of form.querySelectorAll('[data-tax-platform]'))row.hidden=!(s.incomeSource==='gross'&&s.grossEntry==='platforms')&&s.feeMode!=='separate';
+ const preview=get('taxIncomePreview');if(preview){
+  const manual=s.incomeSource==='gross',gross=s.grossEntry==='platforms'?s.grossUber+s.grossLyft+s.grossOther:s.grossReceipts;
+  const fees=s.feeMode==='separate'?s.feeUber+s.feeLyft+s.feeOther:s.fees;
+  preview.innerHTML=manual?'<div class="taxLine"><span>Gross earnings</span><b>'+money(gross)+'</b></div><div class="taxLine"><span>Platform fees</span><b>'+money(fees)+'</b></div><div class="taxLine"><span>After fees (before other costs/refunds)</span><b>'+money(gross-fees)+'</b></div>':'<div class="taxLine"><span>Included bank deposits</span><b>'+money(src.groups.filter(g=>s[g.id]==='yes').reduce((a,g)=>a+g.amount,0))+'</b></div><small>Fees are already withheld from bank deposits; not deducted twice.</small>';
  }
- const answered=topics.filter(([id,,,items])=>s.guideAnswers[id]||guideHasData(src,s,id,items)).length;
- const unsure=topics.filter(([id])=>s.guideAnswers[id]==='unsure').length;
- get('taxGuideProgress').textContent=answered+' of '+topics.length+' questions reviewed'+(unsure?' · '+unsure+' to check':'');
+ for(const k of s.vehicleIds){const el=get('taxVehiclePreview_'+k);if(!el)continue;
+  const v=factualVehicle(s,k),r=ruleOf(s),miles=s[k+'H1']*r.mileage[0]+(s[k+'H2']||0)*r.mileage[1];
+  const first=s[k+'ActualH1']||0,actualMiles=s[k+'ActualMiles'],canCompare=s[k+'MileageOK']==='yes'&&actualMiles>0&&(r.year<2026||first<=actualMiles);
+  const alternate=r.year===2026?first*r.mileage[0]+(actualMiles-first)*r.mileage[1]:actualMiles*r.mileage[0];
+  el.innerHTML=s[k]==='actual'?'<div class="taxLine"><span>Business use</span><b>'+(s[k+'CostMode']==='verified'?s[k+'UsePct']+'% (recorded)':v.share===null?'Mileage needed':(v.share*100).toFixed(1)+'%')+'</b></div><div class="taxLine"><span>Additional actual deductions (before imported Bills)</span><b>'+money(v.cost+v.rent+v.dep)+'</b></div><div class="taxLine"><span>Depreciation included</span><b>'+money(v.dep)+'</b></div>'+(canCompare?'<div class="taxLine"><span>Alternative standard mileage (before separate costs)</span><b>'+money(alternate)+'</b></div><small>Comparison only; actual deduction remains selected. For 2026 confirm the Jan–Jun mileage split.</small>':'')+v.warnings.map(w=>'<small>'+esc(w)+'</small>').join('<br>'):s[k]==='miles'?'<div class="taxLine"><span>Standard mileage deduction</span><b>'+money(s[k+'MileageOK']==='yes'?miles:0)+'</b></div>':'<small>Select a deduction method.</small>';
+ }
 }
 function openGuide(id){
- guidedMode='advanced';
- guideExpanded.add(id);
- applyGuide(readForm());get('taxQuestion_'+id)?.scrollIntoView({block:'start',behavior:'smooth'});
+ const target=get('taxQuestion_'+id);if(target){target.open=true;target.scrollIntoView({block:'start',behavior:'smooth'});}
 }
 function update(save=false){
  if(!active()||owner!==data)return;
@@ -1144,7 +1238,7 @@ function update(save=false){
  for(const [,,items] of fields(src,s))for(const [key,label,type,parent,,condition,expected] of items){
   const input=form.elements.namedItem(key);
   if(type==='miles')input.parentElement.querySelector('span').textContent=label;
-  input.parentElement.hidden=hidden(s,type,parent,condition,expected)||eicFieldHidden(s,key)||(key==='spouse'&&s.status!=='joint')||
+  input.parentElement.hidden=hidden(s,type,parent,condition,expected)||factHidden(s,key)||eicFieldHidden(s,key)||(key==='spouse'&&s.status!=='joint')||
    s.vehicleIds.some(k=>key===k+'Dep'&&s[k+'Type']==='rental'||key===k+'Sale'&&s[k+'Type']==='rental'&&s[k+'Sale']!=='yes'||key===k+'SaleOrdinary'&&s[k+'Sale']!=='yes'||['H1','H2'].some(h=>key===k+h&&!s[key]&&!mileageRange(s,k,h,src.inputTo||src.to||datesOf(src).end)));
   if(!input.parentElement.hidden&&!input.validity.valid&&key!=='status'){
    summary.textContent='Check the amount for '+input.parentElement.textContent;return;
