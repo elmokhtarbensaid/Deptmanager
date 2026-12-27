@@ -811,14 +811,9 @@ function georgiaTax(r,filing,amount){
 const yearOK=y=>/^\d{4}$/.test(String(y))&&Number(y)>=1900&&Number(y)<=2099;
 const record=(state,y)=>state.taxYears?.[y]||{};
 const canResetYear=(y,r)=>yearOK(y)&&Number(y)<=2025&&!r.locked;
-function resetFiledRecord(y,r){
- if(!canResetYear(y,r))return null;
- return {...r,actual:{},status:'draft',filingStatus:'',federalFiled:'',georgiaFiled:'',notes:'',snapshot:null,lockedAt:null};
-}
 function resetYearInputs(y,r){
  if(!canResetYear(y,r))return null;
- const next={...r,settings:{},manual:null,vehicles:[],details:'',snapshot:null,lockedAt:null};
- return next;
+ return {status:'draft',settings:{},manual:null,vehicles:[],details:'',actual:{},filingStatus:'',federalFiled:'',georgiaFiled:'',notes:'',locked:false,snapshot:null,lockedAt:null};
 }
 const formLines2024={gross:'Schedule C 3 + 6',expenses:'Schedule C 28 + 30 (plus COGS if any)',profit:'Schedule C 31',agi:'1040 11',taxable:'1040 15',fedTax:'1040 24',fedPayments:'1040 33',fedBalance:'1040 37 or minus 35a (incl. penalty)',gaTax:'GA 500 23',gaPayments:'GA 500 28',gaBalance:'GA 500 45 or minus 46',eitc:'1040 27',childCredit:'1040 28',se:'Schedule SE 12',regular:'1040 16',preCredit:'1040 18',ptcRepay:'8962 29',ptcRefund:'8962 26',gbc:'3800 38',fedPenalty:'1040 38',gaBase:'GA 500 15c',gaPenalty:'GA 500 42'};
 const actualFields=[
@@ -864,7 +859,7 @@ function annualRows(state,y,today){
  if(s.estimate)rows.push(...comparisonPdfRows(estimateValues(s.estimate),r.actual),['Estimated federal balance',balanceText(s.estimate.federal)],['Estimated Georgia balance',balanceText(s.estimate.georgia)],...(s.estimate.rows||[]));
  return rows;
 }
-if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,resetFiledRecord,pageLayout,factualVehicle,simpleSale};return}
+if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,pageLayout,factualVehicle,simpleSale};return}
 const root=document.getElementById('tax');
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const get=id=>root.querySelector('#'+id);
@@ -912,8 +907,8 @@ const today=()=>billISO(new Date());
 const yearList=()=>[...new Set([...Object.keys(RULES),String(new Date().getFullYear()),selectedYear,...Object.keys(data.taxYears||{}),...(data.incomes||[]).map(x=>String(x.date||'').slice(0,4)),...(data.bills||[]).flatMap(b=>Object.keys(b.paid||{}).map(d=>String(b.cashPaidDates?.[d]||d).slice(0,4)))])].filter(yearOK).sort((a,b)=>b-a);
 function managerNav(){
  const r=record(data,selectedYear);
- return '<div class="taxManagerHead"><div><h2>Tax Manager</h2><p>'+esc(selectedYear)+' · '+esc(statuses[r.status]||statuses.draft)+(r.locked?' · Locked':'')+'</p></div><div class="taxYearTools"><label><span>Tax year</span><select id="taxYear">'+yearList().map(y=>'<option'+(y===selectedYear?' selected':'')+'>'+y+'</option>').join('')+'</select></label><button type="button" class="secondary" id="taxAddYear">+ Add year</button>'+(!scenario&&view==='calculator'&&canResetYear(selectedYear,r)?'<button type="button" class="secondary" id="taxResetYear">Reset '+esc(selectedYear)+' inputs</button>':'')+'</div></div>'+
- '<nav class="taxManagerTabs" aria-label="Tax Manager views">'+[['calculator','Calculator'],['record','Annual record'],['history','All years'],['documents','Documents']].map(([k,l])=>'<button type="button" class="secondary" data-tax-view="'+k+'" aria-pressed="'+(view===k)+'">'+l+'</button>').join('')+'</nav>';
+ return '<div class="taxManagerHead"><div><h2>Tax Manager</h2><p>'+esc(selectedYear)+' · '+esc(statuses[r.status]||statuses.draft)+(r.locked?' · Locked':'')+'</p></div><div class="taxYearTools"><label><span>Tax year</span><select id="taxYear">'+yearList().map(y=>'<option'+(y===selectedYear?' selected':'')+'>'+y+'</option>').join('')+'</select></label><button type="button" class="secondary" id="taxAddYear">+ Add year</button>'+(!scenario&&view!=='history'&&canResetYear(selectedYear,r)?'<button type="button" class="secondary" id="taxResetYear">Reset '+esc(selectedYear)+' inputs</button>':'')+'</div></div>'+
+ '<nav class="taxManagerTabs" aria-label="Tax Manager views">'+[['calculator','Calculator'],['record','Annual record'],['history','All years']].map(([k,l])=>'<button type="button" class="secondary" data-tax-view="'+k+'" aria-pressed="'+(view===k)+'">'+l+'</button>').join('')+'</nav>';
 }
 function persistYear(y,next){
  if(!active()||owner!==data||!yearOK(y))return false;
@@ -933,7 +928,7 @@ function bindManagerNav(){
  if(reset)reset.onclick=()=>{
   const y=selectedYear;
   if(!active()||owner!==data||scenario||!canResetYear(y,record(data,y)))return;
-  if(!confirm('Reset '+y+' tax calculator? This permanently clears manually entered income, expenses, vehicles, credits, payments and calculator settings for this year. Filed return figures, Income Planner, Bills and other years will be kept.'))return;
+  if(!confirm('Reset all '+y+' tax inputs? This permanently clears the calculator, filed return figures, filing dates, notes, vehicles and all manually entered tax information for this year. Income Planner, Bills and other years will not be changed. Imported records may still appear.'))return;
   const next=resetYearInputs(y,record(data,y));
   if(next&&persistYear(y,next)){guidedMode='simple';guideExpanded.clear();mount();if(get('taxSaved'))get('taxSaved').textContent=y+' tax inputs reset.';}
  };
@@ -989,8 +984,6 @@ function renderManager(){
  if(view==='history'){
   content='<div class="taxActions"><button class="primary" id="taxComparePdf">Download all-years PDF</button></div><p>Positive balances are due; negative balances are refunds. Filed amounts and estimates are separate. Blank means not entered.</p><div class="taxHistoryScroll"><table class="taxHistory"><thead><tr>'+['Year','Status','Rule version','Deposits','Net paid bills','Estimated federal','Estimated Georgia','Filed federal','Filed Georgia'].map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+
   yearList().map(year=>{const rec=record(data,year),s=yearSummary(data,year,today());return '<tr><td><button type="button" class="secondary" data-tax-open="'+year+'">'+year+'</button></td><td>'+esc(statuses[rec.status]||statuses.draft)+(rec.locked?' · Locked':'')+'</td><td>'+esc(s.estimate?.version||RULES[year]?.version||'Manual')+'</td><td>'+money(s.imports.income)+'</td><td>'+money(s.imports.expenses)+'</td><td>'+esc(balanceText(s.estimate?.federal))+'</td><td>'+esc(balanceText(s.estimate?.georgia))+'</td><td>'+esc(balanceText(rec.actual?.fedBalance))+'</td><td>'+esc(balanceText(rec.actual?.gaBalance))+'</td></tr>'}).join('')+'</tbody></table></div>';
- }else if(view==='documents'){
-  content='<h3>'+y+' tax documents</h3><p>Document storage is disabled. Your figures and annual records remain available in Tax Manager.</p>';
  }else if(view==='calculator'){
   if(locked){
    content='<h3>Locked annual archive</h3><p>Saved '+esc(r.lockedAt||'')+'. Later edits to Income Planner or Bills do not change this archive. Reopen from Annual record to edit.</p>'+
@@ -1008,7 +1001,7 @@ function renderManager(){
    inputField('federalFiled','Federal filing date',r.federalFiled,'date')+inputField('georgiaFiled','Georgia filing date',r.georgiaFiled,'date')+
    actualFields.map(([k,l])=>numberField(k,y==='2024'?l+(formLines2024[k]?' · '+formLines2024[k]:''):l,r.actual?.[k],['profit','agi','fedBalance','gaBalance'].includes(k))).join('')+'</div><label>Filing notes<textarea name="notes" rows="3" maxlength="3000">'+esc(r.notes||'')+'</textarea></label><button type="submit" class="primary">Save annual record</button></fieldset></form>'+
    comparisonPanel(estimateValues(summary.estimate),r.actual)+'<h3>Year protection</h3><p>'+(locked?'This year is locked. Its imported totals, estimate and manual records cannot be edited until reopened.':'Lock the year to preserve the current imported figures, saved estimate and annual record. Locking does not file a return.')+'</p>'+
-   '<div class="taxActions">'+(canResetYear(y,r)?'<button type="button" class="secondary" id="taxResetFiled">Reset '+esc(y)+' filed record</button>':'')+'<button class="secondary" id="taxLock">'+(locked?'Reopen year':'Lock year')+'</button><button class="primary" id="taxAnnualPdf">Download annual tax PDF</button></div>';
+   '<div class="taxActions"><button class="secondary" id="taxLock">'+(locked?'Reopen year':'Lock year')+'</button><button class="primary" id="taxAnnualPdf">Download annual tax PDF</button></div>';
  }
  root.innerHTML='<div class="panel">'+managerNav()+content+'</div>';
  bindManagerNav();
@@ -1034,11 +1027,6 @@ function renderManager(){
   if(vehicles.some(v=>v.end&&v.end<v.start||v.saleDate&&v.saleDate<v.start||v.saleDate&&v.end&&v.saleDate<v.end)){alert('Check vehicle start, end and sale dates. Sale cannot precede the end of business use.');return}
   if(persistYear(y,{...record(data,y),manual,vehicles,details:String(f.get('details')||'')}))mount();
  };
- if(get('taxResetFiled'))get('taxResetFiled').onclick=()=>{
-  if(!active()||owner!==data||!canResetYear(y,record(data,y)))return;
-  if(!confirm('Clear filed return figures and filing notes for '+y+'? This does not clear calculator inputs, Income Planner, Bills or any other tax year.'))return;
-  const next=resetFiledRecord(y,record(data,y));if(next&&persistYear(y,next))mount();
- };
  if(get('taxActualForm'))get('taxActualForm').oninput=e=>{e.currentTarget.dataset.dirty='yes'};
  if(get('taxActualForm'))get('taxActualForm').onsubmit=e=>{
   e.preventDefault();if(record(data,y).locked)return;
@@ -1053,76 +1041,6 @@ function renderManager(){
   const next=locked?{...current,locked:false,snapshot:null,lockedAt:null}:lockRecord(data,y,today());
   if(persistYear(y,next))mount();
  };
- // Document storage stays disabled.
-}
-// Private documents are separate Firestore records: no public links, file payloads in
-// finance JSON, persistent browser cache, or storage bucket/billing prerequisite.
-const DOC_LIMIT=5*1024*1024,DOC_CHUNK=384*1024;
-const docTypes={'application/pdf':'.pdf','image/jpeg':'.jpg','image/png':'.png'};
-const docCategories={return:'Filed return',income:'Income statement',expense:'Expense receipt',vehicle:'Vehicle / mileage',payment:'Tax payment or refund',other:'Other'};
-function mountDocuments(y){
- const panel=get('taxDocList'),message=get('taxDocStatus'),form=get('taxDocForm');
- const uid=typeof user!=='undefined'?user?.uid:null;
- const ready=()=>active()&&owner===data&&selectedYear===y&&view==='documents'&&get('taxDocList')===panel&&uid&&user?.uid===uid&&auth?.currentUser?.uid===uid&&cloudReady&&!cloudConflict&&navigator.onLine;
- let accessVerified=false;
- const writable=()=>ready()&&accessVerified&&!record(data,y).locked;
- const say=s=>{if(ready())message.textContent=s};
- if(!ready()){form.querySelector('fieldset').disabled=true;message.textContent='Sign in, connect to the internet and wait for cloud sync to access private documents.';return}
- const collection=fb.collection(db,'users',uid,'taxDocumentYears',y,'documents');
- const chunkRef=(ref,i)=>fb.doc(ref,'chunks',String(i));
- let busy=false;form.querySelector('fieldset').disabled=true;
- const task=async(fn,success)=>{
-  if(busy||!ready())return;
-  busy=true;form.querySelector('fieldset').disabled=true;panel.querySelectorAll('button').forEach(b=>b.disabled=true);
-  try{await fn();if(ready()){say(success);await list()}}
-  catch(e){say('Document operation failed. '+(e.code==='permission-denied'?'Private document access is not enabled or permission was denied.':e.message||'Please try again.'))}
-  finally{busy=false;if(ready()){form.querySelector('fieldset').disabled=!writable();panel.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.remove==='true'&&!writable())}}
- };
- async function list(){
-  const result=await fb.getDocsFromServer(collection);if(!ready())return;
-  accessVerified=true;form.querySelector('fieldset').disabled=busy||!writable();
-  panel.replaceChildren();
-  const docs=result.docs.slice().sort((a,b)=>(b.data().createdAt?.seconds||0)-(a.data().createdAt?.seconds||0));
-  if(!docs.length){panel.textContent='No documents stored for this year.';return}
-  for(const item of docs){
-   const m=item.data(),row=document.createElement('div');row.className='taxBill';
-   row.innerHTML='<strong>'+esc(m.name)+'</strong><span>'+esc(docCategories[m.category]||'Document')+' · '+Math.ceil(m.size/1024)+' KB'+(m.note?' · '+esc(m.note):'')+'</span>';
-   const actions=document.createElement('div');actions.className='taxActions';row.append(actions);
-   const button=(label,action,remove=false)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.dataset.remove=String(remove);b.disabled=remove&&!writable();b.onclick=action;actions.append(b)};
-   button('Download',()=>task(async()=>{
-    if(!docTypes[m.type]||!Number.isInteger(m.chunks)||m.chunks<1||m.chunks>14||!Number.isInteger(m.size)||m.size<1||m.size>DOC_LIMIT||m.chunks!==Math.ceil(m.size/DOC_CHUNK))throw Error('Invalid document metadata.');
-    const parts=await Promise.all(Array.from({length:m.chunks},(_,i)=>fb.getDocFromServer(chunkRef(item.ref,i))));
-    if(!ready())return;
-    const bytes=parts.map(p=>{if(!p.exists())throw Error('Document is incomplete.');return p.data().bytes.toUint8Array()});
-    if(bytes.reduce((n,b)=>n+b.length,0)!==m.size)throw Error('Document length check failed.');
-    const url=URL.createObjectURL(new Blob(bytes,{type:m.type})),a=document.createElement('a');a.download=m.name;a.href=url;root.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-   },'Download ready.'));
-   if(!record(data,y).locked)button('Delete',()=>{if(!writable()||!confirm('Permanently delete this private document? Keep a separate copy if needed.'))return;task(async()=>{
-    const parts=await fb.getDocsFromServer(fb.collection(item.ref,'chunks'));
-    if(!writable())return;
-    const batch=fb.writeBatch(db);for(const part of parts.docs)batch.delete(part.ref);batch.delete(item.ref);await batch.commit();
-   },'Document deleted.')},true);
-   panel.append(row);
-  }
- }
- form.onsubmit=e=>{
-  e.preventDefault();if(!writable()||busy)return;
-  const f=new FormData(form),file=f.get('file'),category=f.get('category'),note=String(f.get('note')||'').trim();
-  if(!file||!docTypes[file.type]||!file.size||file.size>DOC_LIMIT||!Object.hasOwn(docCategories,category)||note.length>160){say('Choose a PDF, JPEG or PNG up to 5 MB.');return}
-  task(async()=>{
-   const bytes=new Uint8Array(await file.arrayBuffer());
-   // Check the format signature, never interpret uploaded content as HTML.
-   const valid=file.type==='application/pdf'?String.fromCharCode(...bytes.slice(0,5))==='%PDF-':file.type==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
-   if(!valid)throw Error('The selected file content does not match its type.');
-   if(!writable())return;
-   const name=(file.name.replace(/[\\/\x00-\x1f]/g,'_').replace(/\.[^.]*$/,'').slice(0,132)||'document')+docTypes[file.type];
-   const ref=fb.doc(collection),chunks=Math.ceil(bytes.length/DOC_CHUNK),batch=fb.writeBatch(db);
-   batch.set(ref,{name,category,note,type:file.type,size:bytes.length,chunks,createdAt:fb.serverTimestamp()});
-   for(let i=0;i<chunks;i++)batch.set(chunkRef(ref,i),{bytes:fb.Bytes.fromUint8Array(bytes.slice(i*DOC_CHUNK,(i+1)*DOC_CHUNK))});
-   await batch.commit();if(ready())form.reset();
-  },'Document uploaded to your private account.');
- };
- say('Loading documents…');list().then(()=>say('Private documents loaded.')).catch(e=>say('Unable to load documents. '+(e.code==='permission-denied'?'Private document rules are not enabled or permission was denied.':e.message)));
 }
 function mount(){
  if(!active()){

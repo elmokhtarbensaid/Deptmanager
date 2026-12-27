@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=290/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=290/);
+assert.match(html,/tax\.js\?v=291/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=291/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -202,7 +202,7 @@ assert.equal(JSON.stringify(normalizeGuide(null)),'{}');
 assert.match(html,/taxSection/);
 console.log('Guided form coverage, legacy values, independent eligibility review and annual calculations passed');
 
-// Historical reset clears only the calculator, not the filed comparison or imported activity.
+// Historical reset clears all manually entered tax data, not imported activity.
 const {canResetYear,resetYearInputs}=ctx.window.taxTest;
 const original={status:'filed',settings:{grossReceipts:999,vehicleIds:['v_demo'],v_demoDep:100,guideAnswers:{vehicle:'yes'}},manual:{manualIncome:999},vehicles:[{name:'Demo'}],details:'old',actual:{fedBalance:123},notes:'keep',snapshot:{estimate:42}};
 const reset=resetYearInputs('2024',original);
@@ -211,9 +211,9 @@ assert.equal(reset.manual,null);
 assert.equal(reset.vehicles.length,0);
 assert.equal(reset.details,'');
 assert.equal(reset.snapshot,null);
-assert.equal(reset.actual,original.actual);
-assert.equal(reset.notes,'keep');
-assert.equal(reset.status,'filed');
+assert.equal(JSON.stringify(reset.actual),'{}');
+assert.equal(reset.notes,'');
+assert.equal(reset.status,'draft');
 assert.equal(original.settings.grossReceipts,999);
 assert.equal(resetYearInputs('2026',original),null);
 assert.equal(resetYearInputs('2025',{...original,locked:true}),null);
@@ -247,12 +247,10 @@ for(const year of [2023,2024,2025,2026]){
  assert.equal(old.grossEntry,'total');assert.equal(old.mealMode,'verified');assert.equal(calculate(source,old).costs,3250);
  assert.equal(simpleSale({...s,v_carSaleHistory:'yes',v_carPurchaseDate:'2020-01-01',v_carSaleDate:year+'-12-01',v_carSalePrice:18000,v_carPurchasePrice:30000,v_carPriorDep:15000,v_carActualMiles:20000,v_carDepMode:'verified'},'v_car',0),3000);
 }
-assert.match(fs.readFileSync('tax.js','utf8'),/Document storage is disabled/);
+assert.doesNotMatch(fs.readFileSync('tax.js','utf8'),/mountDocuments|taxDocForm|\['documents','Documents'\]/);
 console.log('Factual platform income, meals, first-year depreciation, sale recapture, single-page field coverage and legacy data passed');
-const cleared=ctx.window.taxTest.resetFiledRecord('2025',original);
-assert.equal(JSON.stringify(cleared.actual),'{}');
-assert.equal(cleared.status,'draft');assert.equal(cleared.notes,'');
-assert.equal(cleared.settings,original.settings);
-assert.equal(ctx.window.taxTest.resetFiledRecord('2026',original),null);
-assert.equal(ctx.window.taxTest.resetFiledRecord('2025',{...original,locked:true}),null);
-console.log('Filed record reset independently preserves calculator and other years');
+const full=resetYearInputs('2025',{...original,filingStatus:'joint',federalFiled:'2026-04-01',georgiaFiled:'2026-04-01',customLegacyValue:123});
+assert.equal(full.filingStatus,'');assert.equal(full.federalFiled,'');assert.equal(full.georgiaFiled,'');
+assert.equal(full.customLegacyValue,undefined);assert.equal(Object.keys(full.actual).length,0);
+assert.equal(original.actual.fedBalance,123);
+console.log('Full historical reset removes every manually entered field and preserves other years');
