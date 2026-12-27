@@ -59,3 +59,39 @@ assert.equal(calculate(src,{...custom,x_fuelKind:'review'}).costs,0);
 assert.equal(calculate(src,{...custom,i_cashDate:'2026-12-31'}).receipts,100000);
 assert.equal(calculate({...src,inputTo:'2026-12-31'},{...custom,i_cashDate:'2026-12-31'},true).receipts,100200);
 console.log('Named cash income, non-SE ordinary income and vehicle-linked manual expenses passed');
+// EITC exact IRS 2026 lookup table, phaseout, eligibility and existing manual input migration.
+const {eicLookup}=ctx.window.taxTest;
+assert.equal(eicLookup(2455,1,false),842); // IRS Pub 596 example
+assert.equal(eicLookup(20747.61,1,true),4427);
+assert.equal(eicLookup(50425,1,true),1348);
+assert.equal(eicLookup(51592,1,false),3);
+assert.equal(eicLookup(51593,1,false),0);
+assert.equal(eicLookup(58862,1,true),1);
+assert.equal(eicLookup(58863,1,true),0);
+assert.equal(eicLookup(70243,3,true),5);
+assert.equal(eicLookup(70244,3,true),0);
+const screen={extra:35957.09,misc:13632.28,children:1,dependents:1};
+const auto=calc({...screen,eitcMode:'auto'});
+assert.equal(auto.eic.applied,4427);
+assert.equal(auto.federal,-2972.61);
+assert.equal(auto.georgia,0);
+assert.equal(calc(screen).eic.applied,0);
+assert.equal(calc(screen).eic.potential,4427);
+assert.equal(calc({...screen,eitcMode:'auto',eitc:123}).eic.applied,4427); // no double counting
+assert.equal(calc({...screen,eitc:1000}).eic.applied,1000); // migrated manual
+assert.equal(calc({...screen,eitcMode:'off',eitc:1000}).eic.applied,0);
+assert.equal(calc({...screen,eitcMode:'auto',eitcInvest:12200}).eic.applied,4427);
+assert.equal(calc({...screen,eitcMode:'auto',eitcInvest:12200.01}).eic.applied,0);
+assert.equal(calc({...screen,status:'separate',eitcMode:'auto'}).eic.applied,0);
+assert.equal(calc({extra:1000,misc:2000,children:1,eitcMode:'auto'}).eic.applied,0);
+assert.equal(calc({wages:20000,other:15000,children:1,eitcMode:'auto'}).eic.applied,eicLookup(35000,1,true)); // AGI phaseout
+assert.equal(calc({wages:20000,children:1,eitcKids:'2',eitcMode:'auto'}).eic.applied,7316); // eligible child counts differ
+assert.ok(Buffer.from(report(empty,defaults(empty,{status:'joint',...screen,eitcMode:'auto'}),auto,false)).toString().startsWith('%PDF'));
+console.log('2026 IRS EITC table, eligibility controls, saved manual credit migration, AGI limit and screenshot refund passed');
+const html=fs.readFileSync('index.html','utf8');
+assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
+assert.match(html,/grid-template-rows:subgrid/);
+assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
+assert.match(html,/tax\.js\?v=284/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=284/);
+console.log('Full-width tax styling, row alignment and app cache release versions passed');
