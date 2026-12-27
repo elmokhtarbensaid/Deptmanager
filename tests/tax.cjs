@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=286/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=286/);
+assert.match(html,/tax\.js\?v=287/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=287/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -119,7 +119,7 @@ assert.ok(Buffer.from(annualPdf('Tax archive','2025','Manual record',annualRows(
 assert.match(html,/taxManagerTabs/);
 console.log('Multi-year imports, manual filed values, unsupported rules, frozen archive, reopen, migration and annual PDF passed');
 
-// Build 286: historical calculators, isolated inputs and filed comparisons.
+// Build 287: historical calculators, isolated inputs and filed comparisons.
 const {comparisonRows,comparisonValues}=ctx.window.taxTest;
 const byYear=(year,raw)=>{const src={year,to:year+'-12-31',groups:[],bills:[],rides:[]};return calculate(src,defaults(src,{status:'joint',...raw}))};
 for(const [year,miles,childCredit] of [[2023,655,1600],[2024,670,1700],[2025,700,1700]]){
@@ -163,3 +163,24 @@ assert.equal(yearSummary(hist,2025,'2026-12-27'),archived.snapshot);
 assert.match(html,/taxComparison/);
 assert.ok(Buffer.from(annualPdf('Historical comparison','2025','Test',annualRows(hist,2025,'2026-12-27'))).toString().startsWith('%PDF'));
 console.log('2023–2025 annual rules, exact EIC lookup, historical inputs, filed comparison, archived snapshots and 2026 isolation passed');
+
+// Build 287: synthetic examples only; no taxpayer documents or private return amounts.
+const reconstruction={year:2024,to:'2024-12-31',groups:[{id:'income_App',name:'App',amount:800,rows:[{date:'2024-04-01',amount:800}]}],bills:[{id:'bill_example',name:'Imported bill',amount:200,rows:[{date:'2024-04-01',amount:200}]}],rides:[]};
+const recon=(raw)=>calculate(reconstruction,defaults(reconstruction,{status:'single',returnRound:'dollars',...raw}));
+const rr=recon({incomeSource:'gross',grossReceipts:65000,grossReturns:200,feeMode:'separate',feeUber:12000,feeLyft:6000,billsMode:'manual',bill_example:'general',extra:999,vehicleIds:['v_test'],v_test:'actual',v_testStart:'2024-03-01',v_testCost:5000,v_testRent:2000,v_testDep:8000,scLegal:300,scMeals:400,scOffice:100,licenses:500});
+assert.equal(rr.gross,64800);assert.equal(rr.grossCosts,34300);assert.equal(rr.profit,30500);
+assert.equal(rr.se,4310);assert.equal(rr.agi,28345);
+assert.equal(recon({feeMode:'separate',feeUber:600,feeLyft:500,bill_example:'general'}).profit,600);
+assert.equal(recon({incomeSource:'gross',grossReceipts:2000,fees:400,billsMode:'manual',bill_example:'general'}).profit,1600);
+const premium=byYear(2024,{status:'single',wages:28000,returnRound:'dollars',ptcMode:'annual',ptcFamily:1,ptcVerify:'yes',ptcPremium:6000,ptcBenchmark:5000,ptcAdvance:5100,gbcMode:'simple',gbcCurrent:4000,eitcMode:'off',fedPenalty:125,gaPenalty:21});
+assert.equal(premium.ptcRepay,375);assert.equal(premium.regular,1379);assert.equal(premium.preCredit,1754);assert.equal(premium.gbc,1754);assert.equal(premium.gbcUnused,2246);
+assert.equal(premium.fed,0);assert.equal(premium.federal,125);assert.equal(premium.ga,862);assert.equal(premium.georgia,883);
+const transfer=byYear(2024,{status:'single',wages:28000,gbcMode:'simple',gbcCurrent:4000,gbcTransferred:4000});
+assert.equal(transfer.gbc,0);assert.ok(transfer.warnings.some(w=>w.includes('Dealer transfer')));
+assert.equal(byYear(2024,{status:'single',wages:28000,gbcMode:'manual',gbcAllowed:500,gbcTransferred:4000}).gbc,500);
+assert.equal(byYear(2024,{status:'single',wages:28000,ptcMode:'manual',ptcRefund:200}).ptcRefund,200);
+assert.throws(()=>byYear(2024,{ptcMode:'manual',ptcRefund:200,ptcRepay:100}),/both/);
+assert.equal(byYear(2024,{status:'single',wages:28000,gaDepAdd:1000,gaDepSub:1000}).ga,byYear(2024,{status:'single',wages:28000}).ga);
+assert.equal(byYear(2024,{status:'single',wages:28000,gaNol:1000}).gaBase,15000);
+assert.equal(comparisonValues(premium).fedPenalty,125);
+console.log('Gross receipt reconstruction, platform fees, expense source, whole-dollar SE, 2024 PTC, business credit, dealer transfer safeguards, Georgia reconciliation and penalty tests passed');
