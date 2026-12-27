@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=285/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=285/);
+assert.match(html,/tax\.js\?v=286/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=286/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -118,3 +118,48 @@ assert.ok(annualRows(multiYear,2025,'2026-12-27').some(r=>r[0].startsWith('Feder
 assert.ok(Buffer.from(annualPdf('Tax archive','2025','Manual record',annualRows(multiYear,2025,'2026-12-27'))).toString().startsWith('%PDF'));
 assert.match(html,/taxManagerTabs/);
 console.log('Multi-year imports, manual filed values, unsupported rules, frozen archive, reopen, migration and annual PDF passed');
+
+// Build 286: historical calculators, isolated inputs and filed comparisons.
+const {comparisonRows,comparisonValues}=ctx.window.taxTest;
+const byYear=(year,raw)=>{const src={year,to:year+'-12-31',groups:[],bills:[],rides:[]};return calculate(src,defaults(src,{status:'joint',...raw}))};
+for(const [year,miles,childCredit] of [[2023,655,1600],[2024,670,1700],[2025,700,1700]]){
+ assert.equal(byYear(year,{extra:10000,owned:'miles',ownedMileageOK:'yes',ownedH1:1000}).costs,miles);
+ assert.equal(byYear(year,{wages:20000,children:1}).refundable,childCredit);
+ const max=[3995,4213,4328][year-2023];
+ assert.equal(eicLookup(21000,1,true,year),max);
+ assert.equal(byYear(year,{wages:21000,children:1,eitcMode:'auto'}).eic.applied,max);
+ assert.equal(eicLookup(RULES[year].eicCap[5],1,true,year),0);
+}
+assert.equal(byYear(2024,{wages:100000,dependents:2}).ga,3665.2);
+assert.equal(byYear(2025,{wages:100000,dependents:2}).ga,3529.2);
+assert.equal(byYear(2023,{wages:19625}).ga,115);
+assert.equal(byYear(2023,{wages:100000}).fed,8239);
+assert.equal(byYear(2024,{wages:100000}).fed,8035);
+assert.equal(byYear(2025,{wages:100000}).fed,7746);
+assert.equal(byYear(2024,{wages:40000,tips:10000}).taxable,10800);
+assert.equal(byYear(2025,{wages:40000,extra:2000,tips:1000}).taxable,byYear(2025,{wages:40000,extra:2000}).taxable-1000);
+assert.equal(eicLookup(51725,1,true,2024),684);
+assert.equal(eicLookup(51725,1,true,2025),931);
+assert.equal(eicLookup(64425,2,true,2025),3);
+assert.equal(eicLookup(64525,3,true,2025),874);
+assert.throws(()=>byYear(2022,{extra:10000}),/not available/);
+const hist={...multiYear,taxYears:{...multiYear.taxYears,2025:{status:'filed',actual:{fedBalance:0,gaBalance:10,agi:10000},settings:{status:'joint',extra:20000,misc:1000,vehicleIds:['v_car'],v_car:'miles',v_carMileageOK:'yes',v_carStart:'2025-05-01',v_carEnd:'2025-08-30',v_carH1:300,incomeIds:['i_cash'],i_cashName:'Cash ride',i_cashDate:'2025-11-15',i_cashAmount:300,expenseIds:['x_bill'],x_billName:'Permit',x_billDate:'2025-09-01',x_billAmount:100}}}};
+const h=yearSummary(hist,2025,'2026-12-27');
+assert.equal(h.estimate.version,RULES[2025].version);
+assert.equal(h.estimate.values.gross,21534);
+assert.equal(h.estimate.values.expenses,1310);
+assert.equal(h.estimate.values.profit,20224);
+const sale=byYear(2025,{extra:20000,owned:'miles',ownedMileageOK:'yes',ownedStart:'2025-08-01',ownedEnd:'2025-09-30',ownedH1:1000,ownedSale:'yes',ownedSaleDate:'2025-10-01',ownedSalePrice:5000,ownedSaleMode:'ordinary',ownedSaleOrdinary:1200});
+assert.equal(sale.costs,700);assert.equal(sale.saleOrdinary,1200);assert.equal(sale.se,byYear(2025,{extra:20000,misc:700}).se);
+assert.equal(comparisonRows(h.estimate.values,hist.taxYears[2025].actual).find(x=>x[0].startsWith('Federal balance'))[3],h.estimate.federal);
+assert.equal(comparisonRows(h.estimate.values,{}).find(x=>x[0].startsWith('Federal balance'))[3],null);
+assert.equal(hist.taxYears[2025].actual.fedBalance,0);
+assert.equal(JSON.stringify(hist.tax2026),legacy);
+assert.ok(annualRows(hist,2025,'2026-12-27').some(r=>r[0]==='Estimate versus filed return'));
+const archived=lockRecord(hist,2025,'2026-12-27');
+hist.taxYears[2025]=archived;
+hist.incomes=[...hist.incomes,{source:'Late historical entry',date:'2025-12-20',amount:500}];
+assert.equal(yearSummary(hist,2025,'2026-12-27'),archived.snapshot);
+assert.match(html,/taxComparison/);
+assert.ok(Buffer.from(annualPdf('Historical comparison','2025','Test',annualRows(hist,2025,'2026-12-27'))).toString().startsWith('%PDF'));
+console.log('2023–2025 annual rules, exact EIC lookup, historical inputs, filed comparison, archived snapshots and 2026 isolation passed');
