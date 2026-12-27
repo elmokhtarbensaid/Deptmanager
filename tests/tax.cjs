@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=287/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=287/);
+assert.match(html,/tax\.js\?v=288/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=288/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -184,3 +184,20 @@ assert.equal(byYear(2024,{status:'single',wages:28000,gaDepAdd:1000,gaDepSub:100
 assert.equal(byYear(2024,{status:'single',wages:28000,gaNol:1000}).gaBase,15000);
 assert.equal(comparisonValues(premium).fedPenalty,125);
 console.log('Gross receipt reconstruction, platform fees, expense source, whole-dollar SE, 2024 PTC, business credit, dealer transfer safeguards, Georgia reconciliation and penalty tests passed');
+
+// Build 288: guide answers are per-year navigation metadata, not tax inputs.
+const {guideLayout,normalizeGuide,guideHasData}=ctx.window.taxTest;
+for(const year of [2024,2025,2026]){
+ const source=sources(ctx.data,'2026-12-27',year);
+ const setup=defaults(source,{status:'joint',vehicleIds:['v_test'],expenseIds:['x_test'],incomeIds:['i_test'],extra:22000,guideAnswers:{vehicle:'yes',eitc:'unsure',bad:'yes',ptc:'invalid'}});
+ const layout=guideLayout(source,setup),keys=[...layout.simple.flat(),...layout.topics.flatMap(t=>t[3])].map(f=>f[0]);
+ assert.equal(new Set(keys).size,keys.length,'Each calculator input is rendered exactly once');
+ for(const key of ['status','grossReceipts','misc','v_testStart','v_testSale','i_testAmount','x_testAmount','eitcMode','gaPaid','future'])assert.ok(keys.includes(key),key);
+ assert.equal(setup.guideAnswers.eitc,'unsure');assert.equal(setup.guideAnswers.bad,undefined);
+ assert.ok(guideHasData(source,setup,'vehicle',layout.topics.find(t=>t[0]==='vehicle')[3]));
+ const before=calculate(source,setup),after=calculate(source,{...setup,guideAnswers:{vehicle:'no',eitc:'no'}});
+ assert.equal(before.federal,after.federal);assert.equal(before.georgia,after.georgia);
+}
+assert.equal(JSON.stringify(normalizeGuide(null)),'{}');
+assert.match(html,/Advanced questions|taxGuideModes/);
+console.log('Guided form coverage, legacy values, independent eligibility review and annual calculations passed');
