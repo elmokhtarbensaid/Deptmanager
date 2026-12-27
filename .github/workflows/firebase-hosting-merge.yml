@@ -31,6 +31,24 @@ jobs:
           node tests/tax.cjs
           node tests/integrity.cjs
           node tests/bill-editor.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test private document access rules
+        run: |
+          npm install --prefix /tmp/tax-rules-test --no-audit --no-fund firebase@12 @firebase/rules-unit-testing@5 firebase-tools@15.39.0
+          export NODE_PATH=/tmp/tax-rules-test/node_modules
+          /tmp/tax-rules-test/node_modules/.bin/firebase emulators:exec --only firestore --project demo-tax-manager "node tests/tax-documents.cjs"
+      - name: Deploy private document security rules
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PERSONAL_FINANCE_MANAGER_6FDAF }}
+        run: |
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-tax-deploy.json"
+          trap 'rm -f "$RUNNER_TEMP/firebase-tax-deploy.json"' EXIT
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-tax-deploy.json"
+          /tmp/tax-rules-test/node_modules/.bin/firebase deploy --only firestore:rules --project personal-finance-manager-6fdaf --non-interactive
       - name: Prepare hosting files
         run: node prepare-hosting.mjs
       - name: Deploy live site
