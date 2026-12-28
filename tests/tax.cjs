@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=293/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=293/);
+assert.match(html,/tax\.js\?v=294/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=294/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -204,7 +204,7 @@ console.log('Guided form coverage, legacy values, independent eligibility review
 
 // Historical reset clears all manually entered tax data, not imported activity.
 const {canResetYear,resetYearInputs}=ctx.window.taxTest;
-const original={status:'filed',settings:{grossReceipts:999,vehicleIds:['v_demo'],v_demoDep:100,guideAnswers:{vehicle:'yes'}},manual:{manualIncome:999},vehicles:[{name:'Demo'}],details:'old',actual:{fedBalance:123},notes:'keep',snapshot:{estimate:42}};
+const original={status:'draft',settings:{grossReceipts:999,vehicleIds:['v_demo'],v_demoDep:100,guideAnswers:{vehicle:'yes'}},manual:{manualIncome:999},vehicles:[{name:'Demo'}],details:'old',actual:{fedBalance:123},notes:'keep',snapshot:{estimate:42}};
 const reset=resetYearInputs('2024',original);
 assert.equal(JSON.stringify(reset.settings),'{}');
 assert.equal(reset.manual,null);
@@ -266,12 +266,12 @@ const {saveEstimateRecord,estimatePrefill}=ctx.window.taxTest;
 const saveSrc={year:2025,to:'2025-12-31',groups:[],bills:[],rides:[]};
 const saveInputs=defaults(saveSrc,{status:'joint',extra:10000});
 const saveResult=calculate(saveSrc,saveInputs);
-const priorRecord={status:'filed',actual:{fedBalance:123,gaBalance:0},notes:'keep',federalFiled:'2026-04-01'};
+const priorRecord={status:'ready',actual:{fedBalance:123,gaBalance:0},notes:'keep',federalFiled:'2026-04-01'};
 const savedRecord=saveEstimateRecord(priorRecord,saveSrc,saveInputs,saveResult,'2026-12-28T00:00:00.000Z');
 assert.equal(savedRecord.savedEstimate.values.fedBalance,saveResult.federal);
 assert.equal(savedRecord.savedEstimate.filingStatus,'joint');
 assert.equal(savedRecord.actual.fedBalance,123);
-assert.equal(savedRecord.status,'filed');
+assert.equal(savedRecord.status,'ready');
 assert.equal(priorRecord.savedEstimate,undefined);
 assert.equal(saveEstimateRecord({...priorRecord,locked:true},saveSrc,saveInputs,saveResult),null);
 const filled=estimatePrefill(savedRecord.savedEstimate,priorRecord.actual);
@@ -281,3 +281,39 @@ assert.equal(estimatePrefill({values:{fedBalance:0,gaBalance:null}},{}).fedBalan
 assert.equal(resetYearInputs('2025',savedRecord).savedEstimate,undefined);
 assert.ok(annualRows({taxYears:{2025:savedRecord}},2025,'2026-12-28').some(row=>row[0]==='Saved calculator estimate (not a filed return)'));
 console.log('Saved estimate, non-overwriting filed prefill, reset and archive report passed');
+
+const {isFinal,isProtected,saveAnnualRecord,createAmendment,archivedState,revisionNumber}=ctx.window.taxTest;
+const draftState={taxYears:{2025:{status:'draft',settings:{status:'single',extra:12000},actual:{fedBalance:100},notes:'original'}},incomes:[],bills:[]};
+const ready=saveAnnualRecord(draftState,'2025',{status:'ready',filingStatus:'joint',actual:{fedBalance:120}},'2026-12-28');
+assert.equal(ready.next.settings.status,'joint');assert.equal(ready.next.locked,undefined);
+const final=saveAnnualRecord(draftState,'2025',{status:'filed',filingStatus:'joint',actual:{fedBalance:120}},'2026-12-28').next;
+assert.equal(final.locked,true);assert.ok(final.snapshot);assert.equal(final.settings.status,'joint');assert.equal(isFinal(final),true);
+const finalState={...draftState,taxYears:{2025:final}};
+assert.equal(saveAnnualRecord(finalState,'2025',{status:'draft'},'2026-12-28'),null);
+assert.equal(resetYearInputs('2025',final),null);
+assert.equal(canResetYear('2025',{status:'filed'}),false);
+assert.equal(isProtected({status:'settled'}),true);
+assert.equal(saveEstimateRecord(final,saveSrc,saveInputs,saveResult),null);
+const amended=createAmendment(finalState,'2025','2026-12-28');
+assert.equal(amended.status,'draft');assert.equal(amended.locked,false);assert.equal(revisionNumber(amended),2);
+assert.equal(amended.settings.extra,12000);assert.equal(amended.actual.fedBalance,undefined);assert.equal(amended.savedEstimate,null);
+assert.equal(amended.revisions[0].actual.fedBalance,120);
+assert.equal(revisionNumber(amended.revisions[0]),1);
+const before=JSON.stringify(amended.revisions[0]);
+amended.settings.extra=30000;assert.equal(amended.revisions[0].settings.extra,12000);
+assert.equal(JSON.stringify(amended.revisions[0]),before);
+assert.equal(resetYearInputs('2025',amended).revisions[0].actual.fedBalance,120);
+const amendedState={...draftState,taxYears:{2025:amended}};
+const settled=saveAnnualRecord(amendedState,'2025',{status:'settled',filingStatus:'joint',actual:{fedBalance:150}},'2026-12-28').next;
+const second=createAmendment({...draftState,taxYears:{2025:settled}},'2025','2026-12-28');
+assert.equal(second.revisions.length,2);assert.equal(second.revisions[1].actual.fedBalance,150);assert.equal(second.revisions[1].revisions,undefined);
+assert.equal(JSON.stringify(second.revisions[0]),before);
+assert.equal(yearSummary(archivedState(amendedState,'2025',second.revisions[0]),'2025','2027-01-01').estimate.federal,final.snapshot.estimate.federal);
+const state2026={tax2026:{status:'single',extra:12000},taxYears:{2026:{status:'draft'}},incomes:[],bills:[]};
+const f26=saveAnnualRecord(state2026,'2026',{status:'filed',filingStatus:'joint',actual:{fedBalance:60}},'2026-12-28');
+assert.equal(f26.settings2026.status,'joint');assert.ok(f26.next.snapshot);
+const a26=createAmendment({...state2026,tax2026:f26.settings2026,taxYears:{2026:f26.next}},'2026','2026-12-28');
+assert.equal(a26.revisions[0].settings.status,'joint');
+assert.equal(createAmendment(draftState,'2025','2026-12-28'),null);
+assert.match(fs.readFileSync('tax.js','utf8'),/Finalize and lock record/);
+console.log('Finalized records, immutable amendments, reset isolation, 2026 filing status sync and archive calculations passed');

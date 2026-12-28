@@ -810,10 +810,15 @@ function georgiaTax(r,filing,amount){
 }
 const yearOK=y=>/^\d{4}$/.test(String(y))&&Number(y)>=1900&&Number(y)<=2099;
 const record=(state,y)=>state.taxYears?.[y]||{};
-const canResetYear=(y,r)=>yearOK(y)&&Number(y)<=2025&&!r.locked;
+const isFinal=r=>r.status==='filed'||r.status==='settled';
+const isProtected=r=>!!r.locked||isFinal(r);
+const revisionNumber=r=>Number.isSafeInteger(r.revision)&&r.revision>0?r.revision:1;
+const revisionLabel=r=>revisionNumber(r)===1?'Original record':'Amendment '+(revisionNumber(r)-1);
+const copyRecord=r=>JSON.parse(JSON.stringify(r));
+const canResetYear=(y,r)=>yearOK(y)&&Number(y)<=2025&&!isProtected(r);
 function resetYearInputs(y,r){
  if(!canResetYear(y,r))return null;
- return {status:'draft',settings:{},manual:null,vehicles:[],details:'',actual:{},filingStatus:'',federalFiled:'',georgiaFiled:'',notes:'',locked:false,snapshot:null,lockedAt:null};
+ return {status:'draft',settings:{},manual:null,vehicles:[],details:'',actual:{},filingStatus:'',federalFiled:'',georgiaFiled:'',notes:'',locked:false,snapshot:null,lockedAt:null,...(r.revisions?.length?{revision:revisionNumber(r),revisions:r.revisions}: {})};
 }
 const formLines2024={gross:'Schedule C 3 + 6',expenses:'Schedule C 28 + 30 (plus COGS if any)',profit:'Schedule C 31',agi:'1040 11',taxable:'1040 15',fedTax:'1040 24',fedPayments:'1040 33',fedBalance:'1040 37 or minus 35a (incl. penalty)',gaTax:'GA 500 23',gaPayments:'GA 500 28',gaBalance:'GA 500 45 or minus 46',eitc:'1040 27',childCredit:'1040 28',se:'Schedule SE 12',regular:'1040 16',preCredit:'1040 18',ptcRepay:'8962 29',ptcRefund:'8962 26',gbc:'3800 38',fedPenalty:'1040 38',gaBase:'GA 500 15c',gaPenalty:'GA 500 42'};
 const actualFields=[
@@ -825,7 +830,7 @@ const actualFields=[
 function comparisonValues(result){return {gross:result.gross,expenses:result.grossCosts,profit:result.profit,agi:result.agi,taxable:result.taxable,fedTax:result.fed,fedPayments:result.fedPaid,fedBalance:result.federal,gaTax:result.ga,gaPayments:result.gaPayments,gaBalance:result.georgia,eitc:result.eic.applied,childCredit:result.refundable,se:result.se,regular:result.regular,preCredit:result.preCredit,ptcRepay:result.ptcRepay,ptcRefund:result.ptcRefund,gbc:result.gbc,gbcUnused:result.gbcUnused,fedPenalty:result.fedPenalty,gaBase:result.gaBase,gaPenalty:result.gaPenalty,gaOtherCharges:result.gaOtherCharges}}
 // A saved estimate is a historical calculation, not a filed return. Keep originals intact.
 function saveEstimateRecord(r,source,settings,result,savedAt=new Date().toISOString()){
- if(r.locked||!settings.status||!RULES[source.year])return null;
+ if(isProtected(r)||!settings.status||!RULES[source.year])return null;
  return {...r,savedEstimate:{savedAt,through:source.to,version:RULES[source.year].version,filingStatus:settings.status,federal:result.federal,georgia:result.georgia,values:comparisonValues(result)}};
 }
 function estimatePrefill(saved,existing){
@@ -846,7 +851,7 @@ function imported(state,y,today){
 }
 function yearSummary(state,y,today){
  const r=record(state,y);
- if(r.locked&&r.snapshot)return r.snapshot;
+ if(isProtected(r)&&r.snapshot)return r.snapshot;
  const imports=imported(state,y,today);
  let estimate=null;
  if(RULES[y]){
@@ -857,9 +862,35 @@ function yearSummary(state,y,today){
  return {imports,estimate};
 }
 function lockRecord(state,y,today){const r=record(state,y);return {...r,locked:true,lockedAt:new Date().toISOString(),snapshot:yearSummary(state,y,today)}}
+function saveAnnualRecord(state,y,fields,today){
+ const prior=record(state,y);
+ if(isProtected(prior)||!Object.hasOwn(statuses,fields.status))return null;
+ let next={...prior,...fields};
+ let currentSettings=settingsFor(state,y);
+ if(RULES[y]&&fields.filingStatus&&Object.hasOwn(status,fields.filingStatus)){
+  currentSettings={...currentSettings,status:fields.filingStatus};
+  if(Number(y)!==2026)next.settings=currentSettings;
+ }
+ if(isFinal(next)){
+  const candidate={...state,taxYears:{...state.taxYears,[y]:next},...(Number(y)===2026?{tax2026:currentSettings}: {})};
+  next=lockRecord(candidate,y,today);
+ }
+ return {next,settings2026:Number(y)===2026?currentSettings:undefined};
+}
+function createAmendment(state,y,today){
+ const prior=record(state,y);
+ if(!isFinal(prior))return null;
+ const frozen=prior.snapshot?prior:lockRecord(state,y,today);
+ const {revisions,...archive}=frozen;
+ const history=[...(revisions||[]),copyRecord({...archive,locked:true,revision:revisionNumber(prior),settings:settingsFor(state,y)||{}})];
+ return {...copyRecord(prior),revision:revisionNumber(prior)+1,revisions:history,status:'draft',locked:false,lockedAt:null,snapshot:null,savedEstimate:null,actual:{},federalFiled:'',georgiaFiled:'',notes:''};
+}
+function archivedState(state,y,archive){
+ return {...state,taxYears:{...state.taxYears,[y]:archive},...(Number(y)===2026?{tax2026:archive.settings}: {})};
+}
 function annualRows(state,y,today){
  const r=record(state,y),s=yearSummary(state,y,today);
- const rows=[['Year status',statuses[r.status]||statuses.draft],['Archive',r.locked?'Locked '+r.lockedAt:'Editable'],['Calculation version',s.estimate?.version||RULES[y]?.version||'Manual only — no verified calculator'],['Filing status',status[r.filingStatus]||'Not entered'],['Federal filed date',r.federalFiled||'Not entered'],['Georgia filed date',r.georgiaFiled||'Not entered'],['Filing notes',r.notes||'Not entered'],['Filed return amounts (manual, not estimates)'],...actualFields.map(([k,l])=>[l,amountText(r.actual?.[k])]),['Imported activity — not necessarily taxable/deductible'],['Records through',s.imports.to],['Income Planner deposits',money(s.imports.income)],['Net paid business bills',money(s.imports.expenses)],...s.imports.groups.map(([n,v])=>['Income / '+n,money(v)]),...s.imports.bills.map(([n,v])=>['Bill / '+n,money(v)])];
+ const rows=[['Record',revisionLabel(r)],['Year status',statuses[r.status]||statuses.draft],['Archive',isProtected(r)?'Locked '+(r.lockedAt||''):'Editable'],['Calculation version',s.estimate?.version||RULES[y]?.version||'Manual only — no verified calculator'],['Filing status',status[r.filingStatus]||'Not entered'],['Federal filed date',r.federalFiled||'Not entered'],['Georgia filed date',r.georgiaFiled||'Not entered'],['Filing notes',r.notes||'Not entered'],['Filed return amounts (manual, not estimates)'],...actualFields.map(([k,l])=>[l,amountText(r.actual?.[k])]),['Imported activity — not necessarily taxable/deductible'],['Records through',s.imports.to],['Income Planner deposits',money(s.imports.income)],['Net paid business bills',money(s.imports.expenses)],...s.imports.groups.map(([n,v])=>['Income / '+n,money(v)]),...s.imports.bills.map(([n,v])=>['Bill / '+n,money(v)])];
  if(!RULES[y]||r.manual||r.vehicles?.length||r.details){
   rows.push(['Earlier manual planning inputs (reference only; not automatically included)'],...manualFields.map(([k,l])=>[l,k==='manualMiles'?(r.manual?.[k]??'Not entered').toString():amountText(r.manual?.[k])]),['Other details',r.details||'Not entered']);
   for(const v of r.vehicles||[])rows.push(['Vehicle: '+(v.name||'Unnamed')],['Usage dates',(v.start||'Unknown')+' to '+(v.end||'Unknown')],['Deduction method',v.method||'Unknown'],['Business miles',v.miles==null?'Not entered':String(v.miles)],['Verified vehicle deduction',amountText(v.deduction)],['Sale date',v.saleDate||'Not entered'],['Gross sale price',amountText(v.salePrice)],['Verified taxable sale gain / loss',amountText(v.saleGain)]);
@@ -868,7 +899,7 @@ function annualRows(state,y,today){
  if(s.estimate)rows.push(...comparisonPdfRows(estimateValues(s.estimate),r.actual),['Estimated federal balance',balanceText(s.estimate.federal)],['Estimated Georgia balance',balanceText(s.estimate.georgia)],...(s.estimate.rows||[]));
  return rows;
 }
-if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,pageLayout,factualVehicle,simpleSale,saveEstimateRecord,estimatePrefill};return}
+if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,pageLayout,factualVehicle,simpleSale,saveEstimateRecord,estimatePrefill,isFinal,isProtected,saveAnnualRecord,createAmendment,archivedState,revisionNumber};return}
 const root=document.getElementById('tax');
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const get=id=>root.querySelector('#'+id);
@@ -883,7 +914,7 @@ function saveSettings(next){
   if(get('taxSaved'))get('taxSaved').textContent='What-if changes only. Your actual tax settings are unchanged.';
   return true;
  }
- if(!RULES[selectedYear]||record(data,selectedYear).locked)return false;
+ if(!RULES[selectedYear]||isProtected(record(data,selectedYear)))return false;
  if(selectedYear!=='2026'){const {cutoff,year,...settings}=next;const r=record(data,selectedYear);const ok=persistYear(selectedYear,{...r,settings:{...r.settings,...settings}});if(get('taxSaved'))get('taxSaved').textContent=ok?'Saved on this device.':'Could not save.';return ok}
  const prev=data.tax2026;
  const {cutoff,year,...settings}=next;
@@ -916,16 +947,19 @@ const today=()=>billISO(new Date());
 const yearList=()=>[...new Set([...Object.keys(RULES),String(new Date().getFullYear()),selectedYear,...Object.keys(data.taxYears||{}),...(data.incomes||[]).map(x=>String(x.date||'').slice(0,4)),...(data.bills||[]).flatMap(b=>Object.keys(b.paid||{}).map(d=>String(b.cashPaidDates?.[d]||d).slice(0,4)))])].filter(yearOK).sort((a,b)=>b-a);
 function managerNav(){
  const r=record(data,selectedYear);
- return '<div class="taxManagerHead"><div><h2>Tax Manager</h2><p>'+esc(selectedYear)+' · '+esc(statuses[r.status]||statuses.draft)+(r.locked?' · Locked':'')+'</p></div><div class="taxYearTools"><label><span>Tax year</span><select id="taxYear">'+yearList().map(y=>'<option'+(y===selectedYear?' selected':'')+'>'+y+'</option>').join('')+'</select></label><button type="button" class="secondary" id="taxAddYear">+ Add year</button>'+(!scenario&&view!=='history'&&canResetYear(selectedYear,r)?'<button type="button" class="secondary" id="taxResetYear">Reset '+esc(selectedYear)+' inputs</button>':'')+'</div></div>'+
+ return '<div class="taxManagerHead"><div><h2>Tax Manager</h2><p>'+esc(selectedYear)+' · '+esc(revisionLabel(r))+' · '+esc(statuses[r.status]||statuses.draft)+(isProtected(r)?' · Locked':'')+'</p></div><div class="taxYearTools"><label><span>Tax year</span><select id="taxYear">'+yearList().map(y=>'<option'+(y===selectedYear?' selected':'')+'>'+y+'</option>').join('')+'</select></label><button type="button" class="secondary" id="taxAddYear">+ Add year</button>'+(!scenario&&view!=='history'&&canResetYear(selectedYear,r)?'<button type="button" class="secondary" id="taxResetYear">Reset '+esc(selectedYear)+' inputs</button>':'')+'</div></div>'+
  '<nav class="taxManagerTabs" aria-label="Tax Manager views">'+[['calculator','Calculator'],['record','Annual record'],['history','All years']].map(([k,l])=>'<button type="button" class="secondary" data-tax-view="'+k+'" aria-pressed="'+(view===k)+'">'+l+'</button>').join('')+'</nav>';
 }
-function persistYear(y,next){
+function persistYear(y,next,action='',settings2026){
  if(!active()||owner!==data||!yearOK(y))return false;
- const previous=data.taxYears;
+ const current=record(data,y);
+ if(isProtected(current)&&!(action==='amend'&&isFinal(current)||action==='freeze'&&isFinal(current)&&!current.snapshot||action==='reopen'&&current.locked&&!isFinal(current)))return false;
+ const previous=data.taxYears,previous2026=data.tax2026;
  data.taxYears={...previous,[y]:next};
+ if(Number(y)===2026&&settings2026!==undefined)data.tax2026=settings2026;
  // Same protected local/cloud sync as the finance database. Prevent oversize archives.
- if(new TextEncoder().encode(JSON.stringify(data)).length>900000){data.taxYears=previous;alert('This archive would exceed the safe cloud database size. Export your data first; nothing changed.');return false}
- if(!autoSaveDatabase()){data.taxYears=previous;return false}
+ if(new TextEncoder().encode(JSON.stringify(data)).length>900000){data.taxYears=previous;data.tax2026=previous2026;alert('This archive would exceed the safe cloud database size. Export your data first; nothing changed.');return false}
+ if(!autoSaveDatabase()){data.taxYears=previous;data.tax2026=previous2026;return false}
  return true;
 }
 function leaveScenario(){
@@ -937,7 +971,7 @@ function bindManagerNav(){
  if(reset)reset.onclick=()=>{
   const y=selectedYear;
   if(!active()||owner!==data||scenario||!canResetYear(y,record(data,y)))return;
-  if(!confirm('Reset all '+y+' tax inputs? This permanently clears the calculator, saved estimate, filed return figures, filing dates, notes, vehicles and all manually entered tax information for this year. Income Planner, Bills and other years will not be changed. Imported records may still appear.'))return;
+  if(!confirm('Reset current '+y+' record inputs? Earlier filed revisions remain preserved. This permanently clears the calculator, saved estimate, filed return figures, filing dates, notes, vehicles and all manually entered tax information for this year. Income Planner, Bills and other years will not be changed. Imported records may still appear.'))return;
   const next=resetYearInputs(y,record(data,y));
   if(next&&persistYear(y,next)){guidedMode='simple';guideExpanded.clear();mount();if(get('taxSaved'))get('taxSaved').textContent=y+' tax inputs reset.';}
  };
@@ -956,9 +990,13 @@ function downloadPdf(bytes,name){
  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');
  link.href=url;link.download=name;root.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-function yearPdf(y){
- const r=record(data,y);
- downloadPdf(annualPdf(y+' annual tax record',r.locked?'Locked archive':'Editable record','Personal records · Estimates are not filed returns',annualRows(data,y,today())),'Tax-record-'+y+'.pdf');
+function yearPdf(y,archive=null){
+ const r=archive||record(data,y),state=archive?archivedState(data,y,archive):data;
+ downloadPdf(annualPdf(y+' annual tax record · '+revisionLabel(r),isProtected(r)?'Locked archive':'Editable record','Personal records · Estimates are not filed returns',annualRows(state,y,today())),'Tax-record-'+y+'-revision-'+revisionNumber(r)+'.pdf');
+}
+function archivedRecordsPanel(y,r){
+ if(!r.revisions?.length)return '';
+ return '<h3>Previous records for '+esc(y)+'</h3>'+r.revisions.map(old=>'<details class="taxItem" id="taxRevision_'+revisionNumber(old)+'"><summary>'+esc(revisionLabel(old))+' · '+esc(statuses[old.status]||statuses.draft)+' · Locked</summary><p>Read-only filed record. Saved figures are preserved.</p>'+annualRows(archivedState(data,y,old),y,today()).map(([a,b])=>b===undefined?'<h4>'+esc(a)+'</h4>':'<div class="taxLine"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>').join('')+'<button type="button" class="secondary" data-tax-archive-pdf="'+revisionNumber(old)+'">Download this record PDF</button></details>').join('');
 }
 const inputField=(name,label,value,type='text',extra='')=>'<label><span>'+esc(label)+'</span><input name="'+name+'" type="'+type+'" value="'+esc(value??'')+'" '+extra+'></label>';
 const selectField=(name,label,value,choices)=>'<label><span>'+esc(label)+'</span><select name="'+name+'">'+Object.entries(choices).map(([k,l])=>'<option value="'+esc(k)+'"'+(value===k?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>';
@@ -987,33 +1025,33 @@ function historicalVehicle(v,y){
  '</div><button type="button" class="secondary" data-remove-historical>Remove vehicle</button></div>';
 }
 function renderManager(){
- const y=selectedYear,r=record(data,y),locked=!!r.locked;
+ const y=selectedYear,r=record(data,y),locked=isProtected(r);
  const summary=yearSummary(data,y,today());
  let content='';
  if(view==='history'){
   content='<div class="taxActions"><button class="primary" id="taxComparePdf">Download all-years PDF</button></div><p>Positive balances are due; negative balances are refunds. Saved estimates are shown when available; otherwise the current calculation is shown. Filed amounts remain separate. Blank means not entered.</p><div class="taxHistoryScroll"><table class="taxHistory"><thead><tr>'+['Year','Status','Rule version','Deposits','Net paid bills','Estimated federal','Estimated Georgia','Filed federal','Filed Georgia'].map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+
-  yearList().map(year=>{const rec=record(data,year),s=yearSummary(data,year,today()),estimate=rec.savedEstimate||s.estimate;return '<tr><th scope="row"><button type="button" class="secondary" data-tax-open="'+year+'">'+year+'</button></th><td data-label="Status">'+esc(statuses[rec.status]||statuses.draft)+(rec.locked?' · Locked':'')+'</td><td data-label="Rule version">'+esc(estimate?.version||RULES[year]?.version||'Manual')+'</td><td data-label="Deposits">'+money(s.imports.income)+'</td><td data-label="Net paid bills">'+money(s.imports.expenses)+'</td><td data-label="Estimated federal">'+esc(balanceText(estimate?.federal))+'</td><td data-label="Estimated Georgia">'+esc(balanceText(estimate?.georgia))+'</td><td data-label="Filed federal">'+esc(balanceText(rec.actual?.fedBalance))+'</td><td data-label="Filed Georgia">'+esc(balanceText(rec.actual?.gaBalance))+'</td></tr>'}).join('')+'</tbody></table></div>';
+  yearList().flatMap(year=>{const current=record(data,year);return [current,...(current.revisions||[]).slice().reverse()].map(rec=>{const archived=rec!==current,s=yearSummary(archived?archivedState(data,year,rec):data,year,today()),estimate=rec.savedEstimate||s.estimate;return '<tr><th scope="row"><button type="button" class="secondary" data-tax-open="'+year+'"'+(archived?' data-tax-archive="'+revisionNumber(rec)+'"':'')+'>'+year+' · '+esc(revisionLabel(rec))+'</button></th><td data-label="Status">'+esc(statuses[rec.status]||statuses.draft)+(isProtected(rec)?' · Locked':'')+'</td><td data-label="Rule version">'+esc(estimate?.version||RULES[year]?.version||'Manual')+'</td><td data-label="Deposits">'+money(s.imports.income)+'</td><td data-label="Net paid bills">'+money(s.imports.expenses)+'</td><td data-label="Estimated federal">'+esc(balanceText(estimate?.federal))+'</td><td data-label="Estimated Georgia">'+esc(balanceText(estimate?.georgia))+'</td><td data-label="Filed federal">'+esc(balanceText(rec.actual?.fedBalance))+'</td><td data-label="Filed Georgia">'+esc(balanceText(rec.actual?.gaBalance))+'</td></tr>'})}).join('')+'</tbody></table></div>';
  }else if(view==='calculator'){
   if(locked){
-   content='<h3>Locked annual archive</h3><p>Saved '+esc(r.lockedAt||'')+'. Later edits to Income Planner or Bills do not change this archive. Reopen from Annual record to edit.</p>'+
+   content='<h3>Locked annual archive</h3><p>Saved '+esc(r.lockedAt||'')+'. Later edits to Income Planner or Bills do not change this archive. '+(isFinal(r)?'Create an amendment from Annual record to make changes.':'Reopen from Annual record to edit.')+'</p>'+
     (summary.estimate?'<div class="taxGrid taxMetrics">'+metric('Estimated federal',balanceText(summary.estimate.federal))+metric('Estimated Georgia',balanceText(summary.estimate.georgia))+'</div>':'<p>No estimate was recorded.</p>')+
     (summary.estimate?.rows?'<details><summary>Archived calculation and inputs</summary>'+summary.estimate.rows.map(([a,b])=>b===undefined?'<h4>'+esc(a)+'</h4>':'<div class="taxLine"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>').join('')+'</details>':'');
   }else{
    content='<h3>Manual tax-year planning</h3><p>Automatic federal and Georgia calculations are not available for '+y+'. Use verified amounts from your preparer or tax software; 2026 rules will not be applied to other years.</p>'+
    '<form id="taxManualForm"><div class="taxGrid">'+manualFields.map(([k,l])=>numberField(k,l,r.manual?.[k],k.startsWith('estimate'))).join('')+'</div><h4>Vehicle records</h4><p>Record each vehicle separately. Verified deductions and sale gains are for your records; they do not automatically change tax balances.</p><div id="taxHistoricalVehicles">'+(r.vehicles||[]).map(v=>historicalVehicle(v,y)).join('')+'</div><button type="button" class="secondary" id="taxAddHistoricalVehicle">+ Add vehicle</button><label>Other income, expense, deductions and credit details<textarea name="details" rows="5" maxlength="6000">'+esc(r.details||'')+'</textarea></label><button type="submit" class="primary">Save manual planning record</button></form>';
   }
-  if(locked&&!RULES[y])content+='<details><summary>Archived manual inputs and vehicle records</summary>'+annualRows(data,y,today()).slice(actualFields.length+7).map(([a,b])=>b===undefined?'<h4>'+esc(a)+'</h4>':'<div class="taxLine"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>').join('')+'</details>';
+  if(locked&&!RULES[y])content+='<details><summary>Archived manual inputs and vehicle records</summary>'+annualRows(data,y,today()).slice(actualFields.length+8).map(([a,b])=>b===undefined?'<h4>'+esc(a)+'</h4>':'<div class="taxLine"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>').join('')+'</details>';
   content+=comparisonPanel(estimateValues(summary.estimate),r.actual)+importPanel(summary.imports)+'<div class="taxActions"><button class="primary" id="taxAnnualPdf">Download annual tax PDF</button></div>';
  }else{
   const saved=r.savedEstimate;
-  content=(saved?'<div class="taxBill"><strong>Saved calculator estimate · '+esc(y)+'</strong><p>Saved '+esc(String(saved.savedAt||'').slice(0,10))+' · Records through '+esc(saved.through||'')+' · '+esc(saved.version||'')+'</p><div class="taxLine"><span>Federal estimate</span><b>'+esc(balanceText(saved.federal))+'</b></div><div class="taxLine"><span>Georgia estimate</span><b>'+esc(balanceText(saved.georgia))+'</b></div><p>Your estimate is saved. No duplicate entry is needed unless you want to compare it with a filed tax return.</p></div>':'<p>Your calculator settings are already saved. Use Save to annual record in the Calculator to keep a dated estimate.</p>')+
+  content=(saved?'<div class="taxBill"><strong>Saved calculator estimate · '+esc(y)+'</strong><p>Saved '+esc(String(saved.savedAt||'').slice(0,10))+' · Records through '+esc(saved.through||'')+' · '+esc(saved.version||'')+'</p><div class="taxLine"><span>Federal estimate</span><b>'+esc(balanceText(saved.federal))+'</b></div><div class="taxLine"><span>Georgia estimate</span><b>'+esc(balanceText(saved.georgia))+'</b></div><p>Your estimate is saved. No duplicate entry is needed unless you want to compare it with a filed tax return.</p></div>':'<p>Your calculator settings are already saved. Use Save to records in the Calculator to keep a dated estimate.</p>')+
    '<h3>Filed / actual tax record</h3><p>Optional: enter figures from your filed returns or preparer for comparison. Leave unknown amounts blank. A negative balance means a refund.</p>'+
    (saved&&!locked?'<button type="button" class="secondary" id="taxCopyEstimate">Copy matching estimate to empty filed fields</button><p id="taxCopyNotice" role="status">Only use this if the amounts match your actual filed return. Existing filed amounts are not replaced.</p>':'')+
    '<form id="taxActualForm"><fieldset '+(locked?'disabled':'')+'><div class="taxGrid">'+selectField('status','Year status',r.status||'draft',statuses)+selectField('filingStatus','Filing status',r.filingStatus||'',{'':'Not entered',...status})+
    inputField('federalFiled','Federal filing date',r.federalFiled,'date')+inputField('georgiaFiled','Georgia filing date',r.georgiaFiled,'date')+
-   actualFields.map(([k,l])=>numberField(k,y==='2024'?l+(formLines2024[k]?' · '+formLines2024[k]:''):l,r.actual?.[k],['profit','agi','fedBalance','gaBalance'].includes(k))).join('')+'</div><label>Filing notes<textarea name="notes" rows="3" maxlength="3000">'+esc(r.notes||'')+'</textarea></label><button type="submit" class="primary">Save annual record</button></fieldset></form>'+
-   comparisonPanel(estimateValues(r.savedEstimate||summary.estimate),r.actual,!!r.savedEstimate)+'<h3>Year protection</h3><p>'+(locked?'This year is locked. Its imported totals, estimate and manual records cannot be edited until reopened.':'Lock the year to preserve the current imported figures, saved estimate and annual record. Locking does not file a return.')+'</p>'+
-   '<div class="taxActions"><button class="secondary" id="taxLock">'+(locked?'Reopen year':'Lock year')+'</button><button class="primary" id="taxAnnualPdf">Download annual tax PDF</button></div>';
+   actualFields.map(([k,l])=>numberField(k,y==='2024'?l+(formLines2024[k]?' · '+formLines2024[k]:''):l,r.actual?.[k],['profit','agi','fedBalance','gaBalance'].includes(k))).join('')+'</div><label>Filing notes<textarea name="notes" rows="3" maxlength="3000">'+esc(r.notes||'')+'</textarea></label>'+(!locked?'<button type="submit" class="primary" id="taxSaveRecord">Save record</button>':'')+'</fieldset></form>'+
+   comparisonPanel(estimateValues(r.savedEstimate||summary.estimate),r.actual,!!r.savedEstimate)+'<h3>Record protection</h3><p>'+(isFinal(r)?'Filed and settled records are permanently read-only. Create an amendment to make changes.':locked?'This record is manually locked. Reopen it to edit.':'Saving as Filed or Settled locks this record. You can protect a draft manually if needed.')+'</p>'+
+   '<div class="taxActions">'+(isFinal(r)?'<button class="primary" id="taxAmend">Create amendment</button>':'<button class="secondary" id="taxLock">'+(locked?'Reopen record':'Lock record')+'</button>')+'<button class="secondary" id="taxAnnualPdf">Download annual tax PDF</button></div>'+archivedRecordsPanel(y,r);
  }
  root.innerHTML='<div class="panel">'+managerNav()+content+'</div>';
  bindManagerNav();
@@ -1021,16 +1059,23 @@ function renderManager(){
  else root.querySelectorAll('[data-open-annual]').forEach(b=>b.remove());
  if(get('taxAnnualPdf'))get('taxAnnualPdf').onclick=()=>yearPdf(y);
  if(get('taxComparePdf'))get('taxComparePdf').onclick=()=>{
-  const rows=[];for(const year of yearList()){const rec=record(data,year),s=yearSummary(data,year,today()),estimate=rec.savedEstimate||s.estimate;rows.push([year+' · '+(statuses[rec.status]||statuses.draft)+(rec.locked?' · Locked':'')],['Rule version',estimate?.version||RULES[year]?.version||'Manual'],['Planner deposits',money(s.imports.income)],['Net business bills',money(s.imports.expenses)],['Estimated federal',balanceText(estimate?.federal)],['Estimated Georgia',balanceText(estimate?.georgia)],['Filed federal',balanceText(rec.actual?.fedBalance)],['Filed Georgia',balanceText(rec.actual?.gaBalance)],['Filed AGI',amountText(rec.actual?.agi)])}
+  const rows=[];for(const year of yearList()){const current=record(data,year);for(const rec of [current,...(current.revisions||[]).slice().reverse()]){const s=yearSummary(rec===current?data:archivedState(data,year,rec),year,today()),estimate=rec.savedEstimate||s.estimate;rows.push([year+' · '+revisionLabel(rec)+' · '+(statuses[rec.status]||statuses.draft)+(isProtected(rec)?' · Locked':'')],['Rule version',estimate?.version||RULES[year]?.version||'Manual'],['Planner deposits',money(s.imports.income)],['Net business bills',money(s.imports.expenses)],['Estimated federal',balanceText(estimate?.federal)],['Estimated Georgia',balanceText(estimate?.georgia)],['Filed federal',balanceText(rec.actual?.fedBalance)],['Filed Georgia',balanceText(rec.actual?.gaBalance)],['Filed AGI',amountText(rec.actual?.agi)])}}
   downloadPdf(annualPdf('Multi-year tax comparison','All recorded years','Estimates and actual amounts are separate',rows),'Tax-history.pdf');
  };
- root.querySelectorAll('[data-tax-open]').forEach(b=>b.onclick=()=>{selectedYear=b.dataset.taxOpen;view='record';mount()});
+ root.querySelectorAll('[data-tax-open]').forEach(b=>b.onclick=()=>{const revision=b.dataset.taxArchive;selectedYear=b.dataset.taxOpen;view='record';mount();if(revision){const detail=get('taxRevision_'+revision);if(detail){detail.open=true;detail.scrollIntoView({block:'start'})}}});
+ root.querySelectorAll('[data-tax-archive-pdf]').forEach(b=>b.onclick=()=>{const old=record(data,y).revisions?.find(r=>revisionNumber(r)===Number(b.dataset.taxArchivePdf));if(old)yearPdf(y,old)});
+ if(get('taxAmend'))get('taxAmend').onclick=()=>{
+  if(!active()||owner!==data||!isFinal(record(data,y)))return;
+  if(!confirm('Create an amendment for '+y+'? The filed record stays locked and available. Calculator inputs are copied; new filed figures and filing dates start blank.'))return;
+  const next=createAmendment(data,y,today());
+  if(next&&persistYear(y,next,'amend')){view='calculator';mount();}
+ };
  if(get('taxManualForm')){
   get('taxAddHistoricalVehicle').onclick=()=>{const list=get('taxHistoricalVehicles');if(list.children.length<40)list.insertAdjacentHTML('beforeend',historicalVehicle({},y))};
   get('taxHistoricalVehicles').onclick=e=>{const b=e.target.closest('[data-remove-historical]');if(b&&confirm('Remove this vehicle from the manual record? Save the form to apply.'))b.closest('[data-manual-vehicle]').remove()};
  }
  if(get('taxManualForm'))get('taxManualForm').onsubmit=e=>{
-  e.preventDefault();if(record(data,y).locked)return;
+  e.preventDefault();if(isProtected(record(data,y)))return;
   const f=new FormData(e.target),manual=Object.fromEntries(manualFields.map(([k])=>[k,nullable(f.get(k))]));
   const vehicles=[...e.target.querySelectorAll('[data-manual-vehicle]')].map(el=>{
    const val=k=>el.querySelector('[name=v'+k+']').value;
@@ -1040,7 +1085,7 @@ function renderManager(){
   if(persistYear(y,{...record(data,y),manual,vehicles,details:String(f.get('details')||'')}))mount();
  };
  if(get('taxCopyEstimate'))get('taxCopyEstimate').onclick=()=>{
-  if(!active()||owner!==data||record(data,y).locked)return;
+  if(!active()||owner!==data||isProtected(record(data,y)))return;
   const target=get('taxActualForm'),saved=record(data,y).savedEstimate;
   if(!saved||!target)return;
   if(!confirm('Only copy calculated figures if you have checked that they match your filed return. Existing fields will not be overwritten. You can review the copied values before saving. Continue?'))return;
@@ -1050,21 +1095,27 @@ function renderManager(){
   const filing=target.elements.namedItem('filingStatus');
   if(!filing.value&&saved.filingStatus)filing.value=saved.filingStatus;
   target.dataset.dirty='yes';
-  get('taxCopyNotice').textContent=Object.keys(fill).length?'Copied '+Object.keys(fill).length+' empty fields. Review against the filed return, then select Save annual record.':'No empty monetary fields to copy. Existing entries are unchanged.';
+  get('taxCopyNotice').textContent=Object.keys(fill).length?'Copied '+Object.keys(fill).length+' empty fields. Review against the filed return, then select Save record.':'No empty monetary fields to copy. Existing entries are unchanged.';
  };
- if(get('taxActualForm'))get('taxActualForm').oninput=e=>{e.currentTarget.dataset.dirty='yes'};
+ if(get('taxActualForm')&&!locked){
+  const actualForm=get('taxActualForm'),submit=get('taxSaveRecord');
+  actualForm.oninput=e=>{e.currentTarget.dataset.dirty='yes';submit.textContent=isFinal({status:actualForm.elements.namedItem('status').value})?'Finalize and lock record':'Save record'};
+ }
  if(get('taxActualForm'))get('taxActualForm').onsubmit=e=>{
-  e.preventDefault();if(record(data,y).locked)return;
+  e.preventDefault();if(isProtected(record(data,y)))return;
   const f=new FormData(e.target),actual=Object.fromEntries(actualFields.map(([k])=>[k,nullable(f.get(k))]));
-  if(persistYear(y,{...record(data,y),actual,status:f.get('status'),filingStatus:f.get('filingStatus'),federalFiled:f.get('federalFiled'),georgiaFiled:f.get('georgiaFiled'),notes:String(f.get('notes')||'')}))mount();
+  const fields={actual,status:f.get('status'),filingStatus:f.get('filingStatus'),federalFiled:f.get('federalFiled'),georgiaFiled:f.get('georgiaFiled'),notes:String(f.get('notes')||'')};
+  if(isFinal(fields)&&!confirm('Finalize this '+y+' record as '+statuses[fields.status]+'? It will become read-only. Future changes require an amendment.'))return;
+  const saved=saveAnnualRecord(data,y,fields,today());
+  if(saved&&persistYear(y,saved.next,'',saved.settings2026)){mount();}
  };
  if(get('taxLock'))get('taxLock').onclick=()=>{
   if(get('taxActualForm')?.dataset.dirty==='yes'){alert('Save the annual record before locking or reopening.');return}
   if(!confirm(locked?'Reopen this year? Its live estimate and imported totals may change.':'Lock '+y+'? Current recorded figures will be frozen until you explicitly reopen this year.'))return;
   const current=record(data,y);
-  if(locked!==!!current.locked)return;
+  if(isFinal(current)||locked!==!!current.locked)return;
   const next=locked?{...current,locked:false,snapshot:null,lockedAt:null}:lockRecord(data,y,today());
-  if(persistYear(y,next))mount();
+  if(persistYear(y,next,locked?'reopen':''))mount();
  };
 }
 function mount(){
@@ -1077,7 +1128,8 @@ function mount(){
  if(owner&&owner!==data){scenario=false;scenarioDraft=null;guidedMode='simple'}
  owner=data;
  try{
-  if(view!=='calculator'||!RULES[selectedYear]||record(data,selectedYear).locked){renderManager();return}
+  for(const y of Object.keys(data.taxYears||{}))if(yearOK(y)){const r=record(data,y);if(isFinal(r)&&!r.snapshot)persistYear(y,lockRecord(data,y,today()),'freeze')}
+  if(view!=='calculator'||!RULES[selectedYear]||isProtected(record(data,selectedYear))){renderManager();return}
   src=sources(data,billISO(new Date()),Number(selectedYear));
   if(scenario)src.inputTo=datesOf(src).end;
   const s=defaults(src,scenario?scenarioDraft:settingsFor(data,selectedYear));
@@ -1121,7 +1173,7 @@ function mount(){
    section('taxOverrides','Optional tax adjustments &amp; overrides','Special or accountant-verified amounts only. Standard deductions and ordinary tax calculations are automatic.',grid(layout.overrides))+
    '<details id="taxGroup7"'+(!scenario?' hidden':'')+'><summary>What-if income &amp; expenses</summary>'+grid(layout.scenario)+'</details>';
   root.innerHTML='<div class="panel">'+managerNav()+legacyManualNotice(record(data,selectedYear))+'<h3>Tax calculator</h3><p>'+src.year+' · Georgia · Records through '+src.to+' · '+RULES[src.year].version+'</p>'+(src.year<2026?'<p>Reconstruct this year from saved income and bills, or enter missing amounts manually below. Filed return amounts stay separate in Annual record.</p>':'')+'<div id="taxOverview" aria-live="polite"></div><div id="taxCompareLive"></div>'+
-   '<div class="taxActions">'+(!scenario?'<button id="taxSaveAnnual" class="primary" disabled>Save to annual record</button>':'')+'<button id="taxPdf" class="secondary">Download tax PDF</button><button id="taxMode" class="secondary"></button></div>'+
+   '<div class="taxActions">'+(!scenario?'<button id="taxSaveAnnual" class="primary" disabled>Save to records</button>':'')+'<button id="taxPdf" class="secondary">Download tax PDF</button><button id="taxMode" class="secondary"></button></div>'+
    (scenario?'<p class="taxScenarioNote"><strong>What-if mode.</strong> Change any setting below or add expected income or expenses through December 31. Your actual records and saved tax settings will not change. Switching back discards this scenario.</p>':'')+
    '<h3>Tax information</h3><p id="taxSaved" role="status"></p><form id="taxForm">'+guideContent+'</form>'+
    '<details class="taxGuideCard taxSection" id="taxMath"><summary>Tax calculation breakdown</summary><div id="taxSteps"></div></details>'+
@@ -1143,7 +1195,7 @@ function mount(){
    mount();if(scenario)get('taxGroup7').open=true;
   };
   if(get('taxSaveAnnual'))get('taxSaveAnnual').onclick=()=>{
-   if(!active()||owner!==data||scenario||record(data,selectedYear).locked)return;
+   if(!active()||owner!==data||scenario||isProtected(record(data,selectedYear)))return;
    const snapshot=update();
    if(!snapshot)return;
    const current=record(data,selectedYear);
