@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=291/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=291/);
+assert.match(html,/tax\.js\?v=292/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=292/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -254,3 +254,10 @@ assert.equal(full.filingStatus,'');assert.equal(full.federalFiled,'');assert.equ
 assert.equal(full.customLegacyValue,undefined);assert.equal(Object.keys(full.actual).length,0);
 assert.equal(original.actual.fedBalance,123);
 console.log('Full historical reset removes every manually entered field and preserves other years');
+
+// Tax mobile tables must include theme-aware styles and meaningful column labels.
+assert.match(html, /#tax \.taxHistory tbody tr\{[^}]*background:var\(--dm-panel2\)/);
+assert.match(html, /#tax input\[type=date\]\{[^}]*max-width:100%!important/);
+assert.match(fs.readFileSync('tax.js','utf8'), /\['Calculated','Filed','Difference'\]\[i\]/);
+for(const label of ['Status','Rule version','Deposits','Net paid bills','Estimated federal','Estimated Georgia','Filed federal','Filed Georgia']) assert.ok(fs.readFileSync('tax.js','utf8').includes('data-label="'+label+'"'));
+console.log('Tax mobile comparison, annual history and date sizing safeguards passed');
