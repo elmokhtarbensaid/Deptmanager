@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=292/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=292/);
+assert.match(html,/tax\.js\?v=293/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=293/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -261,3 +261,23 @@ assert.match(html, /#tax input\[type=date\]\{[^}]*max-width:100%!important/);
 assert.match(fs.readFileSync('tax.js','utf8'), /\['Calculated','Filed','Difference'\]\[i\]/);
 for(const label of ['Status','Rule version','Deposits','Net paid bills','Estimated federal','Estimated Georgia','Filed federal','Filed Georgia']) assert.ok(fs.readFileSync('tax.js','utf8').includes('data-label="'+label+'"'));
 console.log('Tax mobile comparison, annual history and date sizing safeguards passed');
+
+const {saveEstimateRecord,estimatePrefill}=ctx.window.taxTest;
+const saveSrc={year:2025,to:'2025-12-31',groups:[],bills:[],rides:[]};
+const saveInputs=defaults(saveSrc,{status:'joint',extra:10000});
+const saveResult=calculate(saveSrc,saveInputs);
+const priorRecord={status:'filed',actual:{fedBalance:123,gaBalance:0},notes:'keep',federalFiled:'2026-04-01'};
+const savedRecord=saveEstimateRecord(priorRecord,saveSrc,saveInputs,saveResult,'2026-12-28T00:00:00.000Z');
+assert.equal(savedRecord.savedEstimate.values.fedBalance,saveResult.federal);
+assert.equal(savedRecord.savedEstimate.filingStatus,'joint');
+assert.equal(savedRecord.actual.fedBalance,123);
+assert.equal(savedRecord.status,'filed');
+assert.equal(priorRecord.savedEstimate,undefined);
+assert.equal(saveEstimateRecord({...priorRecord,locked:true},saveSrc,saveInputs,saveResult),null);
+const filled=estimatePrefill(savedRecord.savedEstimate,priorRecord.actual);
+assert.equal(filled.fedBalance,undefined);assert.equal(filled.gaBalance,undefined);
+assert.equal(filled.gross,saveResult.gross);
+assert.equal(estimatePrefill({values:{fedBalance:0,gaBalance:null}},{}).fedBalance,0);
+assert.equal(resetYearInputs('2025',savedRecord).savedEstimate,undefined);
+assert.ok(annualRows({taxYears:{2025:savedRecord}},2025,'2026-12-28').some(row=>row[0]==='Saved calculator estimate (not a filed return)'));
+console.log('Saved estimate, non-overwriting filed prefill, reset and archive report passed');
