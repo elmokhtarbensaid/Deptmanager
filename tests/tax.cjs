@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=300/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=300/);
+assert.match(html,/tax\.js\?v=301/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=301/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -474,3 +474,14 @@ assert.equal(unchanged.ownedMileageSource,undefined);
 assert.equal(unchanged.ownedStart,'2027-01-01');
 assert.equal(calculate(src27,defaults(src27,{...s27,...unchanged})).costs,calculate(src27,s27).costs);
 console.log('Shared mileage vehicle editor, separate availability/business dates and preserved deductions passed');
+
+// Calculator opens with all information groups collapsed; ordinary rerenders preserve expanded groups.
+const sectionSource=fs.readFileSync('tax.js','utf8');
+const sectionBuilder=sectionSource.slice(sectionSource.indexOf('const section=(id,title,hint,body)=>'),sectionSource.indexOf('const sub=(title,body)=>'));
+const sectionHtml=vm.runInNewContext(sectionBuilder+"\nsection('taxGroup0','Personal information','Hint','Body')",{esc:String});
+assert.match(sectionHtml,/<details class="taxGuideCard taxSection" id="taxGroup0">/);
+assert.doesNotMatch(sectionHtml,/<details[^>]*\sopen(?:\s|=|>)/);
+assert.match(sectionSource,/mount\(next==='calculator'\)/);
+assert.match(sectionSource,/resetSections===true\?\[\]:/);
+assert.match(sectionSource,/root\.querySelectorAll\('details\[open\]'\)\.forEach\(d=>d\.open=false\)/);
+console.log('Calculator default collapsed sections and explicit reopen behavior passed');

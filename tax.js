@@ -1100,16 +1100,20 @@ function bindManagerNav(){
   const next=resetYearInputs(y,record(data,y));
   if(next&&persistYear(y,next)){delete mileageVehicleSelection[y];editingMileageId=null;editingMileageVehicle=null;guidedMode='simple';guideExpanded.clear();mount();if(get('taxSaved'))get('taxSaved').textContent=y+' tax inputs reset.';}
  };
- get('taxYear').onchange=e=>{if(!leaveScenario()){e.target.value=selectedYear;return}selectedYear=e.target.value;mileageMonth='';editingMileageId=null;editingMileageVehicle=null;if(view!=='mileage')view='calculator';guidedMode='simple';guideExpanded.clear();mount()};
+ get('taxYear').onchange=e=>{if(!leaveScenario()){e.target.value=selectedYear;return}selectedYear=e.target.value;mileageMonth='';editingMileageId=null;editingMileageVehicle=null;if(view!=='mileage')view='calculator';guidedMode='simple';guideExpanded.clear();mount(true)};
  get('taxAddYear').onclick=()=>{
   const y=prompt('Enter a tax year (1900–2099)',selectedYear);
   if(y===null)return;
   if(!yearOK(y)){alert('Enter a four-digit tax year from 1900 to 2099.');return}
   if(!leaveScenario())return;
   if(!Object.hasOwn(data.taxYears||{},y)&&!persistYear(y,{status:'draft'}))return;
-  selectedYear=y;mileageMonth='';editingMileageId=null;editingMileageVehicle=null;view='calculator';mount();
+  selectedYear=y;mileageMonth='';editingMileageId=null;editingMileageVehicle=null;view='calculator';mount(true);
  };
- root.querySelectorAll('[data-tax-view]').forEach(b=>b.onclick=()=>{if(b.dataset.taxView===view)return;if(!leaveScenario())return;editingMileageVehicle=null;view=b.dataset.taxView;mount()});
+ root.querySelectorAll('[data-tax-view]').forEach(b=>b.onclick=()=>{
+  const next=b.dataset.taxView;
+  if(next===view){if(next==='calculator')root.querySelectorAll('details[open]').forEach(d=>d.open=false);return}
+  if(!leaveScenario())return;editingMileageVehicle=null;view=next;mount(next==='calculator');
+ });
 }
 function downloadPdf(bytes,name){
  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');
@@ -1396,13 +1400,13 @@ function renderManager(){
   if(persistYear(y,next,locked?'reopen':''))mount();
  };
 }
-function mount(){
+function mount(resetSections=false){
  if(!active()){
   root.replaceChildren();owner=src=form=null;scenario=false;scenarioDraft=null;guidedMode='simple';guideExpanded.clear();
   if(databaseBlocked&&document.documentElement.dataset.appAccess==='open')root.textContent='Tax calculator unavailable while data protection is active.';
   return;
  }
- const opened=[...root.querySelectorAll('details[open]')].map(d=>d.id);const closedSections=[...root.querySelectorAll('.taxSection:not([open])')].map(d=>d.id);
+ const opened=resetSections===true?[]:[...root.querySelectorAll('details[open]')].map(d=>d.id);
  if(owner&&owner!==data){scenario=false;scenarioDraft=null;guidedMode='simple'}
  owner=data;
  try{
@@ -1426,7 +1430,7 @@ function mount(){
   const grid=items=>'<div class="taxGrid">'+items.map(control).join('')+'</div>';
   const item=(id,title,body,action)=>'<details class="taxItem" id="taxItem_'+id+'"><summary>'+esc(title)+'</summary>'+body+'<button type="button" class="secondary taxRemove" data-tax-action="'+action+'" data-key="'+id+'">Remove '+(action==='removeVehicle'?'vehicle':action==='removeIncome'?'income':'expense')+'</button></details>';
   const layout=pageLayout(src,s);
-  const section=(id,title,hint,body,open=false)=>'<details class="taxGuideCard taxSection" id="'+id+'"'+(open?' open':'')+'><summary>'+esc(title)+'</summary><p>'+esc(hint)+'</p>'+body+'</details>';
+  const section=(id,title,hint,body)=>'<details class="taxGuideCard taxSection" id="'+id+'"><summary>'+esc(title)+'</summary><p>'+esc(hint)+'</p>'+body+'</details>';
   const sub=(title,body)=>'<details class="taxSub"><summary>'+esc(title)+'</summary>'+body+'</details>';
   const incomeRows=s.incomeIds.map(k=>item(k,(s[k+'Name']||'New income')+' · '+money(s[k+'Amount']),grid(incomeFields(k)),'removeIncome')).join('');
   const expenseRows=s.expenseIds.map(k=>item(k,(s[k+'Name']||'New expense')+' · '+money(s[k+'Amount']),grid(expenseFields(k,s)),'removeExpense')).join('');
@@ -1442,8 +1446,8 @@ function mount(){
   const eitc=layout.credits.filter(([k])=>k.startsWith('eitc'));
   const otherCredits=layout.credits.filter(([k])=>!k.startsWith('eitc'));
   const creditContent='<div class="taxEic"><h4>Earned Income Tax Credit (EITC)</h4><div id="taxEicSummary" class="taxEicSummary" aria-live="polite"></div>'+grid(eitc)+'<details id="taxEicEligibility"><summary>Eligibility checklist</summary><p>Confirm valid Social Security numbers, residency, age, qualifying child rules (if relevant), and other IRS requirements. Separate-filing and special cases may need manual review.</p><p><a href="https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit-eitc/who-qualifies-for-the-earned-income-tax-credit-eitc" target="_blank" rel="noopener">IRS eligibility checklist</a></p></details></div>'+grid(otherCredits.filter(([k])=>k.startsWith('qbi')))+sub('Other business credits',grid(otherCredits.filter(([k])=>!k.startsWith('qbi'))))+grid(layout.payments);
-  const guideContent=section('taxGroup0','Personal information','Filing status, household and nonbusiness income.',grid(layout.family),true)+
-   section('taxGroup1','Income','Choose bank deposits from Income Planner or gross earnings before fees. Enter each amount once.',grid(incomeMain)+'<div class="taxPlatformRows">'+platformRows+'</div><div id="taxIncomePreview" class="taxBill" aria-live="polite"></div>'+incomeRows+'<button type="button" class="secondary" data-tax-action="addIncome">+ Add income</button>'+sub('Other income adjustments',grid(incomeOther))+'<p>'+review(src)+'</p>',true)+
+  const guideContent=section('taxGroup0','Personal information','Filing status, household and nonbusiness income.',grid(layout.family))+
+   section('taxGroup1','Income','Choose bank deposits from Income Planner or gross earnings before fees. Enter each amount once.',grid(incomeMain)+'<div class="taxPlatformRows">'+platformRows+'</div><div id="taxIncomePreview" class="taxBill" aria-live="polite"></div>'+incomeRows+'<button type="button" class="secondary" data-tax-action="addIncome">+ Add income</button>'+sub('Other income adjustments',grid(incomeOther))+'<p>'+review(src)+'</p>')+
    section('taxGroup3','Business expenses','Review imported bills and add costs not already recorded.',sub('Paid bills · '+money(total(src.bills)),billContent)+grid(layout.expenses.filter(([k])=>!k.startsWith('x_')))+expenseRows+'<button type="button" class="secondary" data-tax-action="addExpense">+ Add expense</button>'+sub('Other expense categories',grid(layout.specialCosts)))+
    section('taxGroup2','Vehicles','Add each vehicle and its actual dates. Keep rental and purchase records separate.',vehicles+'<div class="taxActions"><button type="button" class="secondary" data-tax-action="addVehicle">+ Add vehicle</button><button type="button" class="secondary" id="taxMileageLink">Open mileage log</button></div>')+
    section('taxQuestion_ptc','Health insurance','Marketplace premiums and assistance from Form 1095-A; other health deductions where applicable.',grid(layout.health))+
@@ -1458,7 +1462,7 @@ function mount(){
    '<details id="taxInfo"><summary>Estimate assumptions & limits</summary><p>'+scopeFor(src.year)+'</p><p>'+noteFor(src.year)+'</p><p><a href="https://www.irs.gov/instructions/i1040sc" target="_blank" rel="noopener">IRS Schedule C vehicle rules</a> · <a href="https://www.irs.gov/publications/p544" target="_blank" rel="noopener">IRS sale of business assets</a></p></details></div>';
   bindManagerNav();
   get('taxMileageLink').onclick=()=>{if(leaveScenario()){view='mileage';mount()}};
-  for(const id of opened)if(get(id))get(id).open=true;for(const id of closedSections)if(get(id))get(id).open=false;
+  for(const id of opened)if(id&&get(id))get(id).open=true;
   form=get('taxForm');
   form.onsubmit=e=>e.preventDefault();
   form.oninput=()=>{get('taxSaved').textContent=scenario?'Editing what-if scenario.':'Editing · changes save when you finish each field.';update()};
