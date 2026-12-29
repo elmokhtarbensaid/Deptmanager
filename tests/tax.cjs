@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=296/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=296/);
+assert.match(html,/tax\.js\?v=297/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=297/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -386,3 +386,33 @@ assert.throws(()=>mileageDatePatch(trip,s27,'2027-01-01'),/completed trip/);
 assert.throws(()=>mileageDatePatch({...trip,vehicle:'rental'},s27,'2027-12-31'),/vehicle/);
 assert.equal(mileageEntry(trip,{...s27,ownedSale:'no',ownedSaleDate:'2027-01-01'},[],'2027-12-31').miles,125);
 console.log('Mileage date setup, explicit range corrections, sale boundaries and future date validation passed');
+
+// Mileage creation is independent of trip entry and never selects an unverified deduction.
+const {newMileageVehicle,mileageStartSuggestion}=ctx.window.taxTest;
+const newCar={name:'Rental Lincoln',type:'rental',start:'2027-07-01',odometer:'32000'};
+const newPatch=newMileageVehicle(newCar,s27,'v_new');
+assert.equal(newPatch.v_new,'none');
+assert.equal(newPatch.v_newMileageSource,'log');
+assert.equal(newPatch.v_newLogOdometer,32000);
+assert.equal(newPatch.v_newLogOdometerDate,'2027-07-01');
+assert.equal(newPatch.v_newType,'rental');
+assert.equal(newPatch.vehicleIds.length,2);
+const twoCars=defaults(src27,{...year27.taxYears[2027].settings,...newPatch});
+assert.equal(twoCars.v_newLogOdometer,32000);
+assert.equal(twoCars.ownedName,'Personal car');
+assert.equal(mileageStartSuggestion(twoCars,'v_new','2027-06-30',[]),'');
+assert.equal(mileageStartSuggestion(twoCars,'v_new','2027-07-01',[t1,t2]),32000);
+assert.equal(mileageStartSuggestion(twoCars,'owned','2027-07-02',[t1,t2]),10250);
+const rentalTrip=mileageEntry({...trip,id:'m_rental',vehicle:'v_new',date:'2027-07-02',start:32000,stop:32100,miles:90},twoCars,[t1,t2],'2027-12-31');
+assert.equal(mileageStartSuggestion(twoCars,'v_new','2027-07-03',[t1,t2,rentalTrip]),32100);
+assert.equal(loggedMiles({...src27,mileageLog:[t1,t2,rentalTrip]},twoCars,'v_new').total,90);
+assert.equal(loggedMiles({...src27,mileageLog:[t1,t2,rentalTrip]},twoCars,'owned').total,200);
+assert.equal(calculate({...src27,mileageLog:[t1,t2,rentalTrip]},twoCars).costs,calculate(src27,s27).costs);
+assert.throws(()=>newMileageVehicle({...newCar,name:' personal car '},s27,'v_new'),/already exists/);
+assert.throws(()=>newMileageVehicle({...newCar,odometer:''},s27,'v_new'),/odometer/);
+assert.throws(()=>newMileageVehicle({...newCar,odometer:-1},s27,'v_new'),/odometer/);
+assert.throws(()=>newMileageVehicle({...newCar,start:'2027-02-30'},s27,'v_new'),/date/);
+assert.throws(()=>newMileageVehicle({...newCar,start:'2026-12-31'},s27,'v_new'),/date/);
+assert.throws(()=>newMileageVehicle({...newCar,type:'unknown'},s27,'v_new'),/own or rent/);
+assert.equal(newMileageVehicle({...newCar,odometer:0},s27,'v_zero').v_zeroLogOdometer,0);
+console.log('Mileage vehicle creation and independent odometer records passed');
