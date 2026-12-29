@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=295/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=295/);
+assert.match(html,/tax\.js\?v=296/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=296/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -370,3 +370,19 @@ const future28={taxYears:{2028:{taxRule:r28,settings:{status:'joint',extra:50000
 assert.equal(yearSummary(future28,2028,'2028-12-31').estimate.version,r28.version);
 assert.equal(sources(future28,'2027-12-31',2028).groups.length,0);
 console.log('2027 published limits, dated mileage log, nonduplicate deduction, custom annual rules, separate years and protected amendments passed');
+
+// Mileage log can correct a missing or out-of-range vehicle date in the same save.
+const {mileageDatePatch}=ctx.window.taxTest;
+const missingStart={...s27,ownedStart:''};
+const patchStart=mileageDatePatch(trip,missingStart,'2027-12-31');
+assert.equal(patchStart.ownedStart,'2027-01-02');
+assert.equal(mileageEntry(trip,{...missingStart,...patchStart},[],'2027-12-31').miles,125);
+assert.equal(missingStart.ownedStart,'');
+assert.equal(mileageDatePatch(trip,{...s27,ownedStart:'2027-02-01'},'2027-12-31').ownedStart,'2027-01-02');
+assert.equal(mileageDatePatch({...trip,date:'2027-08-01'},{...s27,ownedEnd:'2027-07-31'},'2027-12-31').ownedEnd,'2027-08-01');
+assert.equal(Object.keys(mileageDatePatch(trip,s27,'2027-12-31')).length,0);
+assert.throws(()=>mileageDatePatch({...trip,date:'2027-08-01'},{...s27,ownedSale:'yes',ownedSaleDate:'2027-07-31'},'2027-12-31'),/sold/);
+assert.throws(()=>mileageDatePatch(trip,s27,'2027-01-01'),/completed trip/);
+assert.throws(()=>mileageDatePatch({...trip,vehicle:'rental'},s27,'2027-12-31'),/vehicle/);
+assert.equal(mileageEntry(trip,{...s27,ownedSale:'no',ownedSaleDate:'2027-01-01'},[],'2027-12-31').miles,125);
+console.log('Mileage date setup, explicit range corrections, sale boundaries and future date validation passed');
