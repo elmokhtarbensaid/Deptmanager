@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=298/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=298/);
+assert.match(html,/tax\.js\?v=299/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=299/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -437,3 +437,9 @@ assert.equal(mileageVehicleIds(cleanVehicle).join(','),'v_clean');
 assert.equal(mileageYearStarted('2027','2026-12-29'),false);
 assert.equal(mileageYearStarted('2027','2027-01-01'),true);
 console.log('Legacy placeholders, retained vehicle facts, year boundary and new vehicle selection passed');
+const {mileageVehicleLabel}=ctx.window.taxTest;
+assert.equal(mileageVehicleLabel(twoCars,'v_new'),'Rental Lincoln · 2027-07-01 – Ongoing');
+assert.equal(mileageVehicleLabel({...twoCars,v_newEnd:'2027-10-31'},'v_new'),'Rental Lincoln · 2027-07-01 – 2027-10-31');
+assert.equal(mileageVehicleLabel({...twoCars,ownedSale:'yes',ownedSaleDate:'2027-10-31'},'owned'),'Personal car · 2027-01-01 – 2027-10-31');
+assert.equal(mileageVehicleLabel({...twoCars,ownedStart:'',ownedSale:'no',ownedSaleDate:'2027-10-31'},'owned'),'Personal car · Start not set – Ongoing');
+console.log('Mileage selector date labels passed');

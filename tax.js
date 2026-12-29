@@ -242,6 +242,10 @@ function mileageVehicleIds(s,entries=[]){
  return (s?.vehicleIds||[]).filter(k=>!['owned','rental'].includes(k)||legacyVehicleHasData(s,k)||entries.some(e=>e.vehicle===k));
 }
 function mileageYearStarted(y,through){return through>=String(y)+'-01-01';}
+function mileageVehicleLabel(s,k){
+ const start=s[k+'Start'],end=s[k+'End']||(s[k+'Sale']==='yes'?s[k+'SaleDate']:'');
+ return nameOf(s,k)+' · '+(start||'Start not set')+' – '+(end||'Ongoing');
+}
 const nameOf=(s,k)=>s[k+'Name']||(k==='owned'?'Previous personal vehicle':k==='rental'?'Rental vehicle':'Unnamed vehicle');
 const vehicleKinds=raw=>({...kinds,...Object.fromEntries(vehicleIds(raw).map(k=>[k,nameOf(raw,k)+' · operating costs']))});
 function mileageRange(s,k,half,cutoff=datesOf(s).end){
@@ -996,7 +1000,7 @@ function annualRows(state,y,today){
  if(s.estimate)rows.push(...comparisonPdfRows(estimateValues(s.estimate),r.actual),['Estimated federal balance',balanceText(s.estimate.federal)],['Estimated Georgia balance',balanceText(s.estimate.georgia)],...(s.estimate.rows||[]));
  return rows;
 }
-if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,pageLayout,factualVehicle,simpleSale,saveEstimateRecord,estimatePrefill,isFinal,isProtected,saveAnnualRecord,createAmendment,archivedState,revisionNumber,mileageEntry,mileageDatePatch,newMileageVehicle,mileageStartSuggestion,mileageVehicleIds,mileageYearStarted,loggedMiles,applyMileageLog,rulesFor,buildRule,ruleFields};return}
+if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,pageLayout,factualVehicle,simpleSale,saveEstimateRecord,estimatePrefill,isFinal,isProtected,saveAnnualRecord,createAmendment,archivedState,revisionNumber,mileageEntry,mileageDatePatch,newMileageVehicle,mileageStartSuggestion,mileageVehicleIds,mileageYearStarted,mileageVehicleLabel,loggedMiles,applyMileageLog,rulesFor,buildRule,ruleFields};return}
 const root=document.getElementById('tax');
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const get=id=>root.querySelector('#'+id);
@@ -1167,7 +1171,7 @@ function renderMileage(y,r){
  const canAdd=!locked&&!creating&&vehicles.length&&started;
  const field=(name,label,val,attrs='')=>inputField(name,label,val,'number',attrs+' min="0" max="9999999" step="0.01" required');
  const months={'':'All months',...Object.fromEntries(Array.from({length:12},(_,i)=>[y+'-'+String(i+1).padStart(2,'0'),new Date(2000,i,1).toLocaleString('en-US',{month:'long'})]))};
- const vehiclePicker=locked||!rule?'':'<div class="taxGuideCard">'+selectField('mileageVehicleChoice','Select vehicle',selected,{...Object.fromEntries(vehicles.map(k=>[k,nameOf(s,k)])),__new:'+ Add new vehicle'})+(!vehicles.length?'<p>No vehicles have been set up for mileage in '+esc(y)+'. Add your first vehicle below.</p>':'')+'</div>';
+ const vehiclePicker=locked||!rule?'':'<div class="taxGuideCard">'+selectField('mileageVehicleChoice','Select vehicle',selected,{...Object.fromEntries(vehicles.map(k=>[k,mileageVehicleLabel(s,k)])),__new:'+ Add new vehicle'})+(!vehicles.length?'<p>No vehicles have been set up for mileage in '+esc(y)+'. Add your first vehicle below.</p>':'')+'</div>';
  const yearNotice=!locked&&rule&&!started?'<div class="taxGuideCard" role="status"><strong>'+esc(y)+' mileage logging opens on January 1, '+esc(y)+'.</strong><p>You can add vehicles now, but can only record completed trips. To enter trips you drove in '+esc(today().slice(0,4))+', choose that tax year.</p><button type="button" id="taxMileageCurrentYear" class="secondary">Open '+esc(today().slice(0,4))+' mileage log</button></div>':'';
  const createForm='<form id="taxNewMileageVehicle" class="taxGuideCard"><h4>Add vehicle</h4><div class="taxGrid">'+
  inputField('name','Vehicle name','','text','maxlength="100" required placeholder="e.g. Lincoln Nautilus"')+
