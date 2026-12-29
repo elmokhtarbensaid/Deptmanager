@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=297/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=297/);
+assert.match(html,/tax\.js\?v=298/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=298/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -416,3 +416,24 @@ assert.throws(()=>newMileageVehicle({...newCar,start:'2026-12-31'},s27,'v_new'),
 assert.throws(()=>newMileageVehicle({...newCar,type:'unknown'},s27,'v_new'),/own or rent/);
 assert.equal(newMileageVehicle({...newCar,odometer:0},s27,'v_zero').v_zeroLogOdometer,0);
 console.log('Mileage vehicle creation and independent odometer records passed');
+
+// Old fixed calculator slots must not become unconfigured mileage vehicles.
+const {mileageVehicleIds,mileageYearStarted}=ctx.window.taxTest;
+const emptyLegacy={owned:'none',rental:'none',ownedType:'owned',rentalType:'rental'};
+assert.equal(defaults(src27,emptyLegacy).vehicleIds.length,0);
+const savedLegacy=defaults(src27,{...emptyLegacy,vehicleIds:['owned','rental']});
+assert.equal(savedLegacy.vehicleIds.length,2);
+assert.equal(mileageVehicleIds(savedLegacy).length,0);
+assert.equal(mileageVehicleIds({...savedLegacy,owned:'actual',rental:'miles'}).length,0);
+assert.equal(mileageVehicleIds({...savedLegacy,ownedName:'Tesla'}).join(','),'owned');
+assert.equal(mileageVehicleIds({...savedLegacy,rentalStart:'2027-01-01'}).join(','),'rental');
+assert.equal(mileageVehicleIds({...savedLegacy,ownedCost:123}).join(','),'owned');
+assert.equal(mileageVehicleIds(savedLegacy,[t1]).join(','),'owned');
+assert.equal(defaults(src27,{...emptyLegacy,ownedCost:123}).vehicleIds.join(','),'owned');
+assert.equal(defaults(src27,{...emptyLegacy,ownedName:'Tesla'}).vehicleIds.join(','),'owned');
+assert.equal(defaults(src27,{...emptyLegacy,bill_example:'rental'}).vehicleIds.join(','),'rental');
+const cleanVehicle=defaults(src27,{...savedLegacy,...newMileageVehicle(newCar,savedLegacy,'v_clean')});
+assert.equal(mileageVehicleIds(cleanVehicle).join(','),'v_clean');
+assert.equal(mileageYearStarted('2027','2026-12-29'),false);
+assert.equal(mileageYearStarted('2027','2027-01-01'),true);
+console.log('Legacy placeholders, retained vehicle facts, year boundary and new vehicle selection passed');

@@ -226,8 +226,22 @@ function eicEstimate(s,earned,agi){
 
 const methods={none:'No vehicle deduction',miles:'Standard mileage',actual:'Actual expenses'};
 const kinds={review:'Needs review',skip:'Not deductible / excluded',general:'Business expense (not vehicle operating costs)',byDate:'Vehicle operating cost — match by payment date'};
+// Older calculators stored two fixed vehicle slots. A type value alone is
+// not evidence of a vehicle; keep actual tax inputs and explicit bill links.
+function legacyVehicleHasData(raw,k){
+ const text=['Name','Start','End','FirstUse','LogOdometerDate','PurchaseDate','SaleDate','DepNote'];
+ const amounts=['H1','H2','Cost','Rent','Dep','Basis','ActualH1','ActualMiles','TotalMiles','RawCost','RawRent','PurchaseCost','PurchaseCredit','PurchasePrice','SalePrice','SaleFees','LoanPayoff','PriorDep','SaleCredit','SaleOrdinary'];
+ return text.some(f=>String(raw?.[k+f]??'').trim())||amounts.some(f=>Number(raw?.[k+f])!==0&&Number.isFinite(Number(raw?.[k+f])))||raw?.[k+'Sale']==='yes'||
+ Object.entries(raw||{}).some(([key,value])=>value===k&&(/^bill_/.test(key)||/^x_[a-z0-9]+Kind$/.test(key)));
+}
 const vehicleIds=raw=>Array.isArray(raw?.vehicleIds)?[...new Set(raw.vehicleIds.filter(k=>typeof k==='string'&&/^(owned|rental|v_[a-z0-9]+)$/.test(k)))].slice(0,40):
- ['owned','rental'].filter(k=>raw?.[k]!=null&&raw[k]!=='none'||raw?.[k+'H1']||raw?.[k+'H2']||raw?.[k+'Cost']||Object.values(raw||{}).includes(k));
+ ['owned','rental'].filter(k=>raw?.[k]!=null&&raw[k]!=='none'||legacyVehicleHasData(raw,k));
+// Keep unused legacy slots in saved calculator settings if explicitly present,
+// but never present them as real mileage vehicles.
+function mileageVehicleIds(s,entries=[]){
+ return (s?.vehicleIds||[]).filter(k=>!['owned','rental'].includes(k)||legacyVehicleHasData(s,k)||entries.some(e=>e.vehicle===k));
+}
+function mileageYearStarted(y,through){return through>=String(y)+'-01-01';}
 const nameOf=(s,k)=>s[k+'Name']||(k==='owned'?'Previous personal vehicle':k==='rental'?'Rental vehicle':'Unnamed vehicle');
 const vehicleKinds=raw=>({...kinds,...Object.fromEntries(vehicleIds(raw).map(k=>[k,nameOf(raw,k)+' · operating costs']))});
 function mileageRange(s,k,half,cutoff=datesOf(s).end){
@@ -521,7 +535,7 @@ function newMileageVehicle(raw,s,id){
  if(s.vehicleIds.length>=40)throw Error('This year already has 40 vehicles.');
  if(!/^v_[a-z0-9]+$/.test(id)||s.vehicleIds.includes(id))throw Error('Invalid vehicle ID.');
  if(!name||name.length>100)throw Error('Enter a vehicle name (up to 100 characters).');
- if(s.vehicleIds.some(k=>nameOf(s,k).trim().toLowerCase()===name.toLowerCase()))throw Error('A vehicle with this name already exists. Select it or give the new vehicle a distinct name.');
+ if(s.vehicleIds.some(k=>String(s[k+'Name']||'').trim().toLowerCase()===name.toLowerCase()))throw Error('A vehicle with this name already exists. Select it or give the new vehicle a distinct name.');
  if(!['owned','rental'].includes(type))throw Error('Choose whether you own or rent this vehicle.');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(Date.parse(start))||new Date(start+'T00:00:00Z').toISOString().slice(0,10)!==start||!start.startsWith(s.year+'-'))throw Error('Choose its first business-use date in this tax year.');
  if(!reading||!Number.isFinite(odo)||odo<0||odo>9999999)throw Error('Enter a valid initial odometer reading.');
@@ -982,7 +996,7 @@ function annualRows(state,y,today){
  if(s.estimate)rows.push(...comparisonPdfRows(estimateValues(s.estimate),r.actual),['Estimated federal balance',balanceText(s.estimate.federal)],['Estimated Georgia balance',balanceText(s.estimate.georgia)],...(s.estimate.rows||[]));
  return rows;
 }
-if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,pageLayout,factualVehicle,simpleSale,saveEstimateRecord,estimatePrefill,isFinal,isProtected,saveAnnualRecord,createAmendment,archivedState,revisionNumber,mileageEntry,mileageDatePatch,newMileageVehicle,mileageStartSuggestion,loggedMiles,applyMileageLog,rulesFor,buildRule,ruleFields};return}
+if(typeof document==='undefined'){window.taxTest={calculate,sources,defaults,report,eicLookup,eicEstimate,yearOK,record,yearSummary,lockRecord,annualRows,annualPdf,RULES,nullable,comparisonRows,comparisonValues,marketplace,guideLayout,normalizeGuide,guideHasData,canResetYear,resetYearInputs,pageLayout,factualVehicle,simpleSale,saveEstimateRecord,estimatePrefill,isFinal,isProtected,saveAnnualRecord,createAmendment,archivedState,revisionNumber,mileageEntry,mileageDatePatch,newMileageVehicle,mileageStartSuggestion,mileageVehicleIds,mileageYearStarted,loggedMiles,applyMileageLog,rulesFor,buildRule,ruleFields};return}
 const root=document.getElementById('tax');
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const get=id=>root.querySelector('#'+id);
@@ -1059,7 +1073,7 @@ function bindManagerNav(){
   const next=resetYearInputs(y,record(data,y));
   if(next&&persistYear(y,next)){delete mileageVehicleSelection[y];editingMileageId=null;guidedMode='simple';guideExpanded.clear();mount();if(get('taxSaved'))get('taxSaved').textContent=y+' tax inputs reset.';}
  };
- get('taxYear').onchange=e=>{if(!leaveScenario()){e.target.value=selectedYear;return}selectedYear=e.target.value;mileageMonth='';editingMileageId=null;view='calculator';guidedMode='simple';guideExpanded.clear();mount()};
+ get('taxYear').onchange=e=>{if(!leaveScenario()){e.target.value=selectedYear;return}selectedYear=e.target.value;mileageMonth='';editingMileageId=null;if(view!=='mileage')view='calculator';guidedMode='simple';guideExpanded.clear();mount()};
  get('taxAddYear').onclick=()=>{
   const y=prompt('Enter a tax year (1900–2099)',selectedYear);
   if(y===null)return;
@@ -1144,15 +1158,17 @@ function mileageReportRows(entries){
 let editingMileageId=null,mileageMonth='',mileageVehicleSelection={};
 function renderMileage(y,r){
  const locked=isProtected(r),rule=rulesFor(data,y),entries=r.mileageLog||[],source=rule?sources(data,today(),Number(y)):null,s=source?defaults(source,settingsFor(data,y)):null;
- const edit=entries.find(e=>e.id===editingMileageId),vehicles=s?.vehicleIds||[],visible=entries.filter(e=>!mileageMonth||e.date.slice(0,7)===mileageMonth).slice().sort((a,b)=>b.date.localeCompare(a.date)||b.start-a.start);
+ const edit=entries.find(e=>e.id===editingMileageId),vehicles=mileageVehicleIds(s,entries),visible=entries.filter(e=>!mileageMonth||e.date.slice(0,7)===mileageMonth).slice().sort((a,b)=>b.date.localeCompare(a.date)||b.start-a.start);
  const summary=vehicles.map(k=>metric(nameOf(s,k),round(entries.filter(e=>e.vehicle===k).reduce((a,e)=>a+e.miles,0))+' mi')).join('');
  const date=edit?.date||(today().startsWith(y+'-')?today():Number(y)<Number(today().slice(0,4))?y+'-12-31':y+'-01-01');
  const preferred=mileageVehicleSelection[y]==='__new'?'__new':vehicles.includes(mileageVehicleSelection[y])?mileageVehicleSelection[y]:edit?.vehicle||vehicles.find(k=>s[k+'Start']&&date>=s[k+'Start']&&date<=(s[k+'End']||(s[k+'Sale']==='yes'&&s[k+'SaleDate'])||y+'-12-31'))||vehicles[0];
  const selected=preferred||'__new',creating=selected==='__new';
- const canAdd=!locked&&!creating&&vehicles.length&&today()>=y+'-01-01';
+ const started=mileageYearStarted(y,today());
+ const canAdd=!locked&&!creating&&vehicles.length&&started;
  const field=(name,label,val,attrs='')=>inputField(name,label,val,'number',attrs+' min="0" max="9999999" step="0.01" required');
  const months={'':'All months',...Object.fromEntries(Array.from({length:12},(_,i)=>[y+'-'+String(i+1).padStart(2,'0'),new Date(2000,i,1).toLocaleString('en-US',{month:'long'})]))};
- const vehiclePicker=locked||!rule?'':'<div class="taxGuideCard">'+selectField('mileageVehicleChoice','Select vehicle',selected,{...Object.fromEntries(vehicles.map(k=>[k,nameOf(s,k)])),__new:'+ Add new vehicle'})+'</div>';
+ const vehiclePicker=locked||!rule?'':'<div class="taxGuideCard">'+selectField('mileageVehicleChoice','Select vehicle',selected,{...Object.fromEntries(vehicles.map(k=>[k,nameOf(s,k)])),__new:'+ Add new vehicle'})+(!vehicles.length?'<p>No vehicles have been set up for mileage in '+esc(y)+'. Add your first vehicle below.</p>':'')+'</div>';
+ const yearNotice=!locked&&rule&&!started?'<div class="taxGuideCard" role="status"><strong>'+esc(y)+' mileage logging opens on January 1, '+esc(y)+'.</strong><p>You can add vehicles now, but can only record completed trips. To enter trips you drove in '+esc(today().slice(0,4))+', choose that tax year.</p><button type="button" id="taxMileageCurrentYear" class="secondary">Open '+esc(today().slice(0,4))+' mileage log</button></div>':'';
  const createForm='<form id="taxNewMileageVehicle" class="taxGuideCard"><h4>Add vehicle</h4><div class="taxGrid">'+
  inputField('name','Vehicle name','','text','maxlength="100" required placeholder="e.g. Lincoln Nautilus"')+
  selectField('type','Ownership','owned',{owned:'Owned / financed',rental:'Rented / leased'})+
@@ -1161,8 +1177,8 @@ function renderMileage(y,r){
  const suggestion=canAdd?mileageStartSuggestion(s,selected,date,entries):'';
  const content='<h3>Business mileage log</h3><p>Record completed trips or documented work shifts. Exclude personal and nondeductible commuting miles. Choose this log as the vehicle’s business mileage source in Calculator; manual totals won’t be added.</p>'+
  '<div class="taxGrid taxMetrics">'+metric('Annual business mileage',round(entries.reduce((a,e)=>a+e.miles,0))+' mi')+metric('Entries',String(entries.length))+summary+'</div>'+
- vehiclePicker+
- (locked?'<p>This record is locked. Create an amendment to change entries.</p>':!rule?'<p>Set up annual rules first.</p>':creating?createForm:!canAdd?'<p>This tax year has not started. You can set up vehicles and rules now.</p>':'<form id="taxMileageForm" class="taxGuideCard"><h4>'+(edit?'Edit mileage entry':'Add mileage entry')+'</h4><div class="taxGrid">'+inputField('date','Trip / shift date',date,'date','min="'+y+'-01-01" max="'+(today()<y+'-12-31'?today():y+'-12-31')+'" required')+
+ yearNotice+vehiclePicker+
+ (locked?'<p>This record is locked. Create an amendment to change entries.</p>':!rule?'<p>Set up annual rules first.</p>':creating?createForm:!canAdd?'':'<form id="taxMileageForm" class="taxGuideCard"><h4>'+(edit?'Edit mileage entry':'Add mileage entry')+'</h4><div class="taxGrid">'+inputField('date','Trip / shift date',date,'date','min="'+y+'-01-01" max="'+(today()<y+'-12-31'?today():y+'-12-31')+'" required')+
  '<input type="hidden" name="vehicle" value="'+esc(selected)+'">'+
  inputField('destination','Destination / service area',edit?.destination,'text','maxlength="100" required')+inputField('purpose','Business purpose',edit?.purpose||'Rideshare driving','text','maxlength="100" required')+
  field('start','Starting odometer',edit?.vehicle===selected?edit.start:edit?'':suggestion)+field('stop','Ending odometer',edit?.vehicle===selected?edit.stop:'')+field('miles','Business miles (exclude personal)',edit?.vehicle===selected?edit.miles:'')+'</div><p>Starting odometer may be prefilled from the last recorded reading. Adjust it to the actual reading before the shift.</p><p id="taxMileageRange" role="status"></p><div class="taxLine"><span>Odometer distance</span><b id="taxMileageDistance">—</b></div><div class="taxActions"><button type="button" id="taxAllBusiness" class="secondary">All miles were business</button><button type="submit" class="primary">'+(edit?'Save changes':'Save mileage')+'</button>'+(edit?'<button type="button" id="taxMileageCancel" class="secondary">Cancel</button>':'')+'</div><p id="taxMileageError" role="status"></p></form>')+
@@ -1170,6 +1186,7 @@ function renderMileage(y,r){
  (visible.length?'<div class="taxHistoryScroll"><table class="taxHistory"><thead><tr><th>Date</th><th>Vehicle</th><th>Destination</th><th>Purpose</th><th>Odometer start / end</th><th>Business miles</th><th>Actions</th></tr></thead><tbody>'+visible.map(e=>'<tr><th scope="row">'+esc(e.date)+'</th><td data-label="Vehicle">'+esc(e.name)+'</td><td data-label="Destination">'+esc(e.destination)+'</td><td data-label="Purpose">'+esc(e.purpose)+'</td><td data-label="Odometer">'+esc(e.start+' / '+e.stop)+'</td><td data-label="Business miles">'+esc(e.miles)+'</td><td data-label="Actions">'+(locked?'Locked':'<button class="secondary" data-mile-edit="'+esc(e.id)+'">Edit</button> <button class="secondary" data-mile-delete="'+esc(e.id)+'">Delete</button>')+'</td></tr>').join('')+'</tbody></table></div>':'<p>No mileage entries in this period.</p>');
  root.innerHTML='<div class="panel">'+managerNav()+content+'</div>';bindManagerNav();
  const filter=root.querySelector('[name=mileageMonth]');filter.onchange=()=>{mileageMonth=filter.value;renderMileage(y,record(data,y))};
+ if(get('taxMileageCurrentYear'))get('taxMileageCurrentYear').onclick=()=>{selectedYear=today().slice(0,4);mileageMonth='';editingMileageId=null;mount()};
  const picker=root.querySelector('[name=mileageVehicleChoice]');
  if(picker)picker.onchange=()=>{
   const tripForm=get('taxMileageForm');
