@@ -940,7 +940,7 @@ test('Every main tab has the matching accessible, theme-aware page-title icon',(
  assert.match(html,/\.page-title-icon\{[^}]*color:inherit!important/);
  assert(!html.includes(".panel-head h2','cards'"));
  assert(!html.includes('.panel-head h2 .ui-icon{width:23px'));
- assert(fs.readFileSync('service-worker.js','utf8').includes('tax.js?v=307'));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('tax.js?v=310'));
 });
 
 test('Overlay navigation replaces push layout and closes on selection, outside click, Escape and lock',()=>{
@@ -967,5 +967,26 @@ test('Overlay navigation replaces push layout and closes on selection, outside c
  toggle.listeners.click();doc.listeners.keydown({key:'Escape',preventDefault(){}});state(false);
  toggle.listeners.click();root.dataset.appAccess='lock';onMutation();state(false);
  assert(fs.readFileSync('app3.js','utf8').includes("'#navBackdrop'"));
- assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=308'));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=310'));
 });
+
+{
+ const source=fs.readFileSync('app3.js','utf8');
+ const names=['dashboard','bills','transactions','payoff','planner','tax','statements'];
+ const make=()=>{const classes=new Set();return {classList:{add:n=>classes.add(n),remove:n=>classes.delete(n),contains:n=>classes.has(n)}}};
+ const buttons=names.map(tab=>({...make(),dataset:{tab}}));
+ const panels=Object.fromEntries(names.map(n=>{const sections=[{open:true},{open:true}];return [n,{...make(),sections,querySelectorAll:()=>sections.filter(s=>s.open)}]}));
+ const frames=[],scroll=[],monthOpen=new Map([['2026-12',true]]);
+ const context={document:{querySelectorAll:s=>s==='.tab'?buttons:Object.values(panels),getElementById:n=>panels[n]},window:{scrollTo:o=>scroll.push(o),renderPlanner(){}},txMonthOpen:monthOpen,renderTransactions(){},manualChangesOpen:true,queuePayoffRender(){},requestAnimationFrame:f=>frames.push(f)};
+ const activate=vm.runInNewContext(source.slice(source.indexOf('function closeTabSections('),source.indexOf('document.querySelectorAll(".tab").forEach(b=>b.onclick'))+'\nactivateSavedTab',context);
+ for(const n of names){
+  panels[n].sections.forEach(d=>d.open=true);
+  activate(n);
+  assert(panels[n].classList.contains('active'));assert(panels[n].sections.every(d=>!d.open));
+  assert.equal(scroll.at(-1).top,0);assert.equal(scroll.at(-1).left,0);
+  panels[n].sections[0].open=true;frames.shift()();assert(!panels[n].sections[0].open);
+ }
+ assert.equal(monthOpen.size,0);assert.equal(context.manualChangesOpen,false);
+ panels.statements.sections[0].open=true;assert(panels.statements.sections[0].open);
+ console.log('PASS tab entry collapses sections, resets scroll and handles delayed rendering without disabling manual expansion');
+}

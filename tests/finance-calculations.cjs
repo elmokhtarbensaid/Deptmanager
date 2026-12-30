@@ -503,14 +503,14 @@ test('Dashboard does not repeat minimums already covered by the plan; only uncov
  const u=api.dashboardUpcoming(api.weekModel());
  assert.equal(u.dueThisWeek,100);assert.deepEqual(Array.from(u.rows,r=>r.amount),[60,40]);
 });
-test('Dashboard layout is open by default, preserves manually collapsed sections and separates paid from planned',()=>{
+test('Dashboard layout is closed by default, preserves manually opened sections and separates paid from planned',()=>{
  const d=reset({cards:[{id:'a',name:'Alpha',balance:300}],incomes:[{date:now,amount:500}]},100);
  context.window.dashboardPlan={key:'key',current:{budget:300,actual:175,start:'2026-12-14',frequency:'weekly',recorded:[{card:'Alpha',date:'2026-12-15',amount:175}],rows:[{card:'Alpha',date:'2026-12-19',payment:125}]}};
  context.window.payoffMinimumSchedule=[{cardId:'a',date:'2026-12-19',payment:125}];
  const host=context.document.querySelector('#dashboardFinance');host.querySelectorAll=()=>[];
- const before=JSON.stringify(d);context.window.renderPlanner();assert.equal((host.innerHTML.match(/data-dash-section="[^"]+" open/g)||[]).length,4);
+ const before=JSON.stringify(d);context.window.renderPlanner();assert.equal((host.innerHTML.match(/data-dash-section="[^"]+" open/g)||[]).length,0);
  assert(host.innerHTML.includes('Dec 15 · Paid'));assert(host.innerHTML.includes('Dec 19 · Planned'));assert(host.innerHTML.includes('Income minus payments'));assert(host.innerHTML.includes('Total paid'));
- host.querySelectorAll=()=>[{dataset:{dashSection:'plan'}}];context.window.renderPlanner();assert(!host.innerHTML.includes('data-dash-section="plan" open'));assert(host.innerHTML.includes('data-dash-section="activity" open'));
+ host.querySelectorAll=()=>[{dataset:{dashSection:'plan'},open:true}];context.window.renderPlanner();assert(host.innerHTML.includes('data-dash-section="plan" open'));assert(!host.innerHTML.includes('data-dash-section="activity" open'));
  host.querySelectorAll=()=>[];assert.equal(JSON.stringify(d),before);
 });
 test('Empty dashboard keeps unset funds distinct from zero and all sections show safe empty states',()=>{

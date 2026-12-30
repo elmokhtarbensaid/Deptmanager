@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=307/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=307/);
+assert.match(html,/tax\.js\?v=310/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=310/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.

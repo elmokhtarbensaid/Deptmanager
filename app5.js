@@ -294,8 +294,8 @@ function dashboardUpcoming(w,now=today()){
 function renderFinanceDashboard(m,w){
  const host=q('#dashboardFinance');if(!host)return;
  const now=today(),cards=data.cards||[],up=dashboardUpcoming(w,now),activity=dashboardMonthlyActivity(now);
- const collapsed=new Set(Array.from(host.querySelectorAll?.('details[data-dash-section]:not([open])')||[],el=>el.dataset.dashSection));
- const section=(key,title,body)=>'<details class="finance-dash-section" data-dash-section="'+key+'"'+(collapsed.has(key)?'':' open')+'><summary>'+title+'</summary><div class="finance-dash-body">'+body+'</div></details>';
+ const expanded=new Set(Array.from(host.querySelectorAll?.('details[data-dash-section][open]')||[],el=>el.dataset.dashSection));
+ const section=(key,title,body)=>'<details class="finance-dash-section" data-dash-section="'+key+'"'+(expanded.has(key)?' open':'')+'><summary>'+title+'</summary><div class="finance-dash-body">'+body+'</div></details>';
  const metric=(label,value,cls='')=>'<div class="finance-dash-metric"><small>'+label+'</small><strong class="'+cls+'">'+value+'</strong></div>';
  const moneyMetric=(label,value,cls='')=>metric(label,money(value),cls);
  const row=(label,value,meta='',cls='')=>'<div class="finance-dash-row"><div><strong>'+esc(label)+'</strong>'+(meta?'<small>'+esc(meta)+'</small>':'')+'</div><strong class="'+cls+'">'+money(value)+'</strong></div>';

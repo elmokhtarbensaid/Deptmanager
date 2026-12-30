@@ -194,13 +194,13 @@ function renderDashboardExtras(){
  const cache=window.dashboardPlan,plan=cache?.key===dashboardPlanKey()?cache:null;
  const {urgent,missing,dueDates,projected}=dashboardCreditNotices(data.cards||[],new Date(),plan);
  const dateLabel=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
- const collapsed=host.querySelector('details')?.open===false;
+ const collapsed=host.querySelector('details')?.open!==true;
  const urgentRows=urgent.map(x=>'<div class="dash-row"><div><strong>'+esc(x.name)+'</strong><small>Due '+esc(dateLabel(x.date))+' · '+(x.confirmed?'Bank minimum':'Estimated minimum')+'</small></div><strong class="dash-bad">'+money(x.amount)+'</strong></div>').join('');
  const projectedRows=projected.map(w=>'<p>'+esc(w)+'</p>').join('');
  host.innerHTML=urgent.length||projected.length?'<details class="panel dash-panel dash-alert-panel"'+(collapsed?'':' open')+'><summary><strong>Urgent payment alerts</strong></summary><div class="dash-alert-body">'+urgentRows+projectedRows+'<button type="button" class="secondary" data-dashboard-payoff>Open payoff calculator</button></div></details>':'';
  host.querySelectorAll('[data-dashboard-payoff]').forEach(b=>b.onclick=()=>document.querySelector('[data-tab="payoff"]')?.click());
  if(creditHost){
-  const wasClosed=creditHost.querySelector('details')?.open===false;
+  const wasClosed=creditHost.querySelector('details')?.open!==true;
   creditHost.innerHTML=missing.length||dueDates.length?'<details class="credit-minimum-notices"'+(wasClosed?'':' open')+'><summary>Minimum payments to update</summary>'+missing.map(x=>'<div class="credit-notice-row"><strong>'+esc(x.name)+'</strong><span>Due '+esc(dateLabel(x.date))+' · Not recorded</span></div>').join('')+dueDates.map(name=>'<div class="credit-notice-row"><strong>'+esc(name)+'</strong><span>Missing due date</span></div>').join('')+'</details>':'';
  }
 }
@@ -606,7 +606,7 @@ function renderBills(scheduleOnly=false){
  const group=(key,label,isPaid)=>{
   const entries=rows.map((x,i)=>({x,i})).filter(({x})=>!!x.paid===isPaid);
   const content=entries.map(({x,i})=>billTile(x,i,today)).join('')||'<p class="bill-group-empty">No '+(isPaid?'paid':'scheduled')+' bills match the selected filters.</p>';
-  return '<details class="bill-group-section" data-bill-group-section="'+key+'"'+(expanded.get(key)!==false?' open':'')+'><summary><strong>'+label+'</strong><span class="bill-group-count">'+entries.length+'</span></summary><div class="bill-group-body">'+content+'</div></details>';
+  return '<details class="bill-group-section" data-bill-group-section="'+key+'"'+(expanded.get(key)===true?' open':'')+'><summary><strong>'+label+'</strong><span class="bill-group-count">'+entries.length+'</span></summary><div class="bill-group-body">'+content+'</div></details>';
  };
  host.innerHTML=group('scheduled','Scheduled Bills',false)+group('paid','Paid Bills',true);
  host.querySelectorAll('[data-debt-view]').forEach(e=>e.onclick=()=>document.querySelector('[data-tab="'+e.dataset.debtView+'"]').click());

@@ -66,13 +66,13 @@ const setup=async (a,b)=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNe
   runTransaction:async(_db,fn)=>{if(!network)throw Error('offline');let change;const result=await fn({get:async p=>snap(p),set:(p,value)=>{change=[p,value]}});if(change){docs.set(...change);emit(change[0])}return result},
   signOut:async()=>{}
  };
- function device(initial=new Map()){
+ function device(initial=new Map(),session=new Map(),url="https://example.test/"){
   const elements=new Map(),get=s=>{if(!elements.has(s))elements.set(s,new Element);return elements.get(s)};
   const document={documentElement:{dataset:{}},visibilityState:'visible',querySelectorAll:s=>[get(s)],addEventListener(){}};
   const window={addEventListener(){}};
   const localStorage={getItem:k=>initial.get(k)??null,setItem:(k,v)=>initial.set(k,v),removeItem:k=>initial.delete(k)};
-  const api=vm.runInNewContext(block+'\nappPrivacy',{...ctx,document,window,localStorage,$:get,fb:cloud,db:{},auth:{currentUser:account}});
-  return {api,get,initial,state:()=>document.documentElement.dataset.appAccess,setup:async code=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNew').value=code;get('#appUnlockConfirm').value=code;await get('#appUnlockSettingsForm').onsubmit({preventDefault})},unlock:async code=>{get('#appUnlockCode').value=code;await get('#appUnlockForm').onsubmit({preventDefault})}};
+  const api=vm.runInNewContext(block+'\nappPrivacy',{...ctx,document,window,localStorage,URL,location:{hostname:"example.test",origin:"https://example.test",href:url},history:{state:null,replaceState(){}},sessionStorage:{getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},$:get,fb:cloud,db:{},auth:{currentUser:account}});
+  return {api,get,initial,session,state:()=>document.documentElement.dataset.appAccess,setup:async code=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNew').value=code;get('#appUnlockConfirm').value=code;await get('#appUnlockSettingsForm').onsubmit({preventDefault})},unlock:async code=>{get('#appUnlockCode').value=code;await get('#appUnlockForm').onsubmit({preventDefault})}};
  }
  const path='users/'+uid+'/privacy/lock';
  const pc=device(new Map([[key,JSON.stringify({...record,delayMinutes:3})],[financialKey,'PC DATA']]));
@@ -81,7 +81,18 @@ const setup=async (a,b)=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNe
  const phone=device(new Map([[key,JSON.stringify({...record,salt:'a'.repeat(32),hash:'b'.repeat(64),delayMinutes:9,biometric:{id:'local',key:'local'}})],[financialKey,'PHONE DATA']]));
  await phone.api.authChanged(account);assert.equal(phone.state(),'lock');await phone.unlock('012345');assert.equal(phone.state(),'open');
  assert.equal(JSON.parse(phone.initial.get(key)).delayMinutes,9);assert.equal(JSON.parse(phone.initial.get(key)).biometric.id,'local');
+ const resumeUrl=token=>'https://example.test/?updated=1&updateResume='+token;
+ const token=pc.api.prepareUpdateResume();assert(token);
+ const updated=device(new Map(pc.initial),pc.session,resumeUrl(token));await updated.api.authChanged(account);assert.equal(updated.state(),'open');assert.equal(pc.session.size,0);
+ const replay=device(new Map(pc.initial),pc.session,resumeUrl(token));await replay.api.authChanged(account);assert.equal(replay.state(),'lock');
+ const expiredToken=pc.api.prepareUpdateResume();assert(expiredToken);now+=3*60000;
+ const expired=device(new Map(pc.initial),pc.session,resumeUrl(expiredToken));await expired.api.authChanged(account);assert.equal(expired.state(),'lock');
+ const normalToken=pc.api.prepareUpdateResume();assert(normalToken);
+ const normal=device(new Map(pc.initial),pc.session);await normal.api.authChanged(account);assert.equal(normal.state(),'lock');
+ const staleToken=pc.api.prepareUpdateResume();assert(staleToken);const staleCache=new Map(pc.initial);
  await pc.setup('987654');assert.equal(pc.state(),'open');assert.equal(phone.state(),'lock');assert.equal(docs.get(path).revision,2);
+ const stale=device(staleCache,pc.session,resumeUrl(staleToken));await stale.api.authChanged(account);assert.equal(stale.state(),'lock');
+ console.log('PASS: confirmed update resumes only once within timer, normal launch, expired and changed policy stay locked');
  await phone.unlock('012345');assert.equal(phone.state(),'lock');await phone.unlock('987654');assert.equal(phone.state(),'open');
  assert(!JSON.stringify(docs.get(path)).includes('987654'));assert.deepEqual(Object.keys(docs.get(path)).sort(),['enabled','hash','revision','salt','updatedAt']);
  const tablet=device();await tablet.api.authChanged(account);assert.equal(tablet.state(),'lock');await tablet.unlock('987654');assert.equal(tablet.state(),'open');

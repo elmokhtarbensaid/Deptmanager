@@ -315,6 +315,8 @@ function saveUiPrefs(){try{localStorage.setItem(UI_PREFS_KEY,JSON.stringify({
   payment:$("#customPayment").value,
   startDate:$("#firstPaymentDate").value
 }))}catch(e){console.warn("Could not save UI preferences:",e)}}
+function closeTabSections(panel){panel.querySelectorAll('details[open]').forEach(d=>{d.open=false})}
+function resetTabScroll(){window.scrollTo({top:0,left:0,behavior:'instant'})}
 function activateSavedTab(name){
   const button=Array.from(document.querySelectorAll(".tab")).find(b=>b.dataset.tab===name);
   const panel=button&&document.getElementById(name);
@@ -322,7 +324,12 @@ function activateSavedTab(name){
   document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
   document.querySelectorAll(".tab-panel").forEach(x=>x.classList.remove("active"));
   button.classList.add("active");panel.classList.add("active");
-  if(name==="transactions"){txMonthOpen.clear();renderTransactions();} if(name==="payoff")queuePayoffRender();if(name==='planner')window.renderPlanner?.();
+  if(name==="transactions"){txMonthOpen.clear();renderTransactions();}
+  if(name==="payoff"){manualChangesOpen=false;queuePayoffRender();}
+  if(name==='planner')window.renderPlanner?.();
+  closeTabSections(panel);resetTabScroll();
+  // Tax and other renderers may run in a microtask after activation.
+  requestAnimationFrame(()=>{if(panel.classList.contains('active')){closeTabSections(panel);resetTabScroll()}});
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{activateSavedTab(b.dataset.tab);saveUiPrefs()});
 (function restoreUiPrefs(){
@@ -377,6 +384,37 @@ const appPrivacy=(()=>{
   }
   function equal(a,b){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0}
   function show(dialog){if(!dialog.open)dialog.showModal()}
+  const updateResumeKey=keyPrefix+'update-resume';
+  let updateResume=null;
+  try{
+    const url=new URL(location.href),nonce=url.searchParams.get('updateResume');
+    const raw=sessionStorage.getItem(updateResumeKey);
+    sessionStorage.removeItem(updateResumeKey);
+    if(nonce&&url.searchParams.has('updated')&&raw){
+      const candidate=JSON.parse(raw);
+      if(candidate.nonce===nonce)updateResume=candidate;
+    }
+    if(url.searchParams.has('updated')||nonce){
+      url.searchParams.delete('updated');url.searchParams.delete('updateResume');
+      history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+    }
+  }catch{}
+  function prepareUpdateResume(){
+    if(awaySince!==null)checkAway();
+    const r=record();
+    if(state!=='open'||!activeUid||!r||r.invalid||offline||document.visibilityState!=='visible'||delayMinutes()===0||r.retryAt>Date.now())return null;
+    try{
+      const nonce=hex(crypto.getRandomValues(new Uint8Array(16)));
+      sessionStorage.setItem(updateResumeKey,JSON.stringify({nonce,uid:activeUid,revision:policyRevision,salt:r.salt,issuedAt:Date.now()}));
+      return nonce;
+    }catch{return null}
+  }
+  function consumeUpdateResume(changed){
+    const ticket=updateResume;updateResume=null;
+    const r=record(),elapsed=Date.now()-ticket?.issuedAt;
+    return !!ticket&&!changed&&!!r&&!r.invalid&&ticket.uid===activeUid&&ticket.revision===policyRevision&&ticket.salt===r.salt&&
+      Number.isFinite(elapsed)&&elapsed>=0&&elapsed<delayMinutes()*60000&&document.visibilityState==='visible'&&!(r.retryAt>Date.now());
+  }
   function close(dialog){if(dialog.open)dialog.close()}
   function setState(next){
     if(bioController){bioController.abort();bioController=null}bioEnrolling=false;
@@ -435,7 +473,7 @@ const appPrivacy=(()=>{
   }
   function cachedUnlockedPolicy(){try{return JSON.parse(read(policyKey+activeUid))?.enabled===false}catch{return false}}
   function offlinePolicy(message){
-    offline=true;policyReady=false;
+    updateResume=null;offline=true;policyReady=false;
     if(state==='pending'){
       if(localUid&&localUid!==activeUid){$('#appPrivacyCurtain').textContent='Reconnect to load this account’s records.';return}
       if(record())lock();
@@ -472,7 +510,8 @@ const appPrivacy=(()=>{
       }
       if(activeUid!==uid||generation!==policyGeneration)return;
       const changed=cachePolicy(p);offline=false;policyReady=true;
-      if((explicit||(wasOpen||state==='open')&&!changed)||!record())open();else lock();
+      const resumed=consumeUpdateResume(changed);
+      if((explicit||(wasOpen||state==='open')&&!changed)||resumed||!record())open();else lock();
       policyListener=fb.onSnapshot(lockRef(uid),{includeMetadataChanges:true},snap=>{
         if(generation!==policyGeneration||activeUid!==uid||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
         try{const value=policyValue(snap);if(!value&&policyRevision>0)throw Error('Account lock unexpectedly missing');receivePolicy(value)}
@@ -485,6 +524,7 @@ const appPrivacy=(()=>{
     const previous=activeUid,first=!authSeen,explicit=signInAttempt,wasOpen=state==='open'&&previous===next?.uid;
     authSeen=true;offline=false;signInAttempt=false;stopPolicy();
     if(!next){
+      updateResume=null;
       try{write(sessionKey,null)}catch{}
       requireLogin();return;
     }
@@ -495,12 +535,13 @@ const appPrivacy=(()=>{
       return startPolicy(activeUid,policyGeneration,explicit,wasOpen);
     }
     // Isolated local tests use the original local-only behavior.
-    if(first&&!explicit&&record())lock();
+    const resumed=consumeUpdateResume(false);
+    if(first&&!explicit&&record()&&!resumed)lock();
     else if(first||explicit||previous!==activeUid||state==='login'||state==='pending')open();
     else refreshSettings();
   }
   function unavailable(){
-    stopPolicy();
+    updateResume=null;stopPolicy();
     activeUid=read(sessionKey);offline=true;
     if(localUid&&localUid!==activeUid)return requireLogin('Reconnect to sign in to the account for these records.');
     if(activeUid&&record())lock();
@@ -702,7 +743,7 @@ const appPrivacy=(()=>{
   window.addEventListener('pagehide',beginAway);
   window.addEventListener('pageshow',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
   setState('pending');detectBiometric();
-  return {authChanged,unavailable,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
+  return {authChanged,unavailable,prepareUpdateResume,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
 })();
 
 if(window.PFM_TEST_MODE&&!localStorage.getItem(LOCAL_KEY))localStorage.setItem(LOCAL_KEY,JSON.stringify(window.PFM_TEST_DATA||DEFAULT));
