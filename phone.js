@@ -9,6 +9,8 @@ const validMonth=m=>typeof m==='string'&&billDateValid(m+'-01');
 const moneyValid=n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1000000&&Math.round(n*100)/100===n;
 const idValid=x=>typeof x==='string'&&/^[\w-]{1,100}$/.test(x);
 const labelValid=x=>typeof x==='string'&&x.trim().length>0&&x.length<=120;
+const optionalText=(x,max)=>x==null||typeof x==='string'&&x.length<=max;
+const lineDeviceName=l=>l?.deviceName??l?.device?.name??'';
 const config=s=>s.phoneLines||{people:[],lines:[],settings:{carrier:'Verizon',selfName:'Me',dueDay:1}};
 const settings=s=>({...{carrier:'Verizon',selfName:'Me',dueDay:1},...config(s).settings});
 const people=s=>[{id:SELF,name:settings(s).selfName},...config(s).people];
@@ -38,6 +40,7 @@ function validate(s){
   const st=settings(s);if(!labelValid(st.carrier)||!labelValid(st.selfName)||!Number.isInteger(st.dueDay)||st.dueDay<1||st.dueDay>31)throw Error('Invalid phone billing settings.');
   for(const l of cfg.lines){
    if(!idValid(l.id)||!labelValid(l.label)||!Array.isArray(l.assignments)||!l.assignments.length||new Set(l.assignments.map(a=>a.date)).size!==l.assignments.length||l.assignments.some(a=>!billDateValid(a.date)||a.personId!==''&&!person(s,a.personId)))throw Error('Invalid phone line ownership.');
+   if(!optionalText(l.userName,80)||!optionalText(l.deviceName,60)||!optionalText(l.note,120))throw Error('Invalid phone line details.');
    const d=l.device;if(d&&(!labelValid(d.name)||!validMonth(d.start)||!Number.isInteger(d.term)||d.term<1||d.term>120||!['price','installment','credit'].every(k=>moneyValid(d[k])&&d[k]>=0)||d.credit>d.installment||d.price<=0||d.installment<=0||d.paid!=null&&(!Number.isInteger(d.paid)||d.paid<0||d.paid>d.term||!validMonth(d.paidAsOf))))throw Error('Invalid phone device financing.');
   }
  }
@@ -55,6 +58,16 @@ function validate(s){
  }
 }
 function ensure(s){return s.phoneLines??={people:[],lines:[],settings:settings(s)}}
+function saveLine(s,id,details){
+ const {label,userName='',deviceName='',note='',personId,date}=details;
+ if(!labelValid(label)||!optionalText(userName,80)||!optionalText(deviceName,60)||!optionalText(note,120)||!billDateValid(date)||personId!==''&&!person(s,personId))throw Error('Enter a valid phone number or line name, payment responsibility and date.');
+ let target=ensure(s).lines.find(x=>x.id===id);
+ if(id&&!target)throw Error('Phone line no longer exists.');
+ if(!target){target={id:uid('line'),label,assignments:[]};ensure(s).lines.push(target);}
+ Object.assign(target,{label,userName,deviceName,note});
+ if(!target.assignments.length||ownerAt(target,date)!==personId){target.assignments=target.assignments.filter(a=>a.date!==date);target.assignments.push({date,personId});target.assignments.sort((a,b)=>a.date.localeCompare(b.date));}
+ return target;
+}
 function recordMonth(s,month,choice,due,amount,charges){
  if(!validMonth(month)||!billDateValid(due)||!moneyValid(amount)||amount<0||!charges.length||total(charges)!==cents(amount))throw Error('The individual responsibilities must equal the carrier bill total.');
  const old=byMonth(s,month);let b,key;
@@ -110,7 +123,7 @@ function report(s,opts,from,to,months,now){
  const balances=members(s,cutoff).filter(r=>(!filter||r.id===filter)&&(!pids||pids.has(r.id)));
  return {rows,receipts,balances,chosen:[filter?name(s,filter):'',line?config(s).lines.find(l=>l.id===line)?.label:''].filter(Boolean).join(' / ')};
 }
-window.phoneLines={config,settings,people,name,ownerAt,monthRows,byMonth,linked,members,payments,validate,recordMonth,removeMonth,savePayment,deviceProjection,report,total};
+window.phoneLines={config,settings,people,name,ownerAt,lineDeviceName,saveLine,monthRows,byMonth,linked,members,payments,validate,recordMonth,removeMonth,savePayment,deviceProjection,report,total};
 if(typeof document==='undefined')return;
 const root=document.getElementById('phone'),tx=document.getElementById('phoneTransactionHost'),dialog=document.getElementById('phoneEditor');
 if(!root||!tx||!dialog)return;
@@ -152,16 +165,20 @@ function editPerson(id){
 }
 function editLine(id){
  const l=config(data).lines.find(x=>x.id===id),date=l?today():month+'-01';
- editor(l?'Edit line':'Add phone line',field('Line name or phone number','label',l?.label||'','text','required maxlength="120"')+select(l?'Assign owner':'Owner','owner',[['','Inactive / no owner'],...people(data).map(p=>[p.id,p.name])],l?ownerAt(l,date):SELF)+field('Assignment effective date','date',date,'date','required')+(l?'<p class="muted">A change adds an ownership event. Previously entered bills keep their recorded owner.</p>':''),f=>commit(s=>{
-  const label=value(f,'label'),personId=value(f,'owner'),d=value(f,'date');if(!labelValid(label)||!billDateValid(d)||personId&&!person(s,personId))throw Error('Enter a valid line and date.');
-  let target=ensure(s).lines.find(x=>x.id===id);
-  if(!target){target={id:uid('line'),label,assignments:[]};ensure(s).lines.push(target);}
-  target.label=label;if(!target.assignments.length||ownerAt(target,d)!==personId){target.assignments=target.assignments.filter(a=>a.date!==d);target.assignments.push({date:d,personId});target.assignments.sort((a,b)=>a.date.localeCompare(b.date));}
- }));
+ editor(l?'Edit phone line':'Add phone line',
+  field('Phone number or line name','label',l?.label||'','text','required maxlength="120"')+
+  field('User','userName',l?.userName||'','text','maxlength="80" placeholder="Who uses this line?"')+
+  field('Device','deviceName',lineDeviceName(l),'text','maxlength="60" placeholder="e.g. iPhone 16"')+
+  select('Responsible for payment','owner',[['','Inactive / no payer'],...people(data).map(p=>[p.id,p.name])],l?ownerAt(l,date):SELF)+
+  field('Payment assignment effective date','date',date,'date','required')+
+  field('Note (optional)','note',l?.note||'','text','maxlength="120"')+
+  (l?'<p class="muted">Payment responsibility changes on the effective date. Previous bills keep their recorded responsible person.</p>':''),f=>commit(s=>saveLine(s,id,{
+   label:value(f,'label'),userName:value(f,'userName'),deviceName:value(f,'deviceName'),note:value(f,'note'),personId:value(f,'owner'),date:value(f,'date')
+  })));
 }
 function editDevice(id){
  const l=config(data).lines.find(x=>x.id===id),d=l.device||{};
- editor('Device financing · '+l.label,field('Device name','name',d.name||'','text','required')+field('Original financed amount','price',d.price??'','number','required min="0.01" step="0.01"')+field('Monthly installment','installment',d.installment??'','number','required min="0.01" step="0.01"')+field('Monthly promotional credit','credit',d.credit??0,'number','required min="0" step="0.01"')+field('First installment month','start',d.start||monthNow(),'month','required')+field('Number of installments','term',d.term||36,'number','required min="1" max="120" step="1"')+field('Installments already paid (optional correction)','paid',d.paid??'','number','min="0" max="120" step="1"')+field('Correction as of month','paidAsOf',d.paidAsOf||monthNow(),'month')+'<p class="muted">Remaining balances are schedule estimates. Device charges on each bill are entered manually.</p>',f=>commit(s=>{
+ editor('Device financing · '+l.label,field('Device name','name',d.name||lineDeviceName(l),'text','required')+field('Original financed amount','price',d.price??'','number','required min="0.01" step="0.01"')+field('Monthly installment','installment',d.installment??'','number','required min="0.01" step="0.01"')+field('Monthly promotional credit','credit',d.credit??0,'number','required min="0" step="0.01"')+field('First installment month','start',d.start||monthNow(),'month','required')+field('Number of installments','term',d.term||36,'number','required min="1" max="120" step="1"')+field('Installments already paid (optional correction)','paid',d.paid??'','number','min="0" max="120" step="1"')+field('Correction as of month','paidAsOf',d.paidAsOf||monthNow(),'month')+'<p class="muted">Remaining balances are schedule estimates. Device charges on each bill are entered manually.</p>',f=>commit(s=>{
   const target=ensure(s).lines.find(x=>x.id===id);
   target.device={name:value(f,'name'),price:n(f,'price'),installment:n(f,'installment'),credit:n(f,'credit'),start:value(f,'start'),term:Number(value(f,'term'))};
   if(value(f,'paid')!==''){target.device.paid=Number(value(f,'paid'));target.device.paidAsOf=value(f,'paidAsOf')}
@@ -225,7 +242,7 @@ function renderPhone(){
  host.innerHTML=metrics+'<div class="phone-actions">'+(!x?btn('Add monthly bill','bill','','primary'):locked?btn('Unlock responsibilities','unlock'):btn('Edit bill','bill','','primary'))+(paid&&!locked?btn('Lock responsibilities','relock'):'')+(x&&!paid?btn('Delete bill','delete','','danger'):'')+(x?btn('Carrier payment in Bills','bills'):'')+'</div>'+
  section('charges','Monthly responsibilities',x?breakdown.map(({p,rows})=>'<div class="phone-person"><div class="phone-between"><strong>'+e(p.name)+'</strong><strong>'+mny(dollars(total(rows)))+'</strong></div>'+rows.map(r=>'<div class="phone-between phone-line-row"><span>'+e(r.lineName)+' <small>'+fields.filter(k=>r[k]).map(k=>e(k)+' '+mny(r[k])).join(' · ')+'</small></span><strong>'+mny(dollars(total([r])))+'</strong></div>').join('')+'</div>').join('')+(locked?'<p class="muted">Carrier bill paid. Responsibilities locked.</p>':''):'<p>No bill entered for this month.</p>',open)+
  section('balances','Current outstanding balances',owing.filter(r=>r.balance!==0||cfg.lines.some(l=>ownerAt(l,today())===r.id)).map(r=>'<div class="phone-between phone-person"><span><strong>'+e(r.name)+'</strong><small class="muted">Responsibility '+mny(dollars(r.charged))+' · Received '+mny(dollars(r.received))+'</small></span><strong>'+e(r.balance<0?'Credit '+mny(dollars(-r.balance)):mny(dollars(r.balance)))+'</strong></div>').join('')+(unassigned?'<p class="muted">'+mny(dollars(unassigned))+' of existing reimbursements need a member assigned in Transactions.</p>':'')+btn('View member payments in Transactions','transactions'),open)+
- section('manage','Manage people & phone lines','<div class="phone-actions">'+btn('Add person','person')+btn('Add phone line','line','','primary')+'</div>'+people(data).map(p=>'<div class="phone-between"><span>'+e(p.name)+'</span>'+btn('Edit','person',p.id)+'</div>').join('')+cfg.lines.map(l=>{const owner=ownerAt(l,today()),d=l.device,p=d?deviceProjection(d):null;return '<div class="phone-person"><div class="phone-between"><div><strong>'+e(l.label)+'</strong><small>'+e(owner?name(data,owner):'Inactive')+'</small></div>'+btn('Edit / assign','line',l.id)+'</div><details><summary>Ownership history</summary>'+l.assignments.map(a=>'<div class="phone-between"><span>'+e(a.date)+'</span><span>'+e(a.personId?name(data,a.personId):'Inactive')+'</span></div>').join('')+'</details>'+(p?'<div class="phone-device"><strong>'+e(d.name)+'</strong><small>Est. remaining '+mny(p.balance)+' · '+p.left+' installments'+(p.left?' · '+mny(p.net)+'/month after credit · Expected payoff '+e(p.payoff):p.balance?' · Verify remaining amount':' · Scheduled payoff complete')+'</small></div>':'')+btn(d?'Edit device financing':'Add device financing','device',l.id)+(d?btn('Remove financing','device-remove',l.id,'danger'):'')+'</div>'}).join(''),open)+
+ section('manage','Manage people & phone lines','<div class="phone-actions">'+btn('Add person','person')+btn('Add phone line','line','','primary')+'</div>'+people(data).map(p=>'<div class="phone-between"><span>'+e(p.name)+'</span>'+btn('Edit','person',p.id)+'</div>').join('')+cfg.lines.map(l=>{const owner=ownerAt(l,today()),d=l.device,p=d?deviceProjection(d):null;return '<div class="phone-person"><div class="phone-between"><div><strong>'+e(l.label)+'</strong><small>User: '+e(l.userName||'Not entered')+'</small><small>Device: '+e(lineDeviceName(l)||'Not entered')+'</small><small>Responsible for payment: '+e(owner?name(data,owner):'Inactive')+'</small>'+(l.note?'<small>Note: '+e(l.note)+'</small>':'')+'</div>'+btn('Edit line','line',l.id)+'</div><details><summary>Payment responsibility history</summary>'+l.assignments.map(a=>'<div class="phone-between"><span>'+e(a.date)+'</span><span>'+e(a.personId?name(data,a.personId):'Inactive')+'</span></div>').join('')+'</details>'+(p?'<div class="phone-device"><strong>'+e(d.name)+'</strong><small>Est. remaining '+mny(p.balance)+' · '+p.left+' installments'+(p.left?' · '+mny(p.net)+'/month after credit · Expected payoff '+e(p.payoff):p.balance?' · Verify remaining amount':' · Scheduled payoff complete')+'</small></div>':'')+btn(d?'Edit device financing':'Add device financing','device',l.id)+(d?btn('Remove financing','device-remove',l.id,'danger'):'')+'</div>'}).join(''),open)+
  section('settings','Billing settings','<div class="phone-between"><span>Carrier</span><strong>'+e(st.carrier)+'</strong></div><div class="phone-between"><span>Usual due day</span><strong>'+st.dueDay+'</strong></div>'+btn('Edit billing settings','settings'),open);
 }
 function renderTx(){

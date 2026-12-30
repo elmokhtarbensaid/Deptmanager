@@ -70,3 +70,21 @@ assert.match(html,/#phoneEditor \.phone-date-field\{[^}]*height:44px!important;m
 assert.match(html,/#phoneEditor \.phone-date-field>input\{[^}]*position:absolute!important;inset:0!important;[^}]*padding:0!important;border:0!important/);
 assert.match(html,/@media\(max-width:550px\)\{\s*html body #phoneEditor \.phone-line-name\{grid-column:1\/-1!important/);
 console.log('PASS aligned phone editor fields, contained date and month controls, responsive line name');
+
+// A line's user and device are separate from its dated payment responsibility.
+const lineState=structuredClone(state);
+const historical=JSON.stringify(lineState.bills);
+const priorAssignments=JSON.stringify(lineState.phoneLines.lines[0].assignments);
+const existing=p.saveLine(lineState,'l1',{label:'555-0100',userName:'Guest',deviceName:'iPhone',note:'Family line',personId:'self',date:'2026-12-30'});
+assert.equal(existing.userName,'Guest');assert.equal(p.lineDeviceName(existing),'iPhone');assert.equal(p.ownerAt(existing,'2026-12-30'),'self');
+assert.equal(JSON.stringify(existing.assignments),priorAssignments);
+p.saveLine(lineState,'l1',{label:'555-0100',userName:'Guest',deviceName:'iPhone',note:'Family line',personId:'a',date:'2027-01-01'});
+assert.equal(p.ownerAt(existing,'2026-12-30'),'self');assert.equal(p.ownerAt(existing,'2027-01-01'),'a');
+assert.equal(JSON.stringify(lineState.bills),historical);
+const added=p.saveLine(lineState,'',{label:'555-0101',userName:'Someone else',deviceName:'Tablet',personId:'b',date:'2027-01-01'});
+assert.equal(added.userName,'Someone else');assert.equal(p.ownerAt(added,'2027-01-01'),'b');assert.equal(p.lineDeviceName({device:{name:'Legacy phone'}}),'Legacy phone');
+assert.equal(p.lineDeviceName({deviceName:'',device:{name:'Legacy phone'}}),'');
+assert.throws(()=>p.saveLine(lineState,'',{label:'New',userName:'x'.repeat(81),personId:'b',date:'2027-01-01'}),/valid/);
+p.validate(JSON.parse(JSON.stringify(lineState)));p.validate(state);
+assert.match(phoneSource,/field\('User','userName'/);assert.match(phoneSource,/field\('Device','deviceName'/);assert.match(phoneSource,/select\('Responsible for payment','owner'/);
+console.log('PASS independent phone user, device, dated payer, and unchanged historical bills');
