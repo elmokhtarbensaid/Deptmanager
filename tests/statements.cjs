@@ -924,3 +924,21 @@ test('Azure Pulse offers readable colorful light surfaces and payoff states',()=
  assert(ratio(get('payoff-badge-ink'),get('payoff-badge-bg'))>=4.5);
  assert(css.includes('.finance-dash-hero .finance-dash-metric'));assert(css.includes('.tab.active'));
 });
+
+test('Every main tab has the matching accessible, theme-aware page-title icon',()=>{
+ const html=fs.readFileSync('index.html','utf8'),tax=fs.readFileSync('tax.js','utf8');
+ const nav=html.slice(html.indexOf('<nav id="mainNav"'),html.indexOf('</nav>',html.indexOf('<nav id="mainNav"')));
+ const icons=[...nav.matchAll(/data-tab="([^"]+)"><span class="nav-icon" aria-hidden="true">(<svg.*?<\/svg>)<\/span>/g)];
+ assert.equal(icons.length,10);
+ for(const [,id,svg] of icons){
+  const expected='<span class="page-title-icon" aria-hidden="true">'+svg+'</span>';
+  const start=html.indexOf('<section id="'+id+'" class="tab-panel');
+  assert(start>=0,id);
+  const title=id==='tax'?tax.match(/<h2>[\s\S]*?Tax Manager<\/h2>/)?.[0]:html.slice(start,html.indexOf('</h2>',start));
+  assert(title?.includes(expected),id+' title must use the same icon as navigation');
+ }
+ assert.match(html,/\.page-title-icon\{[^}]*color:inherit!important/);
+ assert(!html.includes(".panel-head h2','cards'"));
+ assert(!html.includes('.panel-head h2 .ui-icon{width:23px'));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('tax.js?v=307'));
+});
