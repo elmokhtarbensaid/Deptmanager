@@ -5,7 +5,7 @@ const appThemes=(()=>{
   navy:['Midnight Gold','#0c111b','#273a56','#ebc77e'],
   graphite:['Graphite','#181c22','#39383f','#9ad4d8'],
   obsidian:['Obsidian Amber','#0f1317','#333e46','#f2b84b'],
-  ivory:['Soft Ivory','#e6e3dc','#f6f3eb','#795024']
+  ivory:['Graphite & Pearl','#243345','#eef1f5','#46637f']
  };
  const key='appearance.theme.v1';
  const valid=name=>Object.hasOwn(choices,name);

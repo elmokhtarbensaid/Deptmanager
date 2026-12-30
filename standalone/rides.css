@@ -284,18 +284,18 @@ dialog::backdrop{background:#030610bb}
 [data-theme=obsidian] #rides .ride-box{background:var(--dm-panel);box-shadow:none}
 [data-theme=obsidian] :is(button,input,select){background:var(--dm-panel2);border-radius:6px;box-shadow:none}
 [data-theme=obsidian] button.primary{background:var(--dm-accent);color:#1a1405;border-color:var(--dm-accent)}
-:root[data-theme=ivory]{color-scheme:light;--dm-bg:#e6e3dc;--dm-panel:#f1eee7;--dm-panel2:#f5f2ea;--dm-edge:#c7c2b7;--dm-text:#292e36;--dm-muted:#494d54;--dm-accent-top:#80501d}
-[data-theme=ivory] body{background:linear-gradient(#eeeae2,#dfdcd5)}
-[data-theme=ivory] #rides .ride-box{box-shadow:0 5px 14px #4631120d}
-[data-theme=ivory] :is(input,select){background:#ece9e1;border-color:#aaa598}
-[data-theme=ivory] input::placeholder{color:#696962}
-[data-theme=ivory] button{background:linear-gradient(#f7f4ed,#e6e2d9);box-shadow:0 2px 3px #342b1910}
-[data-theme=ivory] button.primary{background:#795024;border-color:#68421a;color:#faf5eb}
-[data-theme=ivory] #rides .ride-rate-header,[data-theme=ivory] #rides #rideRateForm .ride-rate-tabs::before{background:#e5c99e}
+:root[data-theme=ivory]{color-scheme:light;--dm-bg:#d6dde5;--dm-panel:#eef1f5;--dm-panel2:#e3e9ef;--dm-edge:#bac6d3;--dm-text:#1a293a;--dm-muted:#4c6074;--dm-accent-top:#365e87}
+[data-theme=ivory] body{background:linear-gradient(#dce3eb,#ced7e1)}
+[data-theme=ivory] #rides .ride-box{box-shadow:0 5px 14px #263b5015}
+[data-theme=ivory] :is(input,select){background:#e3e9ef;border-color:#a6b6c7}
+[data-theme=ivory] input::placeholder{color:#4c6074}
+[data-theme=ivory] button{background:linear-gradient(#f3f6fa,#dbe3eb);box-shadow:0 2px 3px #263b5015}
+[data-theme=ivory] button.primary{background:#365e87;border-color:#2c4d70;color:#f4f8fc}
+[data-theme=ivory] #rides .ride-rate-header,[data-theme=ivory] #rides #rideRateForm .ride-rate-tabs::before{background:#a9c3dc}
 [data-theme=ivory] #clear{background:#f3dfd9;color:#882e28;border-color:#c69c93}
 [data-theme=ivory] #rides h2 img{background:#152033;border-radius:15px;padding:4px}
-[data-theme=ivory] :focus-visible{outline-color:#87501b}
-[data-theme=ivory]{--accent:#e5c99e;--border:#aaa598}
+[data-theme=ivory] :focus-visible{outline-color:#365e87}
+[data-theme=ivory]{--accent:#a9c3dc;--border:#a6b6c7}
 [data-theme=obsidian]{--accent:#f2b84b;--border:#48535d}
 #rideVersion{display:flex;align-items:center;justify-content:center;gap:6px 12px;flex-wrap:wrap}
 #rideVersion button{font-size:12px;padding:7px 10px;min-height:38px}
@@ -313,10 +313,10 @@ dialog::backdrop{background:#030610bb}
 [data-theme=slate] #status{background:var(--dm-accent);color:#102035}
 [data-theme=slate] :focus-visible{outline-color:var(--dm-accent)}
 :root[data-theme=navy]{--dm-accent:#ebc77e;--accent:#ebc77e}
-:root[data-theme=ivory]{--dm-accent:#795024}
-:root[data-theme=ivory] #rides .ride-identity-toggle input:checked+span{background:#e5c99e!important}
+:root[data-theme=ivory]{--dm-accent:#365e87}
+:root[data-theme=ivory] #rides .ride-identity-toggle input:checked+span{background:#a9c3dc!important}
 @supports not selector(:has(*)){
- html[data-theme=ivory] body #rides #rideRateForm .ride-rate-tabs button[aria-selected=true]{background:#e5c99e!important}
+ html[data-theme=ivory] body #rides #rideRateForm .ride-rate-tabs button[aria-selected=true]{background:#a9c3dc!important}
 }
 input::placeholder,[data-theme=ivory] input::placeholder{color:var(--dm-muted);opacity:1}
 option{background:var(--dm-panel);color:var(--dm-text)}

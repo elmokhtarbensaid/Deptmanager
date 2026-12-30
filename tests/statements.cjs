@@ -191,7 +191,7 @@ test('Settings cards preserve all controls, theme persistence and account action
   assert.equal(options.filter(o=>o['aria-pressed']==='true').length,1);
   assert.equal(opt['aria-pressed'],'true');
  }
- assert.equal(bar.content,'#e6e3dc');
+ assert.equal(bar.content,'#243345');assert.equal(label.textContent,'Theme · Graphite & Pearl');
  storage({key:'appearance.theme.v1',newValue:'slate'});
  assert.equal(bar.content,'#101923');assert.equal(label.textContent,'Theme · Executive Slate');
  storage({key:'appearance.theme.v1',newValue:'invalid'});assert.equal(bar.content,'#101923');
