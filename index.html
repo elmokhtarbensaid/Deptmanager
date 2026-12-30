@@ -69,6 +69,72 @@ html[data-debt-theme="ivory"] body #dashboardFinance .finance-dash-hero :is(stro
 html[data-debt-theme="ivory"] body #dashboardFinance .finance-dash-hero .finance-dash-metric{background:transparent!important;border-color:#b4c6d7!important}
 }
 }
+
+@layer legibility {
+/* Graphite & Pearl: paired surfaces and foregrounds, including legacy dark-only components. */
+@media screen {
+html[data-debt-theme=ivory]{
+ --dm-bg:#cbd7e3!important;--dm-panel:#e5edf4!important;--dm-panel2:#dbe5ee!important;
+ --dm-edge:#aebfd0!important;--dm-text:#172b3d!important;--dm-muted:#3e5368!important;
+ --dm-accent:#315b83!important;--dm-secondary-top:#e7eff6!important;--dm-secondary-bottom:#d2dfeb!important;
+ --accent:var(--dm-accent)!important;--border:var(--dm-edge)!important;
+ --pearl-action:#315b83;--pearl-on-action:#f5f9fd;
+ --pearl-warning:#765019;--pearl-danger:#982f2d;--pearl-success:#216346;
+ background:#cbd7e3!important;color:var(--dm-text)!important;
+}
+html[data-debt-theme=ivory] body{background:linear-gradient(150deg,#d5e0eb 0%,#cbd7e3 55%,#c3d1df 100%) fixed!important;color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body>main,html[data-debt-theme=ivory] body>main>.tab-panel{background:transparent!important;color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body :is(.panel,.settings-card,.ride-box,dialog,.modal-box,.stat,.planner-stat,.planner-column,.planner-section-head,.planner-overview-group,.planner-item,.payoff-period,.payoff-details,.account-card,.dash-panel,.dash-util-card,.dash-alert-panel,.summary-box,.finance-dash-section,.credit-tile,.bill-tile,.finance-statement-filters,.bill-schedule-tile,.payoff-minimum-status,.credit-minimum-notices){background:var(--dm-panel)!important;color:var(--dm-text)!important;border-color:var(--dm-edge)!important}
+html[data-debt-theme=ivory] body :is(.finance-dash-metric,.credit-tile-metric,.credit-tile-meta>span,.bill-chip,.taxSection,.taxGuideCard,.taxItem,.taxBill,.taxHero,.taxHistory tbody tr,.planner-period-bar,.payoff-period-head,.ride-tier,.ride-record){background:var(--dm-panel2)!important;color:var(--dm-text)!important;border-color:var(--dm-edge)!important}
+html[data-debt-theme=ivory] body :is(h1,h2,h3,h4,h5,h6,p,label,legend,summary,dt,dd,th,td,strong,b,.balance,.panel-head,.tx-row-amount){color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body :is(small,.muted,.mini,.planner-item-meta,.planner-metric-label small,.finance-dash-note,.finance-dash-period,.credit-tile-meta,.credit-tile-metric>span,.bill-recurrence,.bill-inline-field,.bill-paid-group small,.bill-debt-summary span,.payoff-details-label,.payoff-main-value span,.compact-payoff-date,.card-minimum-label,.tx-row-copy small,.tx-detail-grid,.settings-copy small,.settings-footer p){color:var(--dm-muted)!important;opacity:1!important}
+html[data-debt-theme=ivory] body :is(a,.planner-info-button,.planner-metric-info,.planner-metric-edit svg,.payoff-info-toggle,.payoff-period-chevron,.payoff-icon,.compact-stat-icon,.planner-stat-icon,.tx-chevron,.schedule-card-icon,.ride-tier-infinity){color:var(--dm-accent)!important}
+html[data-debt-theme=ivory] body :is(button,select,input,textarea):not([type=checkbox],[type=radio],[type=range],.popup-money input,.bill-editor-money input,#mainNav button,#railToggle){color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range],.popup-money input,.bill-editor-money input){background:var(--dm-panel2)!important;border-color:#a0b3c5!important;color-scheme:light!important}
+html[data-debt-theme=ivory] body :is(button.secondary,button:not(.primary,.danger,.tab):where(.taxManagerTabs button,.taxActions button,.taxRemove,.tx-filter-pill,.tx-month-picker,.payoff-frequency-toggle button,.bill-tile-menu-items button,.card-minimum-toggle,.settings-card button,[data-payoff-edit],[data-payoff-card-edit])){background:var(--dm-panel2)!important;color:var(--dm-text)!important;border-color:var(--dm-edge)!important}
+html[data-debt-theme=ivory] body :is(button.primary,#syncNowBtn,#signInBtn,#appUnlockSubmit,.tx-filter-pill.active,.payoff-frequency-toggle button.active,#tax .taxManagerTabs button[aria-pressed=true]){background:var(--pearl-action)!important;color:var(--pearl-on-action)!important;border-color:var(--pearl-action)!important}
+html[data-debt-theme=ivory] body :is(button.primary,#syncNowBtn,#signInBtn,#appUnlockSubmit,.tx-filter-pill.active,.payoff-frequency-toggle button.active,#tax .taxManagerTabs button[aria-pressed=true]) :is(span,small,strong,b,svg){color:inherit!important}
+html[data-debt-theme=ivory] body :is(button.danger,#settingsSignOutBtn,#signOutBtn,.bill-chip.overdue,.minimum-record .danger){color:var(--pearl-danger)!important;background:#f3dfdf!important;border-color:#c7a0a0!important}
+html[data-debt-theme=ivory] body :is(.finance-dash-green,.finance-paid-sign,.positive,.low,.payoff-paid-label,.planner-metric-weekly strong,.payoff-recorded-payment strong[style*="#83e9ba"]){color:var(--pearl-success)!important}
+html[data-debt-theme=ivory] body :is(.finance-dash-red,.negative,.high,.debt-value,.bill-inline-error,.minimum-error,.schedule-error,[data-bill-definition-status],#appUnlockError,#appUnlockSettingsError){color:var(--pearl-danger)!important}
+html[data-debt-theme=ivory] body :is(.finance-dash-blue,.planner-metric-income strong,.planner-metric-daily strong,.credit-tile-metric .medium){color:var(--dm-accent)!important}
+html[data-debt-theme=ivory] body #tax :is(button[aria-pressed=true],.taxManagerTabs button[aria-pressed=true]){background:var(--pearl-action)!important;color:var(--pearl-on-action)!important;border-color:var(--pearl-action)!important}
+html[data-debt-theme=ivory] body #tax button[aria-pressed=true] :is(span,strong,small){color:inherit!important}
+/* The old payoff and transaction renderers use literal dark-theme colors. */
+html[data-debt-theme=ivory] body :is(#payoff,#transactions,#cards) :is(.payoff-payment,.payoff-period-body,.tx-compact-row,.tx-detail-grid,.compact-payoff-stat,.payoff-frequency-toggle,.tx-month-toggle,.card-minimum-confirmation){background:var(--dm-panel)!important;color:var(--dm-text)!important;border-color:var(--dm-edge)!important}
+html[data-debt-theme=ivory] body :is(#payoff,#transactions,#cards) :is(.payoff-payment,.tx-compact-row,.tx-detail-grid,.compact-payoff-stat) :is(span,div):not(.tx-row-icon,.tx-row-icon *,[class*=icon]){color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body :is(#payoff,#transactions,#cards) td::before{color:var(--dm-muted)!important}
+html[data-debt-theme=ivory] body :is(#payoff,#transactions,#cards) :is(table tr,.tx-month-heading){background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important;color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body #payoff #amortizationTable :is(div[role=alert],details:not(.payoff-period,.payoff-payment)){background:#e8e0cf!important;color:var(--pearl-warning)!important;border-color:#beac8e!important}
+html[data-debt-theme=ivory] body #payoff :is([style*="color:#83e9ba"],[style*="color:#8cddae"]){color:var(--pearl-success)!important}
+html[data-debt-theme=ivory] body #payoff :is([style*="color:#f3ce7b"],[style*="color:#ffe1a1"]){color:var(--pearl-warning)!important}
+html[data-debt-theme=ivory] body #payoff :is([style*="color:#afc6dd"],[style*="color:#b9cbe0"]){color:var(--dm-muted)!important}
+html[data-debt-theme=ivory] body #transactions :is(.tx-row-icon,.tx-type-icon){background:#d1ddea!important;color:#315b83!important}
+html[data-debt-theme=ivory] body #transactions :is(.tx-icon-payment,.tx-icon-credit,.tx-type-icon[data-type=payment],.tx-type-icon[data-type=credit]){background:#cfe3d9!important;color:#216346!important}
+html[data-debt-theme=ivory] body #transactions :is(.tx-icon-interest,.tx-icon-fee){background:#e8e0cf!important;color:#765019!important}
+html[data-debt-theme=ivory] body #tax :is(.taxHero strong,.taxLine b){color:var(--dm-accent)!important}
+html[data-debt-theme=ivory] body #tax .taxHistory :is(th,td),html[data-debt-theme=ivory] body #tax .taxHistory td::before{color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body #tax .taxHistory thead th{color:var(--dm-muted)!important}
+html[data-debt-theme=ivory] body #workScheduleDialog .schedule-day.is-off{background:var(--dm-panel2)!important;color:var(--dm-text)!important}
+html[data-debt-theme=ivory] body #workScheduleDialog .schedule-day.is-working{background:#416080!important;color:#f5f9fd!important}
+html[data-debt-theme=ivory] body #workScheduleDialog .schedule-day :is(span,small,strong){color:inherit!important}
+/* Keep the intentionally dark chrome and blue summary readable. */
+html[data-debt-theme=ivory] body #mainNav .tab :is(span,svg){color:inherit!important}
+html[data-debt-theme=ivory] body .topbar :is(h1,p,span,svg){color:#e5edf5!important}
+html[data-debt-theme=ivory] body #dashboardFinance .finance-dash-hero :is(.finance-dash-metric,strong,small,span,a,b,p,.finance-dash-link){color:#f4f8fc!important}
+html[data-debt-theme=ivory] body #dashboardFinance .finance-dash-hero .finance-dash-metric{background:transparent!important;border-color:#b4c6d7!important}
+html[data-debt-theme=ivory] body #dashboardFinance .finance-dash-hero .finance-dash-link{background:transparent!important;border-color:#b4c6d7!important;color:#f4f8fc!important}
+html[data-debt-theme=ivory] body :is(.status,.header-sync-strip>#status){background:#d4e7dd!important;color:#216346!important;border-color:#a8c4b2!important}
+html[data-debt-theme=ivory] body :is(.status,.debt-toast,#debtToast) :is(p,small,strong,span,b){color:inherit!important}
+html[data-debt-theme=ivory] body :is(.tx-row-amount.positive,.payoff-recorded-payment strong[style*="#83e9ba"],.payoff-paid-label){color:var(--pearl-success)!important}
+html[data-debt-theme=ivory] body :is(.tx-row-amount.negative,.bill-tile-menu-items button.danger){color:var(--pearl-danger)!important}
+/* The rate/amount headers intentionally use a pale accent and dark ink. */
+html[data-debt-theme=ivory] body :is(.bill-editor-hero,.popup-amount-hero,.modal-head,.popup-native-hero,.popup-lock-heading,.schedule-title,.ride-rate-header) :is(h2,h3,label,small,strong,span,b,svg){color:#172028!important}
+html[data-debt-theme=ivory] body :is(.bill-editor-money,.popup-money) input,html[data-debt-theme=ivory] body :is(.bill-editor-money,.popup-money) input::placeholder{color:#172028!important;background:transparent!important}
+html[data-debt-theme=ivory] body :is(#rides .ride-rate-tabs button[aria-selected=true],#rides .ride-identity-toggle input:checked+span){color:#172028!important}
+html[data-debt-theme=ivory] body :is(button,input,select,textarea):disabled{color:var(--dm-muted)!important;background:var(--dm-panel2)!important}
+}
+}
 </style>
 <style id="graphite-pearl-theme">
 @layer graphitePearl {
@@ -1145,7 +1211,7 @@ html body #tax input[type=date]::-webkit-calendar-picker-indicator{position:abso
         <button class="secondary" id="debtTheme" type="button" aria-haspopup="dialog" aria-controls="themePicker">Theme</button>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 303</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 304</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
@@ -1311,7 +1377,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=303;
+const installedBuild=304;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
@@ -1338,7 +1404,7 @@ html body #stats .stat:nth-child(5) strong{color:#f3f4f6!important}
 #settings .header-sync-strip>*{background:transparent!important;color:#d9dee7!important;overflow-wrap:anywhere;min-width:0}
 body>header.topbar{min-height:0!important;padding-bottom:18px!important}
 @media print{html body #stats .stat:nth-child(n){background:white!important;color:black!important}html body #stats .stat:nth-child(n) strong,html body #stats .stat:nth-child(n) small{color:black!important}}
-</style><script src="themes.js?v=303"></script><script id="settings-bindings-v241">
+</style><script src="themes.js?v=304"></script><script id="settings-bindings-v241">
 (function(){
 const initial=appThemes.load('debt-theme','graphite');
 function apply(name){

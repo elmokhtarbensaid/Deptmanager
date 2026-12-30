@@ -870,3 +870,19 @@ console.log('PASS recorded trip start/end timestamps in receipt PDF and text, mi
  assert(longPages.at(-1).some(o=>o.s==='TOTAL FARE'));
  console.log('PASS unified one-page and overflow receipts, footers and 110 extras');
 }
+
+test('Graphite & Pearl has a blue-gray workspace and accessible text/surface pairs',()=>{
+ const html=fs.readFileSync('index.html','utf8'),css=html.split('/* Graphite & Pearl: paired surfaces')[1].split('</style>')[0];
+ const read=name=>css.match(new RegExp('--'+name+':(#[a-f0-9]{6})','i'))[1];
+ const luminance=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+ const ratio=(a,b)=>{const [x,y]=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (x+.05)/(y+.05)};
+ assert.equal(read('dm-bg'),'#cbd7e3');
+ assert.notEqual(read('dm-panel'),read('dm-bg'));
+ for(const surface of ['dm-bg','dm-panel','dm-panel2'])for(const fg of ['dm-text','dm-muted','dm-accent','pearl-danger','pearl-success','pearl-warning'])assert(ratio(read(fg),read(surface))>=4.5,fg+' on '+surface);
+ assert(ratio(read('pearl-on-action'),read('pearl-action'))>=4.5);
+ assert(ratio('#d8e3ee','#243345')>=4.5);
+ assert(ratio('#f4f8fc','#46637f')>=4.5);
+ assert(css.includes('body>main>.tab-panel{background:transparent!important'));
+ assert(css.includes('#tax .taxHistory'));assert(css.includes('.finance-dash-hero'));
+ assert(css.includes('#settingsSignOutBtn'));assert(css.includes('.tx-row-amount.negative'));
+});
