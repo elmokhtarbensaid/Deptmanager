@@ -114,3 +114,13 @@ const oldDraft=p.billDetailDraft({total:438.92,charges:allocated.charges},'Legac
 assert.match(phoneSource,/phone-bill-columns/);assert.match(phoneSource,/data-shared-custom/);assert.match(phoneSource,/Previous statement balance \(not charged again\)/);
 assert.match(html,/@media\(max-width:700px\)\{html body #phoneEditor \.phone-bill-columns\{grid-template-columns:minmax\(0,1fr\)!important/);
 console.log('PASS compact bill editor, selected-line signed splits, exact cents, previous balances, legacy and paid history');
+
+// Compact charge rows show their recorded payer, never an editable dropdown.
+const chargeRenderer=phoneSource.slice(phoneSource.indexOf('function renderBase(r,i)'),phoneSource.indexOf('function readShared(card)'));
+assert.match(chargeRenderer,/<small class="phone-base-payer">'\+e\(r.ownerName\)/);
+assert.doesNotMatch(chargeRenderer,/<select|data-payer/);
+assert.match(chargeRenderer,/const next=\{\.\.\.r\};/);
+assert.match(phoneSource,/const assignedLines=lines.filter\(l=>ownerAt\(l,last\)\)/);
+assert.match(phoneSource,/const l=assignedLines.find\(l=>l.id===q\('#phoneExtraLine',form\).value\)/);
+assert.match(html,/#phoneEditor \.phone-base-payer\{display:block!important/);
+console.log('PASS plain-text bill payer, no accidental reassignment, dated eligibility for extra lines');
