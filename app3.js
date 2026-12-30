@@ -384,15 +384,26 @@ const appPrivacy=(()=>{
   }
   function equal(a,b){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0}
   function show(dialog){if(!dialog.open)dialog.showModal()}
-  const updateResumeKey=keyPrefix+'update-resume';
+  // The update-only grant carries no PIN or verifier and is consumed once.
+  // Standalone WebKit can recreate the browsing context on reload, losing sessionStorage.
+  const updateResumeKey=keyPrefix+'update-resume',durableResumeKey=updateResumeKey+':v2';
   let updateResume=null;
   try{
     const url=new URL(location.href),nonce=url.searchParams.get('updateResume');
-    const raw=sessionStorage.getItem(updateResumeKey);
-    sessionStorage.removeItem(updateResumeKey);
-    if(nonce&&url.searchParams.has('updated')&&raw){
-      const candidate=JSON.parse(raw);
-      if(candidate.nonce===nonce)updateResume=candidate;
+    if(nonce&&url.searchParams.has('updated')){
+      const raw=read(durableResumeKey);
+      if(raw){
+        const candidate=JSON.parse(raw);
+        if(candidate.nonce===nonce){write(durableResumeKey,null);updateResume=candidate}
+      }
+      // Accept the original one-use session grant during the upgrade from Build 310/311.
+      try{
+        const legacy=sessionStorage.getItem(updateResumeKey);
+        sessionStorage.removeItem(updateResumeKey);
+        if(!updateResume&&legacy){const candidate=JSON.parse(legacy);if(candidate.nonce===nonce)updateResume=candidate}
+      }catch{}
+    }else{
+      try{sessionStorage.removeItem(updateResumeKey)}catch{}
     }
     if(url.searchParams.has('updated')||nonce){
       url.searchParams.delete('updated');url.searchParams.delete('updateResume');
@@ -405,15 +416,31 @@ const appPrivacy=(()=>{
     if(state!=='open'||!activeUid||!r||r.invalid||offline||document.visibilityState!=='visible'||delayMinutes()===0||r.retryAt>Date.now())return null;
     try{
       const nonce=hex(crypto.getRandomValues(new Uint8Array(16)));
-      sessionStorage.setItem(updateResumeKey,JSON.stringify({nonce,uid:activeUid,revision:policyRevision,salt:r.salt,issuedAt:Date.now()}));
+      write(durableResumeKey,JSON.stringify({nonce,uid:activeUid,revision:policyRevision,salt:r.salt,issuedAt:Date.now()}));
       return nonce;
     }catch{return null}
   }
-  function consumeUpdateResume(changed){
+  function consumeUpdateResume(changed,revision=policyRevision){
     const ticket=updateResume;updateResume=null;
     const r=record(),elapsed=Date.now()-ticket?.issuedAt;
-    return !!ticket&&!changed&&!!r&&!r.invalid&&ticket.uid===activeUid&&ticket.revision===policyRevision&&ticket.salt===r.salt&&
-      Number.isFinite(elapsed)&&elapsed>=0&&elapsed<delayMinutes()*60000&&document.visibilityState==='visible'&&!(r.retryAt>Date.now());
+    return !!ticket&&!changed&&!!r&&!r.invalid&&ticket.uid===activeUid&&ticket.revision===revision&&ticket.salt===r.salt&&
+      Number.isFinite(elapsed)&&elapsed>=0&&elapsed<Math.min(delayMinutes()*60000,120000)&&!(r.retryAt>Date.now())?ticket:null;
+  }
+  function openWithResume(ticket){
+    open();
+    // Initial visibility can still be hidden while WebKit finishes the reload.
+    // Include the reload time in the away period, never restart the timer.
+    if(ticket&&document.visibilityState==='hidden'&&eligible()){
+      awaySince=ticket.issuedAt;checkAway();
+    }
+  }
+  function resumeCachedUpdate(){
+    if(!updateResume||!activeUid)return false;
+    let cached;try{cached=JSON.parse(read(policyKey+activeUid))}catch{}
+    if(!cached?.enabled){updateResume=null;return false}
+    const ticket=consumeUpdateResume(false,cached.revision);
+    if(!ticket)return false;
+    openWithResume(ticket);return true;
   }
   function close(dialog){if(dialog.open)dialog.close()}
   function setState(next){
@@ -446,6 +473,7 @@ const appPrivacy=(()=>{
   }
   function lock(){
     if(!activeUid||!record())return;
+    updateResume=null;try{write(durableResumeKey,null)}catch{}
     setState('lock');lockInput.value='';lockError.textContent='';
     $('#appUnlockSignIn').disabled=offline;
     $('#appUnlockOffline').hidden=!offline;
@@ -473,9 +501,10 @@ const appPrivacy=(()=>{
   }
   function cachedUnlockedPolicy(){try{return JSON.parse(read(policyKey+activeUid))?.enabled===false}catch{return false}}
   function offlinePolicy(message){
-    updateResume=null;offline=true;policyReady=false;
+    offline=true;policyReady=false;
     if(state==='pending'){
       if(localUid&&localUid!==activeUid){$('#appPrivacyCurtain').textContent='Reconnect to load this account’s records.';return}
+      if(resumeCachedUpdate())return;
       if(record())lock();
       else if(activeUid&&cachedUnlockedPolicy())open();
       else $('#appPrivacyCurtain').textContent=message;
@@ -483,8 +512,10 @@ const appPrivacy=(()=>{
   }
   function receivePolicy(p){
     if(!p||p.revision<=policyRevision)return;
-    const ours=samePolicy(p,writingPolicy),changed=cachePolicy(p);
-    if(changed&&!ours){
+    const ours=samePolicy(p,writingPolicy);cachePolicy(p);
+    // A newer policy revision invalidates an existing session even if another tab
+    // has already updated the same local verifier cache.
+    if(!ours){
       if(p.enabled)lock();
       else if(state==='lock'||state==='pending')open();
       else close(setupDialog);
@@ -511,7 +542,9 @@ const appPrivacy=(()=>{
       if(activeUid!==uid||generation!==policyGeneration)return;
       const changed=cachePolicy(p);offline=false;policyReady=true;
       const resumed=consumeUpdateResume(changed);
-      if((explicit||(wasOpen||state==='open')&&!changed)||resumed||!record())open();else lock();
+      if(resumed)openWithResume(resumed);
+      else if((explicit||(wasOpen||state==='open')&&!changed)||!record()){if(state!=='open')open();}
+      else lock();
       policyListener=fb.onSnapshot(lockRef(uid),{includeMetadataChanges:true},snap=>{
         if(generation!==policyGeneration||activeUid!==uid||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
         try{const value=policyValue(snap);if(!value&&policyRevision>0)throw Error('Account lock unexpectedly missing');receivePolicy(value)}
@@ -525,7 +558,7 @@ const appPrivacy=(()=>{
     authSeen=true;offline=false;signInAttempt=false;stopPolicy();
     if(!next){
       updateResume=null;
-      try{write(sessionKey,null)}catch{}
+      try{write(durableResumeKey,null);write(sessionKey,null)}catch{}
       requireLogin();return;
     }
     activeUid=next.uid;
@@ -537,13 +570,18 @@ const appPrivacy=(()=>{
     // Isolated local tests use the original local-only behavior.
     const resumed=consumeUpdateResume(false);
     if(first&&!explicit&&record()&&!resumed)lock();
-    else if(first||explicit||previous!==activeUid||state==='login'||state==='pending')open();
+    else if(first||explicit||previous!==activeUid||state==='login'||state==='pending')openWithResume(resumed);
     else refreshSettings();
   }
+  function recheckPolicy(){
+    if(!offline||!activeUid||!syncEnabled()||auth?.currentUser?.uid!==activeUid)return;
+    stopPolicy();return startPolicy(activeUid,policyGeneration,false,false);
+  }
   function unavailable(){
-    updateResume=null;stopPolicy();
+    stopPolicy();
     activeUid=read(sessionKey);offline=true;
     if(localUid&&localUid!==activeUid)return requireLogin('Reconnect to sign in to the account for these records.');
+    if(resumeCachedUpdate())return;
     if(activeUid&&record())lock();
     else if(activeUid&&(!syncEnabled()&&window.PFM_TEST_MODE||cachedUnlockedPolicy()))open();
     else if(activeUid){setState('pending');$('#appPrivacyCurtain').textContent='Reconnect to check your account lock.'}
@@ -738,12 +776,17 @@ const appPrivacy=(()=>{
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')beginAway();else returnFromAway()});
   window.addEventListener('blur',()=>{if(!bioEnrolling)beginAway()});
   window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
+  // Some standalone browsers omit the focus event after UI prompts. Real foreground
+  // interaction is also proof of return, but first enforce the elapsed away timer.
+  for(const event of ['pointerdown','touchstart','keydown'])document.addEventListener(event,e=>{
+    if(e.isTrusted&&document.visibilityState==='visible'&&awaySince!==null)returnFromAway();
+  },true);
   // iPadOS may emit pagehide during app switching. Do not treat it as proof of closing.
   // A genuinely new document still requires the code through authChanged/unavailable.
   window.addEventListener('pagehide',beginAway);
   window.addEventListener('pageshow',()=>{if(document.visibilityState!=='hidden')returnFromAway()});
   setState('pending');detectBiometric();
-  return {authChanged,unavailable,prepareUpdateResume,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
+  return {authChanged,unavailable,recheckPolicy,prepareUpdateResume,beginSignIn(){signInAttempt=true},failedSignIn(){signInAttempt=false},loginRequired:()=>state==='login'};
 })();
 
 if(window.PFM_TEST_MODE&&!localStorage.getItem(LOCAL_KEY))localStorage.setItem(LOCAL_KEY,JSON.stringify(window.PFM_TEST_DATA||DEFAULT));
@@ -780,6 +823,6 @@ async function startCloudClient(){
 }
 window.addEventListener('online',()=>{
   if(!auth)startCloudClient();
-  else if(user&&!cloudReady&&!loadingCloud&&!cloudConflict)loadCloud();
+  else if(user){appPrivacy.recheckPolicy();if(!cloudReady&&!loadingCloud&&!cloudConflict)loadCloud();}
 });
 startCloudClient();

@@ -53,6 +53,7 @@ const setup=async (a,b)=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNe
  const disconnected=vm.runInNewContext(block+'\nappPrivacy',{...ctx});disconnected.unavailable();state('lock');assert(get('#appUnlockSignIn').disabled);await submit('739159');state('open');
  // Once online and unlocked again, turning off lock removes only the code verifier.
  disconnected.authChanged(account);state('lock');await submit('739159');state('open');get('#appLockSettingsBtn').onclick();await get('#appUnlockRemove').onclick();assert(!storage.has(key));state('open');assert.equal(storage.get(financialKey),'SENTINEL: financial data must not change');
+ assert.match(html,/const resume=appPrivacy\.prepareUpdateResume\(\);history\.replaceState\(history\.state,[^;]+updateResume[^;]+\);location\.reload\(\)/);
  assert.match(html,/<html data-app-access="pending">/);assert.match(html,/id="appUnlockDialog"/);assert.match(html,/filter:blur\(18px\)/);assert.match(html,/id="appLockSettingsBtn"/);
  assert.match(source,/user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged\(next\)/);
  // Two independent browser caches with a shared owner-scoped Firestore policy.
@@ -66,13 +67,13 @@ const setup=async (a,b)=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNe
   runTransaction:async(_db,fn)=>{if(!network)throw Error('offline');let change;const result=await fn({get:async p=>snap(p),set:(p,value)=>{change=[p,value]}});if(change){docs.set(...change);emit(change[0])}return result},
   signOut:async()=>{}
  };
- function device(initial=new Map(),session=new Map(),url="https://example.test/"){
+ function device(initial=new Map(),session=new Map(),url="https://example.test/",visibility="visible"){
   const elements=new Map(),get=s=>{if(!elements.has(s))elements.set(s,new Element);return elements.get(s)};
-  const document={documentElement:{dataset:{}},visibilityState:'visible',querySelectorAll:s=>[get(s)],addEventListener(){}};
-  const window={addEventListener(){}};
+  const document={documentElement:{dataset:{}},visibilityState:visibility,querySelectorAll:s=>[get(s)],listeners:{},addEventListener(n,f){this.listeners[n]=f}};
+  const window={listeners:{},addEventListener(n,f){this.listeners[n]=f}};
   const localStorage={getItem:k=>initial.get(k)??null,setItem:(k,v)=>initial.set(k,v),removeItem:k=>initial.delete(k)};
   const api=vm.runInNewContext(block+'\nappPrivacy',{...ctx,document,window,localStorage,URL,location:{hostname:"example.test",origin:"https://example.test",href:url},history:{state:null,replaceState(){}},sessionStorage:{getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},$:get,fb:cloud,db:{},auth:{currentUser:account}});
-  return {api,get,initial,session,state:()=>document.documentElement.dataset.appAccess,setup:async code=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNew').value=code;get('#appUnlockConfirm').value=code;await get('#appUnlockSettingsForm').onsubmit({preventDefault})},unlock:async code=>{get('#appUnlockCode').value=code;await get('#appUnlockForm').onsubmit({preventDefault})}};
+  return {api,get,initial,session,document,window,state:()=>document.documentElement.dataset.appAccess,setup:async code=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNew').value=code;get('#appUnlockConfirm').value=code;await get('#appUnlockSettingsForm').onsubmit({preventDefault})},unlock:async code=>{get('#appUnlockCode').value=code;await get('#appUnlockForm').onsubmit({preventDefault})}};
  }
  const path='users/'+uid+'/privacy/lock';
  const pc=device(new Map([[key,JSON.stringify({...record,delayMinutes:3})],[financialKey,'PC DATA']]));
@@ -83,16 +84,29 @@ const setup=async (a,b)=>{get('#appLockSettingsBtn').onclick();get('#appUnlockNe
  assert.equal(JSON.parse(phone.initial.get(key)).delayMinutes,9);assert.equal(JSON.parse(phone.initial.get(key)).biometric.id,'local');
  const resumeUrl=token=>'https://example.test/?updated=1&updateResume='+token;
  const token=pc.api.prepareUpdateResume();assert(token);
- const updated=device(new Map(pc.initial),pc.session,resumeUrl(token));await updated.api.authChanged(account);assert.equal(updated.state(),'open');assert.equal(pc.session.size,0);
- const replay=device(new Map(pc.initial),pc.session,resumeUrl(token));await replay.api.authChanged(account);assert.equal(replay.state(),'lock');
+ const updated=device(pc.initial,new Map(),resumeUrl(token));await updated.api.authChanged(account);assert.equal(updated.state(),'open');assert.equal(pc.session.size,0);assert(!pc.initial.has('financeAppUnlockV1:update-resume:v2'));
+ const replay=device(pc.initial,new Map(),resumeUrl(token));await replay.api.authChanged(account);assert.equal(replay.state(),'lock');
  const expiredToken=pc.api.prepareUpdateResume();assert(expiredToken);now+=3*60000;
- const expired=device(new Map(pc.initial),pc.session,resumeUrl(expiredToken));await expired.api.authChanged(account);assert.equal(expired.state(),'lock');
+ const expired=device(pc.initial,new Map(),resumeUrl(expiredToken));await expired.api.authChanged(account);assert.equal(expired.state(),'lock');
  const normalToken=pc.api.prepareUpdateResume();assert(normalToken);
- const normal=device(new Map(pc.initial),pc.session);await normal.api.authChanged(account);assert.equal(normal.state(),'lock');
+ const normal=device(pc.initial,new Map());await normal.api.authChanged(account);assert.equal(normal.state(),'lock');
+ // Build 310/311 session-only grant is accepted during the first upgraded load.
+ const legacyToken='legacy-token',legacySession=new Map([['financeAppUnlockV1:update-resume',JSON.stringify({nonce:legacyToken,uid,revision:1,salt:record.salt,issuedAt:now})]]);
+ const legacy=device(pc.initial,legacySession,resumeUrl(legacyToken));await legacy.api.authChanged(account);assert.equal(legacy.state(),'open');assert.equal(legacySession.size,0);
+ // Reload can begin while hidden. Its away timer counts from issuance.
+ const hiddenToken=pc.api.prepareUpdateResume();now+=60000;
+ const hidden=device(pc.initial,new Map(),resumeUrl(hiddenToken),'hidden');await hidden.api.authChanged(account);assert.equal(hidden.state(),'open');
+ now+=120000;hidden.document.visibilityState='visible';hidden.document.listeners.visibilitychange();assert.equal(hidden.state(),'lock');
+ // Slow Firebase module startup: verified cached policy permits this one update only.
+ const slowToken=pc.api.prepareUpdateResume();const slow=device(pc.initial,new Map(),resumeUrl(slowToken));slow.api.unavailable();assert.equal(slow.state(),'open');await slow.api.recheckPolicy();assert.equal(slow.state(),'open');
+ // A source which lost focus receives genuine foreground input before expiry.
+ pc.window.listeners.blur();now+=60000;pc.document.listeners.pointerdown({isTrusted:true});now+=120000;pc.window.listeners.focus();assert.equal(pc.state(),'open');
+ // Actual time away still locks, even if the first event is a touch.
+ pc.window.listeners.blur();now+=180000;pc.document.listeners.touchstart({isTrusted:true});assert.equal(pc.state(),'lock');await pc.unlock('012345');
  const staleToken=pc.api.prepareUpdateResume();assert(staleToken);const staleCache=new Map(pc.initial);
- await pc.setup('987654');assert.equal(pc.state(),'open');assert.equal(phone.state(),'lock');assert.equal(docs.get(path).revision,2);
+ await pc.setup('987654');assert.equal(pc.state(),'open');assert.equal(phone.state(),'lock');assert.equal(docs.get(path).revision,2);assert.equal(slow.state(),'lock');
  const stale=device(staleCache,pc.session,resumeUrl(staleToken));await stale.api.authChanged(account);assert.equal(stale.state(),'lock');
- console.log('PASS: confirmed update resumes only once within timer, normal launch, expired and changed policy stay locked');
+ console.log('PASS: one-use persistent update grant, legacy compatibility, lost session, hidden reload, slow Firebase, active interaction and expired/changed policy protection');
  await phone.unlock('012345');assert.equal(phone.state(),'lock');await phone.unlock('987654');assert.equal(phone.state(),'open');
  assert(!JSON.stringify(docs.get(path)).includes('987654'));assert.deepEqual(Object.keys(docs.get(path)).sort(),['enabled','hash','revision','salt','updatedAt']);
  const tablet=device();await tablet.api.authChanged(account);assert.equal(tablet.state(),'lock');await tablet.unlock('987654');assert.equal(tablet.state(),'open');

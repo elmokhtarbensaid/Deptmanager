@@ -980,7 +980,7 @@ test('Overlay navigation replaces push layout and closes on selection, outside c
  toggle.listeners.click();doc.listeners.keydown({key:'Escape',preventDefault(){}});state(false);
  toggle.listeners.click();root.dataset.appAccess='lock';onMutation();state(false);
  assert(fs.readFileSync('app3.js','utf8').includes("'#navBackdrop'"));
- assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=310'));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=312'));
 });
 
 {
