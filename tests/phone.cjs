@@ -129,3 +129,37 @@ console.log('PASS plain-text bill payer, no accidental reassignment, dated eligi
 assert.match(html,/#phoneEditor \.phone-shared-card>summary\{display:grid!important;grid-template-columns:minmax\(0,1fr\) max-content 12px!important/);
 assert.match(html,/#phoneEditor \.phone-shared-card>summary>\.phone-shared-sum\{justify-self:end!important;text-align:right!important;white-space:nowrap!important/);
 console.log('PASS right-aligned adjustment amounts');
+
+// Own payments reduce the user's phone balance without inventing cash receipts or carrier payments.
+const ownState=structuredClone(state),beforeCash=JSON.stringify(ctx.window.ledger(ownState,'2026-12-30'));
+const ownBefore=p.members(ownState).find(r=>r.id==='self').balance;
+const novPaid=p.byMonth(ownState,'2026-11').b.paid[p.byMonth(ownState,'2026-11').key];
+p.savePayment(ownState,'2026-11',{phonePersonId:'self',date:'2026-12-19',amount:75,phoneNote:'Personal share'});
+assert.equal(p.members(ownState).find(r=>r.id==='self').balance,ownBefore-7500);
+assert.equal(p.members(ownState,'2026-11-30').find(r=>r.id==='self').received,0);
+assert.equal(JSON.stringify(ctx.window.ledger(ownState,'2026-12-30')),beforeCash);
+assert.equal(p.byMonth(ownState,'2026-11').b.paid[p.byMonth(ownState,'2026-11').key],novPaid);
+let ownRef=p.payments(ownState).find(r=>r.kind==='own');assert.equal(ownRef.r.phonePersonId,'self');assert.equal(ownRef.m.month,'2026-11');
+p.savePayment(ownState,'2026-12',{phonePersonId:'self',date:'2026-12-21',amount:300},ownRef);
+assert.equal(p.members(ownState).find(r=>r.id==='self').balance,ownBefore-30000);
+assert.equal(p.byMonth(ownState,'2026-11').m.ownPayments.length,0);
+assert.equal(p.byMonth(ownState,'2026-12').m.ownPayments.length,1);
+assert.equal(JSON.stringify(ctx.window.ledger(ownState,'2026-12-30')),beforeCash);
+const ownMonth=p.byMonth(ownState,'2026-12');
+p.recordMonth(ownState,'2026-12','','2026-12-20',ownMonth.m.total,ownMonth.m.charges);
+assert.equal(p.byMonth(ownState,'2026-12').m.ownPayments[0].amount,300);
+const ownReport=api.collect(ownState,{type:'phone',months:['2026-12'],phonePerson:'self'},'2026-12-30');
+assert.equal(ownReport.phone.receipts.length,0);assert.equal(ownReport.phone.ownPayments.length,1);assert.equal(ownReport.phone.ownPayments[0].amount,30000);
+assert(api.buildPdf(api.paginate(api.buildReport(ownReport))).length>1000);
+p.validate(JSON.parse(JSON.stringify(ownState)));
+p.removePayment(ownState,p.payments(ownState).find(r=>r.kind==='own'));
+assert.equal(p.members(ownState).find(r=>r.id==='self').balance,ownBefore);
+assert.equal(JSON.stringify(ctx.window.ledger(ownState,'2026-12-30')),beforeCash);
+const onlyOwn={bills:[],phoneLines:{people:[],lines:[line('own1','Own phone','self')],settings:{carrier:'Carrier',selfName:'Me',dueDay:20}}};
+p.recordMonth(onlyOwn,'2026-12','','2026-12-20',100,[{lineId:'own1',personId:'self',lineName:'Own phone',ownerName:'Me',service:100,device:0,insurance:0,taxes:0,adjustment:0}]);
+p.savePayment(onlyOwn,'2026-12',{phonePersonId:'self',date:'2026-12-21',amount:125});
+assert.equal(p.members(onlyOwn)[0].balance,-2500);assert.equal(ctx.window.ledger(onlyOwn,'2026-12-30').reimbursements,0);assert.equal(ctx.window.ledger(onlyOwn,'2026-12-30').billPayments,0);
+assert.throws(()=>p.removeMonth(onlyOwn,'2026-12'),/recorded phone payments/);
+p.removePayment(onlyOwn,p.payments(onlyOwn)[0]);p.removeMonth(onlyOwn,'2026-12');assert.equal(onlyOwn.bills.length,0);
+assert.match(phoneSource,/select\('Paid by','person'/);assert.match(phoneSource,/Own payment \(not reimbursement\)/);
+console.log('PASS own payment records, prior-month dates, overpayment credit, edit/delete, bill correction, separate statements and unchanged cash ledger');
