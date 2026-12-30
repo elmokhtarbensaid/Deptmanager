@@ -163,3 +163,51 @@ assert.throws(()=>p.removeMonth(onlyOwn,'2026-12'),/recorded phone payments/);
 p.removePayment(onlyOwn,p.payments(onlyOwn)[0]);p.removeMonth(onlyOwn,'2026-12');assert.equal(onlyOwn.bills.length,0);
 assert.match(phoneSource,/select\('Paid by','person'/);assert.match(phoneSource,/Own payment \(not reimbursement\)/);
 console.log('PASS own payment records, prior-month dates, overpayment credit, edit/delete, bill correction, separate statements and unchanged cash ledger');
+
+// Net credit months retain signed person responsibilities but never invent a negative cash bill.
+const creditBase=[64.95,5.27,62.19,62.19,62.19,34.69,74.19,116.54].map((service,i)=>({lineId:'c'+i,personId:i<3?'a':i<5?'b':'self',lineName:'Line '+i,ownerName:i<3?'Alice':i<5?'Bob':'Me',service,device:0,insurance:0,taxes:0,adjustment:0}));
+const creditKeys=creditBase.map((_,i)=>'r'+i);
+const creditDetail={description:'Carrier credit month',statementTotal:104.91,previousBalance:675.94,baseRows:creditBase,shared:[
+ {title:'Activation adjustment',amount:-40,lines:creditKeys,customAmounts:{r5:25,r7:25}},
+ {title:'Refunds',amount:-16.24,lines:creditKeys,customAmounts:{}},
+ {title:'Discount',amount:-20,lines:creditKeys,customAmounts:{}},
+ {title:'Promotion',amount:-45,lines:creditKeys,customAmounts:{}},
+ {title:'Protection',amount:68,lines:creditKeys,customAmounts:{}},
+ {title:'Trade-in credits',amount:-1000,lines:['r0','r5','r7'],customAmounts:{r0:-200,r5:-300,r7:-500}}
+]};
+const netCredit=p.billDetailCharges(creditDetail);
+assert.equal(netCredit.current,-571.03);assert.equal(netCredit.allocated,-571.03);assert.equal(netCredit.remaining,0);
+const creditState={bills:[],phoneLines:{people:[{id:'a',name:'Alice'},{id:'b',name:'Bob'}],lines:creditBase.map(r=>line(r.lineId,r.lineName,r.personId)),settings:{carrier:'Carrier',selfName:'Me',dueDay:20}}};
+const oldJuneRows=creditBase.map(r=>({...r,service:84.49}));oldJuneRows[0].service=84.51;
+const juneAmount=p.total(oldJuneRows)/100;
+p.recordMonth(creditState,'2026-06','','2026-06-20',juneAmount,oldJuneRows);
+const oldJune=JSON.stringify(p.byMonth(creditState,'2026-06').b);
+const july=p.recordMonth(creditState,'2026-07','','2026-07-20',netCredit.current,netCredit.charges,creditDetail);
+p.validate(creditState);
+assert.equal(july.m.total,-571.03);assert.equal(ctx.window.billFullAmount(july.b,july.key),0);assert.equal(ctx.window.billAmount(july.b,july.key),0);
+assert.equal(JSON.stringify(p.byMonth(creditState,'2026-06').b),oldJune);
+assert.equal(ctx.window.ledger(creditState,'2026-12-30').billPayments,0);
+assert.equal(p.members(creditState).reduce((sum,r)=>sum+r.charged,0),Math.round(juneAmount*100)-57103);
+assert.equal(p.billDetailDraft(july.m,'fallback').previousBalance,675.94);
+const creditReport=api.collect(creditState,{type:'phone',months:['2026-07']},'2026-12-30');
+assert(creditReport.phone.rows.every(r=>r.credit));assert(api.buildPdf(api.paginate(api.buildReport(creditReport))).length>1000);
+const linkedCredit=structuredClone(creditState);p.removeMonth(linkedCredit,'2026-07');
+const historicalCarrier={id:'existing-credit',name:'Carrier',category:'personal',frequency:'once',start:'2026-07-20',amount:55,fullAmount:104.91,shared:true,paid:{}};
+linkedCredit.bills.push(historicalCarrier);
+ctx.window.saveBillOccurrence(historicalCarrier,'2026-07-20',{amount:55,full:104.91,paymentDate:'2026-07-20',markPaid:true,cashDate:'2026-07-20'});
+const initialCash=JSON.stringify(ctx.window.ledger(linkedCredit,'2026-12-30'));
+const linkedJuly=p.recordMonth(linkedCredit,'2026-07','existing-credit|2026-07-20','2026-07-20',netCredit.current,netCredit.charges,creditDetail);
+assert.equal(linkedJuly.m.carrierAmounts.full,104.91);assert.equal(linkedJuly.m.carrierAmounts.own,55);assert.equal(JSON.stringify(ctx.window.ledger(linkedCredit,'2026-12-30')),initialCash);
+p.validate(JSON.parse(JSON.stringify(linkedCredit)));
+assert.throws(()=>p.recordMonth(linkedCredit,'2026-07','','2026-07-20',netCredit.current,netCredit.charges,creditDetail),/Unlock/);
+p.byMonth(linkedCredit,'2026-07').m.unlocked=true;
+p.recordMonth(linkedCredit,'2026-07','','2026-07-20',netCredit.current,netCredit.charges,creditDetail);
+assert.equal(JSON.stringify(ctx.window.ledger(linkedCredit,'2026-12-30')),initialCash);
+p.validate(linkedCredit);
+assert.equal(p.billDetailCharges({...creditDetail,previousBalance:0,statementTotal:-571.03}).remaining,0);
+console.log('PASS reconciled signed credit month, historical carrier amount preservation, no new payable, signed balances and statement');
+assert.match(phoneSource,/pfm-phone-bill-draft-v1:/);
+assert.match(phoneSource,/Restore your unsaved /);
+assert.match(phoneSource,/candidate.every\(\(r,i\)=>r.lineName===saved.rows\[i\]\?\.line&&r.ownerName===saved.rows\[i\]\?\.payer\)/);
+assert.match(phoneSource,/commit\(s=>recordMonth\(s,month,selected,date,a.current,a.charges,d\)\);\s*forgetDraft\(\)/);
+console.log('PASS account-scoped draft recovery safeguards');
