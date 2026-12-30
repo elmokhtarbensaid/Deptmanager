@@ -942,3 +942,27 @@ test('Every main tab has the matching accessible, theme-aware page-title icon',(
  assert(!html.includes('.panel-head h2 .ui-icon{width:23px'));
  assert(fs.readFileSync('service-worker.js','utf8').includes('tax.js?v=307'));
 });
+
+test('Overlay navigation replaces push layout and closes on selection, outside click, Escape and lock',()=>{
+ const html=fs.readFileSync('index.html','utf8'),script=html.match(/<script id="overlay-navigation-script">([\s\S]*?)<\/script>/)[1],css=html.match(/<style id="overlay-navigation">([\s\S]*?)<\/style>/)[1];
+ for(const obsolete of ['rail-hidden','rail-animate','desktop-offset','desktop-rail','mobileMenu','safeTopCover','financeRailHidden','desktop-label','rail-label','--nav-top'])assert(!html.includes(obsolete),obsolete);
+ assert.match(html,/<\/nav><button type="button" id="navBackdrop"[^>]*disabled><\/button><main>/);
+ assert.match(css,/body>header\.topbar\{[^}]*inset:0 0 auto 0!important/);
+ assert.match(css,/body>main\{[^}]*width:100%!important[^}]*margin:0!important/);
+ assert.match(css,/#mainNav\.menu-open\{transform:translateX\(0\);visibility:visible;pointer-events:auto\}/);
+ assert.match(css,/#mainNav\.menu-open\+#navBackdrop\{opacity:1;visibility:visible;pointer-events:auto\}/);
+ assert(!css.includes('transition:margin-left')&&!css.includes('transition:padding-left'));
+ assert(css.includes('prefers-reduced-motion'));
+ const make=()=>({listeners:{},attributes:{},focusCount:0,addEventListener(k,f){this.listeners[k]=f},setAttribute(k,v){this.attributes[k]=v},focus(){this.focusCount++}});
+ const toggle=make(),nav=make(),backdrop=make(),classes=new Set(),root={dataset:{appAccess:'open'}},doc=make();
+ nav.classList={contains:c=>classes.has(c),toggle(c,on){on?classes.add(c):classes.delete(c)}};
+ doc.documentElement=root;doc.getElementById=id=>({railToggle:toggle,mainNav:nav,navBackdrop:backdrop})[id];
+ let onMutation;vm.runInNewContext(script,{document:doc,MutationObserver:class{constructor(f){onMutation=f}observe(){}}});
+ const state=open=>{assert.equal(classes.has('menu-open'),open);assert.equal(toggle.attributes['aria-expanded'],String(open));assert.equal(backdrop.disabled,!open)};
+ state(false);toggle.listeners.click();state(true);backdrop.listeners.click();state(false);assert.equal(toggle.focusCount,1);
+ toggle.listeners.click();nav.listeners.click({target:{closest:()=>true}});state(false);
+ toggle.listeners.click();doc.listeners.keydown({key:'Escape',preventDefault(){}});state(false);
+ toggle.listeners.click();root.dataset.appAccess='lock';onMutation();state(false);
+ assert(fs.readFileSync('app3.js','utf8').includes("'#navBackdrop'"));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=308'));
+});

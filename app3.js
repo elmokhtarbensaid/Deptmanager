@@ -361,7 +361,7 @@ const appPrivacy=(()=>{
   const delayField=$('#appLockDelay'),delayWrap=$('#appLockDelayWrap'),delayStatus=$('#appLockDelayStatus');
   const bioWrap=$('#appBiometricWrap'),bioSetup=$('#appBiometricSetup'),bioStatus=$('#appBiometricStatus'),bioUnlock=$('#appUnlockBiometric');
   let bioAvailable=false,bioEnrolling=false,bioController=null;
-  const protectedRoots=['header.topbar','#mainNav','main','#modal','#safeTopCover'];
+  const protectedRoots=['header.topbar','#mainNav','main','#modal','#navBackdrop'];
   let awaySince=null,awayTimer=null;
   let state='pending',activeUid=null,authSeen=false,offline=false,epoch=0,busy=false,signInAttempt=false;
   const read=(key)=>{try{return localStorage.getItem(key)}catch{return null}};
