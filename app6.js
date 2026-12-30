@@ -85,6 +85,7 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
      receipts.push({b,key,date:r.date,name:billLabel(b),category:category(b),due:billScheduledDate(b,key),amount:cents(r.amount)});mark(b,key);
    }
  }
+ if(billsEnabled&&type!=='business'&&!billId&&billIds===null)for(const r of phoneAccountReceipts(state))if(actualDate(r.date))receipts.push({account:true,date:r.date,name:'Phone Lines (account payments)',category:'Personal',due:'—',amount:cents(r.amount)});
  for(const [b,keys] of sharedKeys)for(const key of keys){
    if(!billIsShared(b,key))continue;
    const row=occurrence(b,key,billScheduledDate(b,key),b.amountType==='variable'&&b.actual?.[key]==null);
@@ -99,6 +100,8 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
  const totals={due,full,paidDue,unpaid,overdue,grossPaid,reimbursed,net:grossPaid-reimbursed,debt:total(debt),income:total(income),savings:total(savings)};
  const monthly=months.map(m=>{const match=r=>r.date.slice(0,7)===m,s=schedule.filter(match),p=payments.filter(match),r=receipts.filter(match);return {month:m,due:total(s,'own'),paidDue:total(s.filter(r=>r.paid),'own'),unpaid:total(s.filter(r=>!r.paid),'own'),grossPaid:total(p),received:total(r),net:total(p)-total(r),debt:total(debt.filter(match)),income:total(income.filter(match)),savings:total(savings.filter(match))}});
  const groups=bills.map(b=>{const s=schedule.filter(r=>r.b===b),p=payments.filter(r=>r.b===b),r=receipts.filter(r=>r.b===b);return {name:billLabel(b),category:category(b),due:total(s,'own'),unpaid:total(s.filter(x=>!x.paid),'own'),grossPaid:total(p),received:total(r),paymentCount:p.length,hasRecords:!!(s.length||p.length||r.length)}}).filter(r=>r.hasRecords).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
+ const accountReceipts=receipts.filter(r=>r.account);
+ if(accountReceipts.length)groups.push({name:'Phone Lines (account payments)',category:'Personal',due:0,unpaid:0,grossPaid:0,received:total(accountReceipts),paymentCount:0,hasRecords:true});
  return {type,from,to,cutoff,now,months,selectedMonths,periodLabel,chosenCard:type==='debt'?chosenCard:'',billsEnabled,debtEnabled,incomeEnabled,savingsEnabled,chosenBill:billId||billIds!==null?bills.map(b=>billLabel(b)).join(', '):'',schedule,payments,receipts,shared,debt,income,savings,totals,monthly,groups};
 }
 function buildReport(m,selected=defaults){
@@ -115,8 +118,8 @@ function buildReport(m,selected=defaults){
    add('Selected monthly responsibilities',total(p.rows));add('Member payments received',total(p.receipts));if(p.ownPayments?.length)add('Own payments (not reimbursements)',total(p.ownPayments));
    table('Phone Lines summary',['Measure','Amount'],[365,175],summary,'Monthly responsibilities and recorded receipts; not a carrier invoice.',[1]);
    table('Monthly line responsibilities',['Bill month','Person','Phone line','Amount','Carrier status'],[85,125,150,90,90],p.rows.map(r=>[r.month,r.person,r.line,f(r.amount),r.paid?'Paid':r.credit?'Credit month':'Unpaid']),'Carrier payment status is separate from member balances.',[3]);
-   table('Member payments received',['Date','Person','Bill month','Amount','Note'],[85,130,85,90,150],p.receipts.map(r=>[r.date,r.person,r.month,f(r.amount),r.note||'-']),'Payments are member-level; a line filter includes payments of its relevant owners, not an invented allocation to a single line.',[3]);
-   if(p.ownPayments?.length)table('Own payments (not reimbursements)',['Date','Person','Bill month','Amount','Note'],[85,130,85,90,150],p.ownPayments.map(r=>[r.date,r.person,r.month,f(r.amount),r.note||'-']),'Personal balance allocations only. Actual carrier payments are recorded in Bills.',[3]);
+   table('Member payments received',['Date','Person','Amount','Note'],[95,145,100,200],p.receipts.map(r=>[r.date,r.person,f(r.amount),r.note||'-']),'Payments are member-level; a line filter includes payments of its relevant owners, not an invented allocation to a single line or bill month.',[2]);
+   if(p.ownPayments?.length)table('Own payments (not reimbursements)',['Date','Person','Amount','Note'],[95,145,100,200],p.ownPayments.map(r=>[r.date,r.person,f(r.amount),r.note||'-']),'Personal balance allocations only. Actual carrier payments are recorded in Bills.',[2]);
    table('Outstanding phone balances',['Person','Responsibility','Payments','Balance'],[225,105,105,105],p.balances.map(r=>[r.name,f(r.charged),f(r.received),f(r.balance)]),'As of '+(m.to<m.now?m.to:m.now)+'. Negative balance means member credit. Includes earlier entered bills and payments.',[1,2,3]);
    return {title:types.phone,subtitle:periodSubtitle(p.chosen),periodDetail,generated:m.now,sections};
  }
@@ -174,8 +177,8 @@ function buildReport(m,selected=defaults){
  if(m.billsEnabled&&include('payments'))table('Bill payment history',['Payment date','Bill / category','Due date',showShared?'Full paid':'Amount paid'],[90,250,90,110],m.payments.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Payments may relate to bills due outside the selected period.'+(m.payments.some(r=>r.legacy)?reviewNote:''),[3]);
  if(m.billsEnabled&&include('unpaid'))table('Unpaid and upcoming bills',dueHeads,dueWidths,dueRows(m.schedule.filter(r=>!r.paid)),'Includes unpaid bills scheduled in the selected months or date range, not outstanding bills from earlier periods.',dueRight);
  if(showShared){
-   table('Shared bill breakdown',['Bill / date','Full bill','Your share','Others share','Received by cutoff','Outstanding'],[145,75,75,80,90,75],m.shared.map(r=>[r.name+'\n'+r.date,f(r.full),f(r.own),f(r.full-r.own),f(r.received),f(r.outstanding)]),'For shared occurrences relevant to the period. Received by cutoff can include receipts from before the period; outstanding is not an additional bill expense.',[1,2,3,4,5]);
-   table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Only reimbursements with receipt dates in the selected period.',[3]);
+   table('Shared bill breakdown',['Bill / date','Full bill','Your share','Others share','Received by cutoff','Outstanding'],[145,75,75,80,90,75],m.shared.map(r=>[r.name+'\n'+r.date,f(r.full),f(r.own),f(r.full-r.own),r.b.phoneMonths?.[r.key]?'—':f(r.received),r.b.phoneMonths?.[r.key]?'—':f(r.outstanding)]),'Phone Lines balances are account-level and shown in the Phone Lines statement. For other shared occurrences relevant to the period. Received by cutoff can include receipts from before the period; outstanding is not an additional bill expense.',[1,2,3,4,5]);
+   table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Only reimbursements with receipt dates in the selected period. Phone account payments are included when viewing all personal bills, not individual monthly bills.',[3]);
  }
  if(m.debtEnabled&&include('payments'))table('Credit card payment history',['Date','Card','Description','Amount','Balance after'],[80,125,150,85,100],m.debt.map(r=>[r.date,r.name,r.note||'-',f(r.amount),f(r.balanceAfter)]),'Credit card payments are transfers to debt, not additional business or personal bill expenses. Balance after includes earlier transactions.',[3,4]);
  if(m.incomeEnabled&&include('incomeDetail')){

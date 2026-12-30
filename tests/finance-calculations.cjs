@@ -715,3 +715,11 @@ test('Daily target info identifies the weekly average when deadline needs are lo
  assert(h.includes('Daily target: $200.00'));
 });
 console.log(tests+' finance calculation tests passed.');
+
+test('Account-level phone reimbursements appear once in cash activity; own payments remain non-cash',()=>{
+ const d=reset({phoneLines:{paymentRecords:[{id:'a',date:'2026-12-18',amount:36.25,phonePersonId:'a'},{id:'b',date:'2026-12-18',amount:50,phonePersonId:'self'},{id:'c',date:'2026-12-18',amount:10},{id:'d',date:'2026-12-20',amount:100,phonePersonId:'b'}]}},500);
+ assert.equal(api.cashLedgerBreakdown().reimbursements,46.25);
+ assert.equal(api.dashboardMonthlyActivity().reimbursements,46.25);
+ assert.equal(api.availableFunds(),500);
+ assert.equal(api.reservedReimbursements(),0);
+});

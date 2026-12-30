@@ -270,6 +270,7 @@ function dashboardMonthlyActivity(now=today()){
   }
   for(const records of Object.values(b.reimbursements||{}))out.reimbursements=round(out.reimbursements+sum(records.filter(r=>within(r.date))));
  }
+ out.reimbursements=round(out.reimbursements+sum(phoneAccountReceipts(data).filter(r=>within(r.date))));
  out.total=round(out.personal+out.business+out.debt+out.savings);
  out.net=round(out.income+out.reimbursements-out.total);
  return out;

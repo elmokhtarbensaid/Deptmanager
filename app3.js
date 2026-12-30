@@ -170,7 +170,8 @@ function normalize(){validateFinancialData(data);const original=data;const migra
  for(const k of ['minimumAmountOverrides','minimumCycleOverrides','payoffCardAdjustments','workDateOverrides'])if(Object.keys(original[k]||{}).length!==Object.keys(data[k]||{}).length){data=original;throw Error('Normalization would remove '+k+'; no changes saved.')}
  for(const [k,v] of Object.entries(original.payoffCardAdjustments||{}))if(Object.keys(v||{}).length!==Object.keys(data.payoffCardAdjustments[k]||{}).length){data=original;throw Error('Normalization would remove card payment overrides; no changes saved.')}
  for(const k of ['weekly','monthly'])if((original.payoffAdjustments?.[k]||[]).length!==data.payoffAdjustments[k].length){data=original;throw Error('Normalization would remove payment adjustments; no changes saved.')}
- return migrated}
+ const phoneMigrated=window.phoneLines?.migratePayments(data)??data;const phoneChanged=phoneMigrated!==data;data=phoneMigrated;
+ return migrated||phoneChanged}
 function changed(){render();return autoSaveDatabase()}
 function autoSaveDatabase(){
   if(databaseBlocked){setStatus('Data protection: saving is blocked. Export JSON and resolve the invalid records.',false);return false;}
