@@ -49,9 +49,11 @@ console.log('PASS linked carrier bills, exact responsibility splits, paid locks,
 
 // Header layout: preserve native month input and independent compact controls.
 const html=fs.readFileSync('index.html','utf8');
-assert.match(html,/<div class="phone-month"><label for="phoneMonth">Billing month<\/label><button[^>]*id="phonePrev"[^>]*>[^<]*<\/button><input id="phoneMonth" type="month"[^>]*><button[^>]*id="phoneNext"/);
+assert.match(html,/<div class="phone-month"><label for="phoneMonth">Billing month<\/label><button[^>]*id="phonePrev"[^>]*>[^<]*<\/button><div class="phone-month-field"><input id="phoneMonth" type="month"[^>]*><\/div><button[^>]*id="phoneNext"/);
 assert.match(html,/#phone \.phone-month\{[^}]*grid-template-columns:44px minmax\(0,1fr\) 44px!important/);
 assert.match(html,/#phone \.phone-month>button\{[^}]*min-width:0!important;max-width:44px!important/);
 assert.match(html,/#phone #phoneMonth\{[^}]*width:100%!important;min-width:0!important;max-width:100%!important/);
 assert.match(html,/@media\(max-width:700px\)\{\s*html body #phone \.phone-head\{grid-template-columns:minmax\(0,1fr\)!important/);
-console.log('PASS responsive Phone Lines month picker layout safeguards');
+assert.match(html,/#phone \.phone-month-field\{[^}]*height:44px!important;min-height:44px!important;max-height:44px!important;[^}]*overflow:hidden!important/);
+assert.match(html,/#phone #phoneMonth\{[^}]*appearance:none!important;position:absolute!important;inset:0!important;[^}]*height:100%!important;min-height:0!important;max-height:100%!important;[^}]*padding:0!important;border:0!important/);
+console.log('PASS responsive Phone Lines month picker layout and native-control containment safeguards');
