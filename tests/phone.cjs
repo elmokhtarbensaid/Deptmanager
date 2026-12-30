@@ -88,3 +88,29 @@ assert.throws(()=>p.saveLine(lineState,'',{label:'New',userName:'x'.repeat(81),p
 p.validate(JSON.parse(JSON.stringify(lineState)));p.validate(state);
 assert.match(phoneSource,/field\('User','userName'/);assert.match(phoneSource,/field\('Device','deviceName'/);assert.match(phoneSource,/select\('Responsible for payment','owner'/);
 console.log('PASS independent phone user, device, dated payer, and unchanged historical bills');
+
+// Compact statement allocation: exact signed cents, custom overrides, legacy and prior balance.
+const bRows=[79.18,14.27,63.24,63.24,63.24,14.27,75.24,63.24].map((amount,i)=>({lineId:'l'+(i+1),personId:i<3?'a':i<5?'b':'self',lineName:'Line '+i,ownerName:i<3?'Alice':i<5?'Bob':'Me',service:amount,device:0,insurance:0,taxes:0,adjustment:0}));
+const allKeys=bRows.map((_,i)=>'r'+i);
+const example={description:'Monthly carrier',statementTotal:438.92,previousBalance:0,baseRows:bRows,shared:[{title:'Discount',amount:-20,lines:allKeys,customAmounts:{}},{title:'Promotion',amount:-45,lines:allKeys,customAmounts:{}},{title:'Protection',amount:68,lines:allKeys,customAmounts:{}}]};
+let allocated=p.billDetailCharges(example);
+assert.equal(allocated.current,438.92);assert.equal(allocated.allocated,438.92);assert.equal(allocated.remaining,0);
+assert.equal(p.total(allocated.charges),43892);assert.equal(bRows[0].adjustment,0);
+const split=p.allocateShared({title:'Credit',amount:-10.01,lines:['r0','r1','r2'],customAmounts:{r0:-2}},bRows);
+assert.equal(split.reduce((sum,r)=>sum+r.amount,0),-1001);assert.equal(split[0].amount,-200);assert.equal(split[1].amount,-401);assert.equal(split[2].amount,-400);
+assert.throws(()=>p.allocateShared({title:'Credit',amount:-5,lines:['r0'],customAmounts:{r0:-2}},bRows),/Custom amounts/);
+assert.throws(()=>p.allocateShared({title:'Credit',amount:-5,lines:['r9'],customAmounts:{}},bRows),/valid lines/);
+const prior={...example,statementTotal:488.92,previousBalance:50};assert.equal(p.billDetailCharges(prior).current,438.92);assert.equal(p.billDetailCharges(prior).remaining,0);
+const s318={bills:[],phoneLines:{people:[{id:'a',name:'Alice'},{id:'b',name:'Bob'}],lines:bRows.map(r=>({id:r.lineId,label:r.lineName,assignments:[{date:'2026-01-01',personId:r.personId}]})),settings:{carrier:'Carrier',selfName:'Me',dueDay:20}}};
+const recorded318=p.recordMonth(s318,'2026-12','','2026-12-20',438.92,allocated.charges,prior);
+p.validate(s318);assert.equal(recorded318.m.detail.previousBalance,50);assert.equal(ctx.window.billFullAmount(recorded318.b,recorded318.key),438.92);
+assert.equal(p.billDetailDraft(recorded318.m,'fallback').description,prior.description);
+ctx.window.saveBillOccurrence(recorded318.b,recorded318.key,{amount:ctx.window.billAmount(recorded318.b,recorded318.key),full:438.92,paymentDate:'2026-12-20',markPaid:true,cashDate:'2026-12-20'});
+p.savePayment(s318,'2026-12',{phonePersonId:'a',date:'2026-12-21',amount:25});
+assert.throws(()=>p.recordMonth(s318,'2026-12','','2026-12-20',438.92,allocated.charges,prior),/Unlock/);
+p.byMonth(s318,'2026-12').m.unlocked=true;p.recordMonth(s318,'2026-12','','2026-12-20',438.92,allocated.charges,prior);p.validate(s318);
+assert.equal(ctx.window.ledger(s318,'2026-12-30').billPayments,438.92);assert.equal(ctx.window.ledger(s318,'2026-12-30').reimbursements,25);
+const oldDraft=p.billDetailDraft({total:438.92,charges:allocated.charges},'Legacy');assert.equal(p.billDetailCharges(oldDraft).remaining,0);assert.equal(p.total(p.billDetailCharges(oldDraft).charges),43892);
+assert.match(phoneSource,/phone-bill-columns/);assert.match(phoneSource,/data-shared-custom/);assert.match(phoneSource,/Previous statement balance \(not charged again\)/);
+assert.match(html,/@media\(max-width:700px\)\{html body #phoneEditor \.phone-bill-columns\{grid-template-columns:minmax\(0,1fr\)!important/);
+console.log('PASS compact bill editor, selected-line signed splits, exact cents, previous balances, legacy and paid history');
