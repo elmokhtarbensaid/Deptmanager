@@ -190,7 +190,7 @@ assert.equal(ctx.window.ledger(creditState,'2026-12-30').billPayments,0);
 assert.equal(p.members(creditState).reduce((sum,r)=>sum+r.charged,0),Math.round(juneAmount*100)-57103);
 assert.equal(p.billDetailDraft(july.m,'fallback').previousBalance,675.94);
 const creditReport=api.collect(creditState,{type:'phone',months:['2026-07']},'2026-12-30');
-assert(creditReport.phone.rows.every(r=>r.credit));assert(api.buildPdf(api.paginate(api.buildReport(creditReport))).length>1000);
+assert(creditReport.phone.rows.every(r=>!r.paid&&!r.credit));assert(api.buildPdf(api.paginate(api.buildReport(creditReport))).length>1000);
 const linkedCredit=structuredClone(creditState);p.removeMonth(linkedCredit,'2026-07');
 const historicalCarrier={id:'existing-credit',name:'Carrier',category:'personal',frequency:'once',start:'2026-07-20',amount:55,fullAmount:104.91,shared:true,paid:{}};
 linkedCredit.bills.push(historicalCarrier);
@@ -205,6 +205,45 @@ p.recordMonth(linkedCredit,'2026-07','','2026-07-20',netCredit.current,netCredit
 assert.equal(JSON.stringify(ctx.window.ledger(linkedCredit,'2026-12-30')),initialCash);
 p.validate(linkedCredit);
 assert.equal(p.billDetailCharges({...creditDetail,previousBalance:0,statementTotal:-571.03}).remaining,0);
+// Record the statement cash without modifying the signed responsibilities, schedule or previous bill.
+const beforeMembers=JSON.stringify(p.members(creditState));
+const vals={amount:0,full:0,paymentDate:'2026-07-20',markPaid:true,cashDate:'2026-07-22'};
+assert.throws(()=>ctx.window.saveBillOccurrence(july.b,july.key,{...vals,carrierCashAmount:0}),/statement amount/);
+ctx.window.saveBillOccurrence(july.b,july.key,{...vals,carrierCashAmount:104.91});
+p.validate(creditState);
+assert.equal(july.b.cashPaidAmounts[july.key],104.91);
+assert.equal(ctx.window.billFullAmount(july.b,july.key),0);
+assert.equal(ctx.window.billAmount(july.b,july.key),0);
+assert.equal(JSON.stringify(p.members(creditState)),beforeMembers);
+assert.equal(JSON.stringify(p.byMonth(creditState,'2026-06').b),oldJune);
+assert.equal(ctx.window.ledger(creditState,'2026-12-30').billPayments,104.91);
+assert(api.collect(creditState,{type:'phone',months:['2026-07']},'2026-12-30').phone.rows.every(r=>r.paid&&!r.credit));
+july.b.phoneMonths[july.key].unlocked=true;
+p.recordMonth(creditState,'2026-07','','2026-07-20',netCredit.current,netCredit.charges,creditDetail);
+p.validate(creditState);
+assert.equal(july.b.cashPaidAmounts[july.key],104.91);
+// Correct payment date, not the scheduled expense or historical payments.
+ctx.window.saveBillOccurrence(july.b,july.key,{amount:0,full:0,paymentDate:'2026-07-20',actualPaymentDate:'2026-07-23',carrierCashAmount:104.91});
+assert.equal(july.b.cashPaidDates[july.key],'2026-07-23');
+assert.equal(july.b.cashPaidAmounts[july.key],104.91);
+// Legacy incorrectly recorded zero is accepted; explicit correction restores actual cash.
+july.b.cashPaidAmounts[july.key]=0;p.validate(creditState);
+ctx.window.saveBillOccurrence(july.b,july.key,{amount:0,full:0,paymentDate:'2026-07-20',actualPaymentDate:'2026-07-23',carrierCashAmount:104.91});
+assert.equal(july.b.cashPaidAmounts[july.key],104.91);
+ctx.window.billSetPaid(july.b,july.key,false);p.validate(creditState);
+assert.equal(ctx.window.ledger(creditState,'2026-12-30').billPayments,0);
+assert.equal(JSON.stringify(p.members(creditState)),beforeMembers);
+// Verify the actual Bills inline form is prefilled with the carrier cash target.
+ctx.data=creditState;ctx.esc=String;ctx.money=n=>'$'+Number(n).toFixed(2);ctx.autoSaveDatabase=()=>true;
+ctx.july=july;
+const tile=vm.runInContext("billTile({b:july.b,key:july.key,date:july.key,amount:0,paid:false},0,'2026-12-30')",ctx);
+assert.match(tile,/Amount paid<input name="full" type="number" value="104.91"/);
+assert.match(tile,/New scheduled charges<input name="full" type="number" value="0.00"/);
+vm.runInContext("commitInlineBill({b:july.b,key:july.key,date:july.key,amount:0,paid:false},{full:'104.91',cashDate:'2026-07-22'},true)",ctx);
+assert.equal(july.b.cashPaidAmounts[july.key],104.91);p.validate(creditState);
+assert.equal(JSON.stringify(p.members(creditState)),beforeMembers);
+console.log('PASS net credit statement paid, corrected, undone and re-recorded without reallocating prior balances');
+
 console.log('PASS reconciled signed credit month, historical carrier amount preservation, no new payable, signed balances and statement');
 assert.match(phoneSource,/pfm-phone-bill-draft-v1:/);
 assert.match(phoneSource,/Restore your unsaved /);
