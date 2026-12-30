@@ -1219,9 +1219,10 @@ html body #tax input[type=date]::-webkit-calendar-picker-indicator{position:abso
  html body #phoneEditor .phone-base-row>input{width:100%!important;min-width:0!important;max-width:100%!important;height:36px!important;min-height:36px!important;max-height:36px!important;padding:0 8px!important;box-sizing:border-box!important;margin:0!important;font-size:16px!important}
  html body #phoneEditor #phoneSharedRows{display:grid;gap:8px;min-width:0}
  html body #phoneEditor .phone-shared-card{border:1px solid var(--dm-edge);border-radius:8px;background:var(--dm-panel);min-width:0;overflow:hidden}
- html body #phoneEditor .phone-shared-card>summary{display:flex!important;align-items:center;gap:8px;justify-content:space-between;cursor:pointer;padding:10px;min-width:0}
+ html body #phoneEditor .phone-shared-card>summary{display:grid!important;grid-template-columns:minmax(0,1fr) max-content 12px!important;align-items:center!important;gap:8px!important;justify-content:stretch!important;cursor:pointer;padding:10px;min-width:0}
  html body #phoneEditor .phone-shared-card>summary>span{min-width:0;overflow-wrap:anywhere}
- html body #phoneEditor .phone-shared-card>summary::after{content:'▾';flex:none}
+ html body #phoneEditor .phone-shared-card>summary>.phone-shared-sum{justify-self:end!important;text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums}
+ html body #phoneEditor .phone-shared-card>summary::after{content:'▾';justify-self:end!important}
  html body #phoneEditor .phone-shared-card[open]>summary::after{content:'▴'}
  html body #phoneEditor .phone-shared-card>summary small{display:block;font-size:11px;margin-top:3px}
  html body #phoneEditor .phone-shared-body{display:grid;gap:10px;padding:10px;border-top:1px solid var(--dm-edge);min-width:0}
@@ -1431,7 +1432,7 @@ html body #tax input[type=date]::-webkit-calendar-picker-indicator{position:abso
         <button class="secondary" id="debtTheme" type="button" aria-haspopup="dialog" aria-controls="themePicker">Theme</button>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 319</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 320</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
@@ -1596,7 +1597,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=319;
+const installedBuild=320;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};

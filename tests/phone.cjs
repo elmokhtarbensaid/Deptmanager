@@ -124,3 +124,8 @@ assert.match(phoneSource,/const assignedLines=lines.filter\(l=>ownerAt\(l,last\)
 assert.match(phoneSource,/const l=assignedLines.find\(l=>l.id===q\('#phoneExtraLine',form\).value\)/);
 assert.match(html,/#phoneEditor \.phone-base-payer\{display:block!important/);
 console.log('PASS plain-text bill payer, no accidental reassignment, dated eligibility for extra lines');
+
+// Keep all shared adjustment amounts on the same right edge, directly before the caret.
+assert.match(html,/#phoneEditor \.phone-shared-card>summary\{display:grid!important;grid-template-columns:minmax\(0,1fr\) max-content 12px!important/);
+assert.match(html,/#phoneEditor \.phone-shared-card>summary>\.phone-shared-sum\{justify-self:end!important;text-align:right!important;white-space:nowrap!important/);
+console.log('PASS right-aligned adjustment amounts');
