@@ -350,3 +350,27 @@ html[data-theme=ivory] body #rides button.primary{background:#315b83!important;c
 html[data-theme=ivory] body #rides button.primary :is(span,strong,small){color:inherit!important}
 html[data-theme=ivory] body #rides .ride-rate-tabs button[aria-selected=true]{color:#172028!important}
 }
+
+/* Azure Pulse */
+:root[data-theme=azure]{color-scheme:light;--dm-bg:#dce8f9;--dm-panel:#f1f6ff;--dm-panel2:#e5effd;--dm-edge:#b7cbe7;--dm-text:#172c45;--dm-muted:#425b77;--dm-accent-top:#155ac2}
+[data-theme=azure] body{background:linear-gradient(#edf5ff,#cddff7)}
+[data-theme=azure] #rides .ride-box{box-shadow:0 5px 14px #263b5015}
+[data-theme=azure] :is(input,select){background:#e5effd;border-color:#94b2d8}
+[data-theme=azure] input::placeholder{color:#425b77}
+[data-theme=azure] button{background:linear-gradient(#f3f7ff,#dce9fa);box-shadow:0 2px 3px #263b5015}
+[data-theme=azure] button.primary{background:#155ac2;border-color:#155ac2;color:#ffffff}
+[data-theme=azure] #rides .ride-rate-header,[data-theme=azure] #rides #rideRateForm .ride-rate-tabs::before{background:#b4d5fc}
+[data-theme=azure] #clear{background:#f3dfd9;color:#ad3045;border-color:#c69c93}
+[data-theme=azure] #rides h2 img{background:#152033;border-radius:15px;padding:4px}
+[data-theme=azure] :focus-visible{outline-color:#155ac2}
+[data-theme=azure]{--accent:#b4d5fc;--border:#94b2d8}
+:root[data-theme=azure]{--dm-accent:#155ac2}
+:root[data-theme=azure] #rides .ride-identity-toggle input:checked+span{background:#b4d5fc!important}
+ html[data-theme=azure] body #rides #rideRateForm .ride-rate-tabs button[aria-selected=true]{background:#b4d5fc!important}
+html[data-theme=azure] body #rides :is(h2,h3,h4,label,small,summary,strong,p){color:var(--dm-text)!important}
+html[data-theme=azure] body #rides :is(.muted,small){color:var(--dm-muted)!important}
+html[data-theme=azure] body #rides :is(.ride-total strong,#chargeSum,.ride-tier-infinity,.ride-trip-status strong){color:var(--dm-accent)!important}
+html[data-theme=azure] body #rides :is(.ride-rate-header,.ride-identity-toggle input:checked+span) :is(h3,span,button){color:#172028!important}
+html[data-theme=azure] body #rides button.primary{background:#155ac2!important;color:#ffffff!important}
+html[data-theme=azure] body #rides button.primary :is(span,strong,small){color:inherit!important}
+html[data-theme=azure] body #rides .ride-rate-tabs button[aria-selected=true]{color:#172028!important}

@@ -45,6 +45,7 @@ html[data-theme=graphite]{--viewer:#282e37;--control:#303842;--border:#566573;--
 html[data-theme=slate]{--viewer:#192633;--control:#243648;--border:#465f75;--copy:#f4f8fc;--sub:#c1d1df;--action:#94ccff;--ink:#102035}
 html[data-theme=obsidian]{--viewer:#171d23;--control:#26313c;--border:#48535d;--copy:#e8edf1;--sub:#bdcad4;--action:#f6c86a;--ink:#171d23}
 html[data-theme=ivory]{--viewer:#e5edf4;--control:#d2dfeb;--border:#a0b3c5;--copy:#172b3d;--sub:#3e5368;--action:#315b83;--ink:#f4f8fc}
+html[data-theme=azure]{--viewer:#f1f6ff;--control:#dce9fa;--border:#94b2d8;--copy:#172c45;--sub:#425b77;--action:#155ac2;--ink:#ffffff}
 :is(#receiptViewer,#backupViewer){background:var(--viewer,#101925);color:var(--copy,#f1f3f8);border-color:var(--border,#405169)}
 :is(#receiptViewer,#backupViewer) :is(button,a){background:var(--control,#233248);border-color:var(--border,#405169)}
 :is(#receiptViewer,#backupViewer) :is(small,p){color:var(--sub,#cfdae7)}

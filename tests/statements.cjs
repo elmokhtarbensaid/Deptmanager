@@ -183,7 +183,7 @@ test('Settings cards preserve all controls, theme persistence and account action
  const theme=new Map([['debt-theme','obsidian']]),ctx={user:{uid:'test'},window:{addEventListener(k,cb){if(k==='storage')storage=cb}},document:{createElement:make,querySelectorAll:()=>[nodes.debtTheme],querySelector:s=>s==='meta[name=theme-color]'?bar:null,documentElement:{dataset:{}},getElementById:id=>nodes[id]},localStorage:{getItem:k=>theme.get(k),setItem:(k,v)=>theme.set(k,v)},MutationObserver:class{constructor(fn){watcher=fn}observe(){}}};
  vm.runInNewContext(fs.readFileSync('themes.js','utf8')+'\n'+script,ctx);
  assert.equal(ctx.document.documentElement.dataset.debtTheme,'obsidian');
- assert.deepEqual(options.map(o=>o.dataset.choice),['slate','navy','graphite','obsidian','ivory']);
+ assert.deepEqual(options.map(o=>o.dataset.choice),['slate','navy','graphite','obsidian','ivory','azure']);
  for(const opt of options){
   nodes.debtTheme.onclick();assert(nodes.themePicker.open);opt.onclick();assert(!nodes.themePicker.open);
   assert.equal(theme.get('appearance.theme.v1'),opt.dataset.choice);
@@ -191,7 +191,8 @@ test('Settings cards preserve all controls, theme persistence and account action
   assert.equal(options.filter(o=>o['aria-pressed']==='true').length,1);
   assert.equal(opt['aria-pressed'],'true');
  }
- assert.equal(bar.content,'#243345');assert.equal(label.textContent,'Theme · Graphite & Pearl');
+ assert.equal(bar.content,'#1555ab');assert.equal(label.textContent,'Theme · Azure Pulse');
+ storage({key:'appearance.theme.v1',newValue:'ivory'});assert.equal(bar.content,'#243345');assert.equal(label.textContent,'Theme · Graphite & Pearl');
  storage({key:'appearance.theme.v1',newValue:'slate'});
  assert.equal(bar.content,'#101923');assert.equal(label.textContent,'Theme · Executive Slate');
  storage({key:'appearance.theme.v1',newValue:'invalid'});assert.equal(bar.content,'#101923');
@@ -910,4 +911,16 @@ test('Payoff Graphite & Pearl history uses theme-aware inline styles and coordin
  assert(css.includes('.payoff-month-group>summary'));assert(css.includes('.payoff-period-summary .payoff-paid-label'));
  assert(!html.includes('details:not(.payoff-period,.payoff-payment)){background:#e8e0cf'));
  assert(html.includes('app2.js?v=305'));assert(fs.readFileSync('service-worker.js','utf8').includes('app2.js?v=305'));
+});
+
+test('Azure Pulse offers readable colorful light surfaces and payoff states',()=>{
+ const css=fs.readFileSync('index.html','utf8').split('/* Azure Pulse:')[1].split('</style>')[0];
+ const get=name=>css.match(new RegExp('--'+name+':(#[a-f0-9]{6})','i'))[1];
+ const l=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0);
+ const ratio=(a,b)=>(Math.max(l(a),l(b))+.05)/(Math.min(l(a),l(b))+.05);
+ for(const bg of ['dm-bg','dm-panel','dm-panel2','payoff-paid-bg','payoff-partial-bg','payoff-month-bg','payoff-month-body','payoff-week-bg'])
+  for(const fg of ['dm-text','dm-muted','dm-accent','pearl-warning','pearl-danger','pearl-success'])assert(ratio(get(fg),get(bg))>=4.5,fg+' on '+bg);
+ for(const bg of ['#17458c','#1555ab','#086a9f','#155ac2'])assert(ratio('#ffffff',bg)>=4.5);
+ assert(ratio(get('payoff-badge-ink'),get('payoff-badge-bg'))>=4.5);
+ assert(css.includes('.finance-dash-hero .finance-dash-metric'));assert(css.includes('.tab.active'));
 });
