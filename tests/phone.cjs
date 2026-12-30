@@ -57,3 +57,16 @@ assert.match(html,/@media\(max-width:700px\)\{\s*html body #phone \.phone-head\{
 assert.match(html,/#phone \.phone-month-field\{[^}]*height:44px!important;min-height:44px!important;max-height:44px!important;[^}]*overflow:hidden!important/);
 assert.match(html,/#phone #phoneMonth\{[^}]*appearance:none!important;position:absolute!important;inset:0!important;[^}]*height:100%!important;min-height:0!important;max-height:100%!important;[^}]*padding:0!important;border:0!important/);
 console.log('PASS responsive Phone Lines month picker layout and native-control containment safeguards');
+
+// Shared editor controls: exercise the actual markup generators, including date and month types.
+const phoneSource=fs.readFileSync('phone.js','utf8');
+const helper=phoneSource.slice(phoneSource.indexOf('const field=(label'),phoneSource.indexOf('const active='));
+const formHelpers=vm.runInNewContext(helper+'\n({field,select})',{e:v=>String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;')});
+assert.match(formHelpers.field('Line name or phone number','label',''),/<label class="phone-line-name"><span class="phone-field-label">/);
+assert.match(formHelpers.select('Owner','owner',[['self','Me']],'self'),/<span class="phone-field-label">Owner<\/span><select name="owner">/);
+for(const type of ['date','month'])assert.match(formHelpers.field('Effective','date','2026-12-01',type,'required'),new RegExp('<span class="phone-date-field"><input name="date" type="'+type+'"[^>]*required><\/span>'));
+assert.match(html,/#phoneEditor :is\(\.phone-editor-fields,\.phone-fields\)>label\{[^}]*grid-template-rows:minmax\(0,1fr\) 44px!important/);
+assert.match(html,/#phoneEditor \.phone-date-field\{[^}]*height:44px!important;min-height:44px!important;max-height:44px!important;[^}]*overflow:hidden!important/);
+assert.match(html,/#phoneEditor \.phone-date-field>input\{[^}]*position:absolute!important;inset:0!important;[^}]*padding:0!important;border:0!important/);
+assert.match(html,/@media\(max-width:550px\)\{\s*html body #phoneEditor \.phone-line-name\{grid-column:1\/-1!important/);
+console.log('PASS aligned phone editor fields, contained date and month controls, responsive line name');

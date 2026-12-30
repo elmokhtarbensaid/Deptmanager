@@ -118,9 +118,13 @@ let month=monthNow(),txMonth='';
 const q=(s,r=document)=>r.querySelector(s), e=esc, mny=money;
 const btn=(label,action,id='',cls='secondary')=>'<button type="button" class="'+cls+'" data-phone-action="'+action+'" data-id="'+e(id)+'">'+e(label)+'</button>';
 const section=(id,title,html,open)=>'<details data-phone-section="'+id+'"'+(open.has(id)?' open':'')+'><summary>'+e(title)+'</summary><div class="phone-body">'+html+'</div></details>';
-const field=(label,n,v='',type='text',attrs='')=>'<label>'+e(label)+'<input name="'+n+'" type="'+type+'" value="'+e(v)+'" '+attrs+'></label>';
+const field=(label,n,v='',type='text',attrs='')=>{
+ const input='<input name="'+n+'" type="'+type+'" value="'+e(v)+'" '+attrs+'>';
+ const date=type==='date'||type==='month';
+ return '<label'+(n==='label'?' class="phone-line-name"':'')+'><span class="phone-field-label">'+e(label)+'</span>'+(date?'<span class="phone-date-field">'+input+'</span>':input)+'</label>';
+};
 const opts=(a,selected)=>a.map(([id,label])=>'<option value="'+e(id)+'"'+(String(id)===String(selected)?' selected':'')+'>'+e(label)+'</option>').join('');
-const select=(label,n,a,selected)=>'<label>'+e(label)+'<select name="'+n+'">'+opts(a,selected)+'</select></label>';
+const select=(label,n,a,selected)=>'<label><span class="phone-field-label">'+e(label)+'</span><select name="'+n+'">'+opts(a,selected)+'</select></label>';
 const active=()=>document.documentElement.dataset.appAccess==='open';
 const move=(tab)=>document.querySelector('[data-tab="'+tab+'"]')?.click();
 function commit(fn){
