@@ -419,7 +419,7 @@ function billSharedDetails(b,date){if(!billIsShared(b,date))return '';if(b.phone
 function openBillReimbursements(x){if(x.b.phoneMonths?.[billKey(x)]){window.openPhonePayments?.();return}const b=x.b,date=billKey(x),d=document.getElementById('billReimbursementDialog'),f=d.querySelector('form'),today=billISO(new Date());let editing=-1;
  const records=()=>b.reimbursements?.[date]||[];
  const expected=()=>Math.max(0,billFullAmount(b,date)-billAmount(b,date));
- function refresh(){const received=billReimbursementTotal(b,date);d.querySelector('h3').textContent=b.name+' · '+x.date;d.querySelector('[data-reimbursement-summary]').textContent='Expected '+money(expected())+' · Received '+money(received)+' · Outstanding '+money(Math.max(0,expected()-received));d.querySelector('[data-reimbursement-history]').innerHTML=records().map((r,i)=>'<div class="bill-reimbursement-row"><span>'+esc(r.date)+' · '+money(r.amount)+'</span><button type="button" class="secondary" data-reimb-edit="'+i+'">Edit</button><button type="button" class="secondary" data-reimb-remove="'+i+'">Delete</button></div>').join('');f.elements.amount.value=editing>=0?records()[editing].amount:'';f.elements.date.value=editing>=0?records()[editing].date:today;f.elements.date.max=today;f.elements.amount.max=Math.max(0,Math.round((expected()-received+(editing>=0?Number(records()[editing].amount):0))*100)/100);f.querySelector('[type=submit]').disabled=Number(f.elements.amount.max)<=0;f.querySelector('[type=submit]').textContent=editing>=0?'Save changes':'Record reimbursement';}
+ function refresh(){const received=billReimbursementTotal(b,date);d.querySelector('h3').textContent=billDisplayName(b)+' · '+x.date;d.querySelector('[data-reimbursement-summary]').textContent='Expected '+money(expected())+' · Received '+money(received)+' · Outstanding '+money(Math.max(0,expected()-received));d.querySelector('[data-reimbursement-history]').innerHTML=records().map((r,i)=>'<div class="bill-reimbursement-row"><span>'+esc(r.date)+' · '+money(r.amount)+'</span><button type="button" class="secondary" data-reimb-edit="'+i+'">Edit</button><button type="button" class="secondary" data-reimb-remove="'+i+'">Delete</button></div>').join('');f.elements.amount.value=editing>=0?records()[editing].amount:'';f.elements.date.value=editing>=0?records()[editing].date:today;f.elements.date.max=today;f.elements.amount.max=Math.max(0,Math.round((expected()-received+(editing>=0?Number(records()[editing].amount):0))*100)/100);f.querySelector('[type=submit]').disabled=Number(f.elements.amount.max)<=0;f.querySelector('[type=submit]').textContent=editing>=0?'Save changes':'Record reimbursement';}
  d.querySelector('[data-reimbursement-history]').onclick=e=>{const edit=e.target.closest('[data-reimb-edit]'),del=e.target.closest('[data-reimb-remove]');if(edit){editing=+edit.dataset.reimbEdit;refresh()}if(del&&confirm('Delete this reimbursement?')){records().splice(+del.dataset.reimbRemove,1);editing=-1;changed();refresh()}};
  f.onsubmit=e=>{e.preventDefault();const amount=Math.round(Number(f.elements.amount.value)*100)/100,receivedDate=f.elements.date.value;if(!(amount>0)||amount>Number(f.elements.amount.max)+.005||!receivedDate||receivedDate>today)return;b.fullActual??={};b.fullActual[date]=billFullAmount(b,date);b.reimbursements??={};b.reimbursements[date]??=[];const r={amount,date:receivedDate};if(editing>=0)b.reimbursements[date][editing]=r;else b.reimbursements[date].push(r);editing=-1;changed();refresh();toast('Reimbursement saved')};refresh();d.showModal();
 }
@@ -459,11 +459,19 @@ function billMonthLabel(month,short=false){return new Date(month+'-01T12:00:00')
 function billMonths(months){return [...new Set(months.filter(m=>/^\d{4}-\d{2}$/.test(m)&&billDateValid(m+'-01')))].sort()}
 // null means all bills, including newly added bills. A Set is an explicit subset.
 let billSelectedIds=null;
+const VERIZON_BILL_NAME='Verizon Phone Family Plan', VERIZON_BILL_FILTER='bill:group:verizon-phone';
+function isVerizonPhoneBill(b){
+ return b.category!=='business'&&/^verizon(?: wireless)?(?: (?:phone(?: bill| family plan| plan)?|family plan|mobile(?: bill| plan)?))?$/i.test(String(b.name||'').trim().replace(/\s+/g,' '));
+}
+function billFilterId(b){return isVerizonPhoneBill(b)?VERIZON_BILL_FILTER:'bill:'+b.id}
+function billDisplayName(b){return isVerizonPhoneBill(b)?VERIZON_BILL_NAME:String(b.name||'Unnamed bill')}
 function billFilterGroups(){
- const bills=[...(data.bills||[])].sort((a,b)=>a.name.localeCompare(b.name));
+ const bills=[...(data.bills||[])].sort((a,b)=>billDisplayName(a).localeCompare(billDisplayName(b)));
  const groups=[['personal','Personal bills'],['business','Business bills']].map(([id,label])=>{
   const members=bills.filter(b=>(b.category||'personal')===id);
-  return {id,label,options:members.map(b=>{
+  const seen=new Set();
+  return {id,label,options:members.flatMap(b=>{
+   if(isVerizonPhoneBill(b)){if(seen.has(VERIZON_BILL_FILTER))return [];seen.add(VERIZON_BILL_FILTER);return [{id:VERIZON_BILL_FILTER,label:VERIZON_BILL_NAME}]}
    const duplicates=members.filter(other=>other.name===b.name),sameDate=duplicates.filter(other=>other.start===b.start);
    return {id:'bill:'+b.id,label:b.name+(duplicates.length>1?' · '+b.start+(sameDate.length>1?' ('+(sameDate.indexOf(b)+1)+')':''):'')};
   })};
@@ -475,7 +483,7 @@ function billScheduleRows(months,selection=null){
  const includes=id=>selection===null||selection.has(id);
  return billMonths(months).flatMap(month=>{
   const start=month+'-01',end=billISO(new Date(+month.slice(0,4),+month.slice(5),0,12));
-  const rows=selection===null||[...selection].some(id=>id.startsWith('bill:'))?billRows(start,end).filter(x=>includes('bill:'+x.b.id)):[];
+  const rows=selection===null||[...selection].some(id=>id.startsWith('bill:'))?billRows(start,end).filter(x=>includes(billFilterId(x.b))||includes('bill:'+x.b.id)):[];
   const debt=includes('debt')?(window.debtBills?.(start,end)||[]):[];
   return [...rows,...debt];
  }).sort((a,b)=>a.date.localeCompare(b.date));
@@ -563,9 +571,9 @@ function billTile(x,i,today){
  const badge=(label,tone='')=>'<span class="bill-chip '+tone+'">'+esc(label)+'</span>';
  const recurrence=b.frequency&&b.frequency!=='once'?'Repeats '+b.frequency:b.frequency==='once'?'One time':'';
  const field=(label,name,value,type='number',extra='')=>'<label class="bill-inline-field">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(type==='number'?Number(value).toFixed(2):value)+'" '+(type==='number'?'min="0" step="0.01" ':'')+extra+' required></label>';
- const header='<div class="bill-tile-header"><div class="bill-tile-title"><strong>'+esc(b.name)+'</strong>'+badge(category)+(x.estimated?badge('Estimated'):b.amountType==='variable'&&!x.paid?badge('Confirmed'):'')+(!x.paid&&x.date<today?badge('Overdue','overdue'):'')+(shared?badge('Shared'):'')+(recurrence?'<span class="bill-recurrence">'+esc(recurrence)+'</span>':'')+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+(!debt&&x.paid&&(b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null||separateCash&&billCashAmount(b,key)!==carrierCash)?badge('Payment details to confirm'):'')+'</div>';
+ const header='<div class="bill-tile-header"><div class="bill-tile-title"><strong>'+esc(billDisplayName(b))+'</strong>'+badge(category)+(x.estimated?badge('Estimated'):b.amountType==='variable'&&!x.paid?badge('Confirmed'):'')+(!x.paid&&x.date<today?badge('Overdue','overdue'):'')+(shared?badge('Shared'):'')+(recurrence?'<span class="bill-recurrence">'+esc(recurrence)+'</span>':'')+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+(!debt&&x.paid&&(b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null||separateCash&&billCashAmount(b,key)!==carrierCash)?badge('Payment details to confirm'):'')+'</div>';
  if(debt)return '<article class="bill-schedule-tile">'+header+'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button></div><div class="bill-debt-summary"><span>'+esc(x.date)+'</span><strong>'+money(x.amount)+'</strong></div></article>';
- const menu='<details class="bill-tile-menu"><summary aria-label="Options for '+esc(b.name)+'">⋯</summary><div class="bill-tile-menu-items"><button type="button" data-settings="'+i+'">Bill settings</button>'+(x.paid?'<button type="button" data-actual="'+i+'">Correct payment</button><button type="button" data-undo="'+i+'">Undo payment</button>':'')+'<button type="button" data-delete-bill="'+i+'" class="danger">Delete bill</button></div></details>';
+ const menu='<details class="bill-tile-menu"><summary aria-label="Options for '+esc(billDisplayName(b))+'">⋯</summary><div class="bill-tile-menu-items"><button type="button" data-settings="'+i+'">Bill settings</button>'+(x.paid?'<button type="button" data-actual="'+i+'">Correct payment</button><button type="button" data-undo="'+i+'">Undo payment</button>':'')+'<button type="button" data-delete-bill="'+i+'" class="danger">Delete bill</button></div></details>';
  const extra=(separateCash?'<div class="bill-tile-extra"><small>Carrier statement payment: '+money(carrierCash)+' · Net credit: no new scheduled expense. Prior months remain separate.</small></div>':'')+(shared?'<div class="bill-tile-extra">'+billSharedDetails(b,key)+'<button type="button" class="secondary" data-reimburse="'+i+'">Reimbursements</button></div>':'')+(b.installment?'<div class="bill-tile-extra"><small>'+ (b.installment.interestType==='apr'?'Estimated remaining balance: ':'Remaining balance: ')+money(billPlanBalance(b))+'</small></div>':'');
  const comment=billPaymentComment(b,key);
  if(x.paid)return '<article class="bill-schedule-tile">'+header+menu+'</div><div class="bill-inline-layout paid">'+
@@ -723,14 +731,14 @@ function openBill(i=-1,preset={}){
   }catch(ex){error(ex.message);return}
   const previous=structuredClone(data);if(b)data.bills[i]=item;else data.bills.push(item);if(preset.onSave)preset.onSave(item);
   if(!autoSaveDatabase()){data=previous;b=data.bills?.[i];error('Could not save on this device. No bill changes were saved. Try again.');return}
-  if(!b&&preset.reveal){billSelectedMonths=billMonths([...billSelectedMonths,item.start.slice(0,7)]);if(billSelectedIds!==null)billSelectedIds.add('bill:'+item.id);}
+  if(!b&&preset.reveal){billSelectedMonths=billMonths([...billSelectedMonths,item.start.slice(0,7)]);if(billSelectedIds!==null)billSelectedIds.add(billFilterId(item));}
   d.close();render();toast('Bill saved on this device');
  };d.showModal();
 }
 
 function editBillAmount(x,markPaid=false){
  const b=x.b,key=billKey(x),d=document.getElementById('billAmountDialog'),f=d.querySelector('form');
- d.querySelector('h3').textContent=b.name+' · '+x.date;
+ d.querySelector('h3').textContent=billDisplayName(b)+' · '+x.date;
  const recurring=b.frequency!=='once',shared=billIsShared(b,key),separateCash=billCarrierCashTarget(b,key)!==billFullAmount(b,key);
  f.elements.actual.value=separateCash?billCarrierCashTarget(b,key):x.amount;f.elements.paymentDate.value=x.date;
  const paidField=f.querySelector('[data-actual-payment-date]'),cash=f.elements.actualPaymentDate;paidField.hidden=!(x.paid||markPaid);cash.disabled=paidField.hidden;cash.required=!paidField.hidden;cash.max=billISO(new Date());cash.value=x.paid?billCashDate(b,key):'';cash.oninput=null;f.elements.paymentDate.onchange=null;

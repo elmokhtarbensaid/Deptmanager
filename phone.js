@@ -131,7 +131,7 @@ function recordMonth(s,month,choice,due,amount,charges,detail){
   if(amount<0){preserved={own:billAmount(b,key),full:billFullAmount(b,key)};if(!validPreservedCarrier(preserved,detail))throw Error('For a credit month, the existing carrier bill must match the statement total or be zero. No new payable is created.');}
   due=billScheduledDate(b,key);
  }else{
-  b={id:uid('phonebill'),name:settings(s).carrier+' phone bill',category:'personal',frequency:'once',start:due,amount:0,amountType:'fixed',fullAmount:0,shared:true,paid:{},phoneCreated:true};key=due;
+  b={id:uid('phonebill'),name:billDisplayName({name:settings(s).carrier+' phone bill',category:'personal'}),category:'personal',frequency:'once',start:due,amount:0,amountType:'fixed',fullAmount:0,shared:true,paid:{},phoneCreated:true};key=due;
  }
  const {own,full}=carrierAllocation(amount,charges,preserved);
  const target=billCarrierCashTarget(b,key,full,{total:amount,detail});
@@ -272,7 +272,7 @@ function editBill(){
  const old=byMonth(data,month),st=settings(data),last=billISO(new Date(+month.slice(0,4),+month.slice(5),0,12)),due=old?billScheduledDate(old.b,old.key):month+'-'+String(Math.min(st.dueDay,+last.slice(8))).padStart(2,'0');
  const candidates=billRows(month+'-01',last).filter(x=>x.b.category==='personal'&&!x.b.installment&&!x.b.phoneMonths?.[billKey(x)]);
  const carrierCandidates=candidates.filter(x=>x.b.name.toLowerCase().includes(st.carrier.toLowerCase())||/phone|mobile|wireless|cellular/i.test(x.b.name));
- const linkedChoices=[['','Create a new carrier bill'],...candidates.map(x=>[String(x.b.id)+'|'+billKey(x),x.b.name+' · '+x.date+' · '+mny(billFullAmount(x.b,billKey(x)))])];
+ const linkedChoices=[['','Create a new carrier bill'],...candidates.map(x=>[String(x.b.id)+'|'+billKey(x),billDisplayName(x.b)+' · '+x.date+' · '+mny(billFullAmount(x.b,billKey(x)))])];
  const lines=config(data).lines;
  if(!lines.length){alert('Add your phone lines and their payment responsibilities first.');return}
  const draft=billDetailDraft(old?.m,st.carrier+' bill');
@@ -437,7 +437,7 @@ function action(ev){
   case 'unlock':if(x&&confirm('Unlock the paid bill to correct member responsibilities? Carrier payment stays recorded.'))commit(s=>{byMonth(s,month).m.unlocked=true});break;
   case 'relock':if(x&&x.b.paid?.[x.key])commit(s=>{byMonth(s,month).m.unlocked=false});break;
   case 'delete':if(confirm('Delete this monthly bill? Existing carrier bill history is preserved when linked.'))commit(s=>removeMonth(s,month));break;
-  case 'bills':if(x){billSelectedMonths=[billScheduledDate(x.b,x.key).slice(0,7)];billSelectedIds=new Set(['bill:'+x.b.id]);move('bills');renderBills(true);const group=document.querySelector('[data-bill-group-section="'+(x.b.paid?.[x.key]?'paid':'scheduled')+'"]');if(group)group.open=true;}break;case 'transactions':window.openPhonePayments();break;
+  case 'bills':if(x){billSelectedMonths=[billScheduledDate(x.b,x.key).slice(0,7)];billSelectedIds=new Set([billFilterId(x.b)]);move('bills');renderBills(true);const group=document.querySelector('[data-bill-group-section="'+(x.b.paid?.[x.key]?'paid':'scheduled')+'"]');if(group)group.open=true;}break;case 'transactions':window.openPhonePayments();break;
   case 'payment':editPayment();break;case 'payment-edit':editPayment(payments(data)[+id]);break;
   case 'payment-delete':if(confirm('Delete this phone payment? All balances will update.')){const r=payments(data)[+id];commit(s=>removePayment(s,r))}break;
  }}catch(err){alert(err.message)}

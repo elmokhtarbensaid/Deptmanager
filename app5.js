@@ -290,7 +290,7 @@ function dashboardUpcoming(w,now=today()){
   }
   return [x];
  }).sort((a,b)=>a.date.localeCompare(b.date));
- return {dueThisWeek,overdue:sum(overdue,full),rows:rows.map(x=>({name:x.b.name,date:x.date,category:x.b.category==='debt'?'Debt':x.b.category==='business'?'Business':'Personal',amount:full(x),estimated:x.estimated,overdue:x.date<now}))};
+ return {dueThisWeek,overdue:sum(overdue,full),rows:rows.map(x=>({name:billDisplayName(x.b),date:x.date,category:x.b.category==='debt'?'Debt':x.b.category==='business'?'Business':'Personal',amount:full(x),estimated:x.estimated,overdue:x.date<now}))};
 }
 function renderFinanceDashboard(m,w){
  const host=q('#dashboardFinance');if(!host)return;
@@ -347,7 +347,7 @@ function plannerRender(){
  const note=q('.planner-target-note');if(note){note.textContent='';note.hidden=true}
  const range=p.a===p.z?p.a:p.a+' to '+p.z;
  q('#plannerPeriodRange').textContent=range;
- const billItem=x=>item(x.b.name,esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
+ const billItem=x=>item(billDisplayName(x.b),esc(x.displayDate||x.date)+' · '+(x.b.category==='debt'?'Debt':category(x.b)==='business'?'Business':'Personal')+' · '+money(x.amount)+(x.paid?'':x.date<today()?' · Overdue':x.estimated?' · Estimate':x.b.paid?.[billKey(x)]?' · Recorded, cash date pending':'')+billSharedDetails(x.b,billKey(x)),x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'');
  q('#expensesList').innerHTML='<div class="finance-summary">'+tile('Personal remaining',p.categories.personal)+tile('Business remaining',p.categories.business)+tile('Credit cards remaining',p.categories.debt)+tile('Savings goal remaining',p.savingsLeft)+'</div>'+(p.legacyTotal?'<p class="finance-note">Existing planner expenses: '+money(p.legacyTotal)+'</p>':'')+(p.rows.map(billItem).join('')||'<div class="planner-empty">No linked bills in this period.</div>')+(p.overdue.length?'<h4>Overdue before this period · '+money(sum(p.overdue))+'</h4>'+p.overdue.map(billItem).join(''):'')+'<button class="secondary" type="button" id="plannerViewBills">View all bills</button>';
  q('#plannerViewBills').onclick=()=>document.querySelector('[data-tab="bills"]').click();
  const incomeRows=(data.incomes||[]).map((e,i)=>({e,i})).filter(({e})=>inRange(e.date,p.a,p.z)&&e.date<=today()).sort((x,y)=>y.e.date.localeCompare(x.e.date));

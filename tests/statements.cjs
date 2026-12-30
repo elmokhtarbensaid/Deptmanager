@@ -1003,3 +1003,34 @@ test('Overlay navigation replaces push layout and closes on selection, outside c
  panels.statements.sections[0].open=true;assert(panels.statements.sections[0].open);
  console.log('PASS tab entry collapses sections, resets scroll and handles delayed rendering without disabling manual expansion');
 }
+
+test('Verizon monthly bills and original family plan use one filter and one report group without merging records',()=>{
+ const old=ctx.data;
+ const state={cards:[],bills:[
+  bill('v1','Verizon phone bill','personal',40,'2026-11-20',{paid:{'2026-11-20':true},cashPaidDates:{'2026-11-20':'2026-11-21'},cashPaidAmounts:{'2026-11-20':40}}),
+  bill('v2','Verizon phone bill','personal',50,'2026-12-20'),
+  bill('v3','Verizon Phone Family Plan','personal',60,'2027-01-20'),
+  bill('internet','Verizon Home Internet','personal',70,'2026-12-20'),
+  bill('other','Xfinity Phone Installment','personal',80,'2026-12-20'),
+ ],phoneLines:{people:[],lines:[],settings:{carrier:'Verizon',selfName:'Me',dueDay:20},paymentRecords:[{id:'payment',phonePersonId:'a',date:'2026-12-22',amount:25},{id:'own',phonePersonId:'self',date:'2026-12-22',amount:20}]}};
+ ctx.data=state;
+ try{
+  const before=JSON.stringify(state);
+  const options=vm.runInContext("billFilterGroups().flatMap(g=>g.options)",ctx);
+  assert.equal(options.filter(x=>x.label==='Verizon Phone Family Plan').length,1);
+  assert(!options.some(x=>x.label.startsWith('Verizon phone bill')));
+  assert(options.some(x=>x.label==='Verizon Home Internet'));
+  const key=options.find(x=>x.label==='Verizon Phone Family Plan').id;
+  ctx.verizonKey=key;
+  const rows=vm.runInContext("billScheduleRows(['2026-11','2026-12','2027-01'],new Set([verizonKey]))",ctx);
+  assert.deepEqual(Array.from(rows,r=>r.b.id),['v1','v2','v3']);
+  const m=api.collect(state,{type:'personal',months:['2026-11','2026-12','2027-01'],billIds:[key.slice(5)]},'2027-01-31');
+  assert.equal(m.schedule.length,3);assert(m.schedule.every(r=>r.name==='Verizon Phone Family Plan'));
+  assert.equal(m.payments.length,1);assert.equal(m.totals.grossPaid,4000);assert.equal(m.totals.reimbursed,2500);
+  assert.equal(m.groups.length,1);assert.equal(m.groups[0].due,15000);assert.equal(m.groups[0].received,2500);assert.equal(m.chosenBill,'Verizon Phone Family Plan');
+  assert(api.buildPdf(api.paginate(api.buildReport(m))).length>1000);
+  const individual=api.collect(state,{type:'personal',months:['2026-12'],billIds:['v2']},'2027-01-31');
+  assert.equal(individual.schedule.length,1);assert.equal(individual.totals.reimbursed,0);
+  assert.equal(JSON.stringify(state),before);
+ }finally{ctx.data=old}
+});
