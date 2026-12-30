@@ -886,3 +886,28 @@ test('Graphite & Pearl has a blue-gray workspace and accessible text/surface pai
  assert(css.includes('#tax .taxHistory'));assert(css.includes('.finance-dash-hero'));
  assert(css.includes('#settingsSignOutBtn'));assert(css.includes('.tx-row-amount.negative'));
 });
+
+test('Payoff Graphite & Pearl history uses theme-aware inline styles and coordinated light surfaces',()=>{
+ const s=fs.readFileSync('app2.js','utf8'),html=fs.readFileSync('index.html','utf8');
+ const css=html.split('/* Graphite & Pearl payoff:')[1].split('</style>')[0];
+ const code=s.slice(s.indexOf('    const periodState=fullyPaid?'),s.indexOf('    return \'<details class="payoff-period payoff-period-collapsible payoff-history-period"'));
+ assert(code.includes('periodStyle'));
+ const render=(fullyPaid,actual)=>new Function('fullyPaid','g',code+'return {periodState,periodStyle};')(fullyPaid,{actual});
+ const paid=render(true,200),partial=render(false,100),unpaid=render(false,0);
+ assert.equal(paid.periodState,'paid');assert.equal(partial.periodState,'partial');assert.equal(unpaid.periodState,'unpaid');assert.equal(unpaid.periodStyle,'');
+ for(const [result,state] of [[paid,'paid'],[partial,'partial']]){
+  for(const prop of ['bg','base','edge','shadow'])assert(result.periodStyle.includes('var(--payoff-'+state+'-'+prop+','));
+  assert(css.includes('--payoff-'+state+'-bg:#'));
+ }
+ assert(paid.periodStyle.includes('#145348'));assert(partial.periodStyle.includes('#554116')); // existing dark fallbacks
+ const get=name=>css.match(new RegExp('--payoff-'+name+':(#[a-f0-9]{6})','i'))[1];
+ const luminance=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+ const ratio=(a,b)=>{const [x,y]=[luminance(a),luminance(b)].sort((a,b)=>b-a);return(x+.05)/(y+.05)};
+ for(const bg of ['paid-bg','partial-bg','month-bg','month-body','week-bg'])for(const fg of ['ink','caption'])assert(ratio(get(fg),get(bg))>=4.5,fg+' on '+bg);
+ assert(ratio(get('badge-ink'),get('badge-bg'))>=4.5);
+ assert(ratio('#216346',get('paid-bg'))>=4.5);
+ assert(ratio('#765019',get('partial-bg'))>=4.5);
+ assert(css.includes('.payoff-month-group>summary'));assert(css.includes('.payoff-period-summary .payoff-paid-label'));
+ assert(!html.includes('details:not(.payoff-period,.payoff-payment)){background:#e8e0cf'));
+ assert(html.includes('app2.js?v=305'));assert(fs.readFileSync('service-worker.js','utf8').includes('app2.js?v=305'));
+});

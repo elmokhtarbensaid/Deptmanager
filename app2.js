@@ -503,12 +503,13 @@ function calculatePayoff(){
       if(available>0.005)extraSuggestion+='<div style="padding:10px;color:#ffe1a1">Unallocated budget: '+money(available)+'</div>';
 
     }
+    const periodState=fullyPaid?'paid':g.actual>0.005?'partial':'unpaid';
     const periodStyle=fullyPaid
-      ?'background:linear-gradient(120deg,#145348 0%,#10463e 55%,#0c3834 100%) !important;background-color:#10463e !important;border:1px solid #31b78a !important;box-shadow:inset 0 1px 0 rgba(149,255,204,.12) !important'
+      ?'background:var(--payoff-paid-bg,linear-gradient(120deg,#145348 0%,#10463e 55%,#0c3834 100%)) !important;background-color:var(--payoff-paid-base,#10463e) !important;border:1px solid var(--payoff-paid-edge,#31b78a) !important;box-shadow:var(--payoff-paid-shadow,inset 0 1px 0 rgba(149,255,204,.12)) !important'
       :g.actual>0.005
-        ?'background:linear-gradient(120deg,#554116 0%,#483b19 55%,#302d20 100%) !important;background-color:#483b19 !important;border:1px solid #d6a83f !important;box-shadow:inset 0 1px 0 rgba(255,229,148,.12) !important'
+        ?'background:var(--payoff-partial-bg,linear-gradient(120deg,#554116 0%,#483b19 55%,#302d20 100%)) !important;background-color:var(--payoff-partial-base,#483b19) !important;border:1px solid var(--payoff-partial-edge,#d6a83f) !important;box-shadow:var(--payoff-partial-shadow,inset 0 1px 0 rgba(255,229,148,.12)) !important'
         :'';
-    return '<details class="payoff-period payoff-period-collapsible payoff-history-period"'+(periodStyle?' style="'+periodStyle+'"':'')+'>'+
+    return '<details class="payoff-period payoff-period-collapsible payoff-history-period" data-payoff-state="'+periodState+'"'+(periodStyle?' style="'+periodStyle+'"':'')+'>'+
       '<summary class="payoff-period-summary" style="background:transparent !important;background-color:transparent !important;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1.5fr) auto;align-items:center">'+
       '<span class="payoff-period-summary-item"><small>Period</small><strong>'+(frequency==='weekly'?'Week ':'Month ')+g.period+'</strong>'+(target>0.005&&fullyPaid?'<small class="payoff-paid-label" style="display:block;color:#83e9ba;font-weight:700;margin-top:4px">✓ Paid in full</small>':'')+'</span>'+
       '<span class="payoff-period-summary-item"><small>Payment day</small><strong>'+g.date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+'</strong></span>'+
