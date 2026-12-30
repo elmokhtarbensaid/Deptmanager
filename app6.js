@@ -1,7 +1,7 @@
 // Statements are snapshots of recorded data. No report function saves or changes the database.
 (()=>{
 'use strict';
-const types={business:'Business bills',personal:'Personal bills',bills:'All bills',cards:'Credit card balances',debt:'Credit card payments',transactions:'Detailed card transactions',income:'Income received',savings:'Savings contributions',all:'Complete financial statement'};
+const types={phone:'Phone Lines',business:'Business bills',personal:'Personal bills',bills:'All bills',cards:'Credit card balances',debt:'Credit card payments',transactions:'Detailed card transactions',income:'Income received',savings:'Savings contributions',all:'Complete financial statement'};
 const defaults=['monthly','billSummary','schedule','payments','unpaid','shared','incomeDetail','charts'];
 const labels={monthly:'Monthly summary',billSummary:'Bill-by-bill summary',schedule:'Detailed bill schedule',payments:'Detailed payment history',unpaid:'Unpaid bills',shared:'Shared bills and reimbursements',incomeDetail:'Income breakdown',charts:'Monthly charts'};
 const cents=n=>Number.isFinite(Number(n))?Math.round(Number(n)*100):0;
@@ -53,6 +53,11 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
  if(!Object.hasOwn(types,type)||!billDateValid(from)||!billDateValid(to)||from>to)throw Error('Choose a valid statement date range.');
  const months=selectedMonths||monthsBetween(from,to),monthSet=selectedMonths?new Set(selectedMonths):null,inMonths=d=>!monthSet||monthSet.has(d.slice(0,7)),cutoff=to<now?to:now,actualDate=d=>inRange(d,from,cutoff)&&inMonths(d);
  const periodLabel=selectedMonths?selectedMonthLabel(selectedMonths):from+' to '+to;
+ if(type==='phone'){
+   if(!window.phoneLines)throw Error('Phone Lines is unavailable.');
+   return {type,from,to,now,periodLabel,selectedMonths,phone:window.phoneLines.report(state,options,from,to,months,now)};
+ }
+
 
  const cards=(state.cards||[]).filter(c=>(!cardId||String(c.id)===cardId)&&(cardIds===null||cardIds.includes(String(c.id)))),chosenCard=cardId||cardIds!==null?cards.map(c=>String(c.name||'Card')).join(', '):'';
  if(type==='cards')return {type,from,to,now,chosenCard,cardBalances:currentCardRows(state,cards,now)};
@@ -105,6 +110,15 @@ function buildReport(m,selected=defaults){
  const periodText=m.periodLabel||m.from+' to '+m.to,periodDetail=periodText.length>200?periodText:'';
  const periodSubtitle=(label='')=>(label?selectionLabel(label)+' | ':'')+(periodDetail?m.selectedMonths.length+' selected months':periodText);
 
+ if(m.type==='phone'){
+   const p=m.phone;
+   add('Selected monthly responsibilities',total(p.rows));add('Member payments received',total(p.receipts));
+   table('Phone Lines summary',['Measure','Amount'],[365,175],summary,'Monthly responsibilities and recorded receipts; not a carrier invoice.',[1]);
+   table('Monthly line responsibilities',['Bill month','Person','Phone line','Amount','Carrier status'],[85,125,150,90,90],p.rows.map(r=>[r.month,r.person,r.line,f(r.amount),r.paid?'Paid':'Unpaid']),'Carrier payment status is separate from member balances.',[3]);
+   table('Member payments received',['Date','Person','Bill month','Amount','Note'],[85,130,85,90,150],p.receipts.map(r=>[r.date,r.person,r.month,f(r.amount),r.note||'-']),'Payments are member-level; a line filter includes payments of its relevant owners, not an invented allocation to a single line.',[3]);
+   table('Outstanding member balances',['Person','Responsibility','Payments','Balance'],[225,105,105,105],p.balances.map(r=>[r.name,f(r.charged),f(r.received),f(r.balance)]),'As of '+(m.to<m.now?m.to:m.now)+'. Negative balance means member credit. Includes earlier entered bills and payments.',[1,2,3]);
+   return {title:types.phone,subtitle:periodSubtitle(p.chosen),periodDetail,generated:m.now,sections};
+ }
  if(m.type==='cards'){
    const rows=m.cardBalances;add('Total outstanding balance',total(rows));add('Total credit limit',total(rows,'limit'));add('Monthly minimums',total(rows,'minimum'));
    table('Statement summary',['Measure','Amount'],[365,175],summary,'Current recorded balances. Minimums use saved amounts when available; otherwise estimates. Not an official lender statement.',[1]);
@@ -280,13 +294,14 @@ function init(){
   if(enabled)filterButton(card,creditCardFilterGroups().flatMap(g=>g.options),selectionFor(cardSelections),'All cards','cards');
  }
  function updateControls(){
-   const balanceOnly=type.value==='cards',cardHistoryType=['debt','transactions'].includes(type.value);
+   const balanceOnly=type.value==='cards',cardHistoryType=['debt','transactions','phone'].includes(type.value);
+   const isPhone=type.value==='phone';for(const [id,rows] of [['phoneStatementPerson',window.phoneLines?.people(data).map(p=>[p.id,p.name])||[]],['phoneStatementLine',window.phoneLines?.config(data).lines.map(l=>[l.id,l.label])||[]]]){const el=$(id),wrap=$(id+'Wrap');if(!el||!wrap)continue;wrap.hidden=!isPhone;if(isPhone){const value=el.value;el.replaceChildren();const all=document.createElement('option');all.value='';all.textContent=id==='phoneStatementPerson'?'All people':'All lines';el.append(all);for(const [id,label] of rows){const o=document.createElement('option');o.value=id;o.textContent=label;el.append(o)}el.value=rows.some(([k])=>k===value)?value:'';}}
    if(!cardHistoryType&&(periodMode==='all'||periodMode==='custom'&&(!dateRange.from||!dateRange.to)))periodMode='months';
    $('financeStatementPeriodWrap').hidden=balanceOnly;updateBills();updateCards();
    if(periodMode==='custom'){monthButton.textContent=(dateRange.from||'First recorded date')+' – '+(dateRange.to||'Today');monthButton.title=monthButton.textContent}
    else if(periodMode==='all'){monthButton.textContent='All recorded dates';monthButton.title=monthButton.textContent}
    else monthFilterButton(monthButton,selectedMonths);
-   $('financeStatementOptions').hidden=balanceOnly||type.value==='transactions';
+   $('financeStatementOptions').hidden=balanceOnly||type.value==='transactions'||isPhone;
    const bills=['business','personal','bills','all'].includes(type.value);
    const allowed={monthly:true,billSummary:bills,schedule:bills,payments:bills||['all','debt','savings'].includes(type.value),unpaid:bills,shared:bills,incomeDetail:['income','all'].includes(type.value),charts:true};
    form.querySelectorAll('[data-statement-option]').forEach(el=>{el.hidden=$('financeStatementOptions').hidden||!allowed[el.dataset.statementOption];el.querySelector('input').disabled=el.hidden});
@@ -311,6 +326,7 @@ function init(){
  $('financeStatementNext').onclick=()=>{if(open()&&snapshot&&currentPage<snapshot.pages.length-1){currentPage++;renderPage()}};
  const historyBounds=()=>{
    const today=billISO(new Date()),selection=selectionFor(cardSelections);
+   if(type.value==='phone'){const dates=[...(window.phoneLines?.monthRows(data)||[]).map(x=>x.m.month+'-01'),...(window.phoneLines?.payments(data)||[]).map(x=>x.r.date)].filter(d=>d<=today).sort();return {from:dates[0]||today,to:today}}
    const dates=(data.cards||[]).filter(c=>selection===null||selection.has(String(c.id))).flatMap(c=>(c.transactions||[]).map(t=>t.date)).filter(d=>billDateValid(d)&&d<=today).sort();
    return {from:dates[0]||today,to:today};
  };
@@ -319,11 +335,12 @@ function init(){
    const cardIds=selectedCards===null?null:[...selectedCards],billIds=selectedBills===null?null:[...selectedBills].map(id=>id.slice(5));
    if(kind==='cards')return {type:kind,cardIds,from:today,to:today};
    const bounds=historyBounds();
-   if(periodMode==='months')return {type:kind,billIds,cardIds,months:selectedMonths};
-   return {type:kind,billIds,cardIds,from:periodMode==='all'?bounds.from:dateRange.from||bounds.from,to:periodMode==='all'?bounds.to:dateRange.to||bounds.to};
+   const phoneFilters=kind==='phone'?{phonePerson:$('phoneStatementPerson')?.value||'',phoneLine:$('phoneStatementLine')?.value||''}:{};
+   if(periodMode==='months')return {type:kind,billIds,cardIds,months:selectedMonths,...phoneFilters};
+   return {type:kind,billIds,cardIds,...phoneFilters,from:periodMode==='all'?bounds.from:dateRange.from||bounds.from,to:periodMode==='all'?bounds.to:dateRange.to||bounds.to};
  };
  form.addEventListener('change',()=>{invalidate();updateControls()});
- monthButton.onclick=()=>openBillMonths({months:selectedMonths,range:dateRange,rangeMode:periodMode==='custom',rangeBounds:['debt','transactions'].includes(type.value)?historyBounds():null,allowAll:['debt','transactions'].includes(type.value),allLabel:'All recorded dates',onApply:months=>{if(months===null)periodMode='all';else{periodMode='months';selectedMonths=months}invalidate();updateControls()},onRange:value=>{dateRange=value;periodMode='custom';invalidate();updateControls()}});
+ monthButton.onclick=()=>openBillMonths({months:selectedMonths,range:dateRange,rangeMode:periodMode==='custom',rangeBounds:['debt','transactions','phone'].includes(type.value)?historyBounds():null,allowAll:['debt','transactions','phone'].includes(type.value),allLabel:'All recorded dates',onApply:months=>{if(months===null)periodMode='all';else{periodMode='months';selectedMonths=months}invalidate();updateControls()},onRange:value=>{dateRange=value;periodMode='custom';invalidate();updateControls()}});
  bill.onclick=()=>openBillFilter({groups:billGroups,selection:selectionFor(billSelections),noun:'bills',onApply:selection=>{billSelections.set(type.value,selection);invalidate();updateControls()}});
  card.onclick=()=>openBillFilter({groups:creditCardFilterGroups,selection:selectionFor(cardSelections),noun:'cards',onApply:selection=>{cardSelections.set(type.value,selection);invalidate();updateControls()}});
  document.querySelector('[data-tab=statements]')?.addEventListener('click',updateControls);

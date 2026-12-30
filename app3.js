@@ -21,6 +21,7 @@ function saveLocal(){if(databaseBlocked)return false;try{
  }catch(e){console.warn("Could not save local database:",e);return false}}
 function validateFinancialData(state){
  if(!state||typeof state!=='object'||!Array.isArray(state.cards))throw Error('Database must contain a cards array.');
+ if(state.phoneLines!=null||(Array.isArray(state.bills)&&state.bills.some(b=>b?.phoneMonths)))window.phoneLines?.validate(state);
  for(const k of ['bills','cards','expenses','goals','incomes','oneTimeExpenses'])if(state[k]!=null&&!Array.isArray(state[k]))throw Error('Invalid '+k+' collection. Original records are protected.');
  for(const b of state.bills||[])if(!b||typeof b.name!=='string'||!Number.isFinite(Number(b.amount))||Number(b.amount)<0||!billDateValid(b.start)||!['daily','weekly','monthly','yearly','once'].includes(b.frequency))throw Error('Invalid bill record: '+(b?.name||'unnamed')+'. Original records are protected.');
  for(const b of state.bills||[])if(b.amountType==='installment'||b.installment){
@@ -327,6 +328,7 @@ function activateSavedTab(name){
   if(name==="transactions"){txMonthOpen.clear();renderTransactions();}
   if(name==="payoff"){manualChangesOpen=false;queuePayoffRender();}
   if(name==='planner')window.renderPlanner?.();
+  if(name==='phone')window.renderPhoneLines?.();
   closeTabSections(panel);resetTabScroll();
   // Tax and other renderers may run in a microtask after activation.
   requestAnimationFrame(()=>{if(panel.classList.contains('active')){closeTabSections(panel);resetTabScroll()}});

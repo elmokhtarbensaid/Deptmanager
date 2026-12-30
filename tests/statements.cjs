@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const app=fs.readFileSync('app1.js','utf8'),billCode=app.slice(app.indexOf('function billISO('),app.indexOf('function renderBills('));
 const ctx={window:{},TextEncoder,Intl,Date,console,data:{}};vm.createContext(ctx);
 const minimumCode=app.slice(app.indexOf('function cardMinimum('),app.indexOf('function sortedTx('));
-vm.runInContext(billCode+'\n'+minimumCode+'\n'+fs.readFileSync('app6.js','utf8'),ctx);
+vm.runInContext(billCode+'\n'+minimumCode+'\n'+fs.readFileSync('phone.js','utf8')+'\n'+fs.readFileSync('app6.js','utf8'),ctx);
 const api=ctx.window.financeStatements;
 const bill=(id,name,category,amount,start,extra={})=>({id,name,category,amount,start,frequency:'once',paid:{},...extra});
 ctx.data={
@@ -48,7 +48,7 @@ test('Date-range validation and empty ranges',()=>{
  const m=model('business','2025-01-01','2025-12-31');assert.equal(m.totals.due,0);assert.equal(m.monthly.length,12);
 });
 test('All categories are reportable and report section filters work',()=>{
- for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
+ for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
 });
 test('Shared details are conditional in all statement sections and PDF text',()=>{
  const noShared=report=>{const text=JSON.stringify(report);assert(!/your share|own bills|own due|unpaid own|full amount|full paid|reimburse|net outflow|net bill outflow|shared bill/i.test(text));};
@@ -929,7 +929,7 @@ test('Every main tab has the matching accessible, theme-aware page-title icon',(
  const html=fs.readFileSync('index.html','utf8'),tax=fs.readFileSync('tax.js','utf8');
  const nav=html.slice(html.indexOf('<nav id="mainNav"'),html.indexOf('</nav>',html.indexOf('<nav id="mainNav"')));
  const icons=[...nav.matchAll(/data-tab="([^"]+)"><span class="nav-icon" aria-hidden="true">(<svg.*?<\/svg>)<\/span>/g)];
- assert.equal(icons.length,10);
+ assert.equal(icons.length,11);
  for(const [,id,svg] of icons){
   const expected='<span class="page-title-icon" aria-hidden="true">'+svg+'</span>';
   const start=html.indexOf('<section id="'+id+'" class="tab-panel');
@@ -938,7 +938,7 @@ test('Every main tab has the matching accessible, theme-aware page-title icon',(
   assert(title?.includes(expected),id+' title must use the same icon as navigation');
  }
  // Verify the supplied icon geometry and color adaptation, not merely that both copies match.
- const shapes={dashboard:'M3 18a9 9 0 1 1 18 0z',bills:'M5 3h14v18',cards:'M7 6V5a2 2',transactions:'r="9.5"',payoff:'M6 4c5-2.500',planner:'M3 21v-6h4v6z',rides:'M2 16v-4l3-1',statements:'M8 5V3h9',tax:'M3 9l9-6 9 6z',settings:'M3 6h18M3 12h18M3 18h18'};
+ const shapes={dashboard:'M3 18a9 9 0 1 1 18 0z',bills:'M5 3h14v18',cards:'M7 6V5a2 2',transactions:'r="9.5"',payoff:'M6 4c5-2.500',planner:'M3 21v-6h4v6z',rides:'M2 16v-4l3-1',statements:'M8 5V3h9',tax:'M3 9l9-6 9 6z',settings:'M3 6h18M3 12h18M3 18h18',phone:'<rect x="6" y="2" width="12" height="20"'};
  for(const [,id,svg] of icons){
   assert(svg.includes(shapes[id]),id+' supplied shape');
   assert(svg.includes('stroke="currentColor"'),id+' theme stroke');
@@ -980,7 +980,7 @@ test('Overlay navigation replaces push layout and closes on selection, outside c
  toggle.listeners.click();doc.listeners.keydown({key:'Escape',preventDefault(){}});state(false);
  toggle.listeners.click();root.dataset.appAccess='lock';onMutation();state(false);
  assert(fs.readFileSync('app3.js','utf8').includes("'#navBackdrop'"));
- assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=312'));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=313'));
 });
 
 {
