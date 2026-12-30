@@ -46,3 +46,12 @@ const bob=p.payments(state).find(x=>x.r.phonePersonId==='b'&&x.m.month==='2026-1
 const d=p.deviceProjection({name:'Phone',start:'2026-01',term:24,price:1200,installment:50,credit:20},'2026-12');assert.equal(d.balance,600);assert.equal(d.left,12);assert.equal(d.net,30);assert.equal(d.payoff,'2027-12');
 p.validate(state);
 console.log('PASS linked carrier bills, exact responsibility splits, paid locks, unlock correction, member credit and partial payments, historical owners, inactive lines, no duplicate cash, existing reimbursement assignment, statement snapshots and financing');
+
+// Header layout: preserve native month input and independent compact controls.
+const html=fs.readFileSync('index.html','utf8');
+assert.match(html,/<div class="phone-month"><label for="phoneMonth">Billing month<\/label><button[^>]*id="phonePrev"[^>]*>[^<]*<\/button><input id="phoneMonth" type="month"[^>]*><button[^>]*id="phoneNext"/);
+assert.match(html,/#phone \.phone-month\{[^}]*grid-template-columns:44px minmax\(0,1fr\) 44px!important/);
+assert.match(html,/#phone \.phone-month>button\{[^}]*min-width:0!important;max-width:44px!important/);
+assert.match(html,/#phone #phoneMonth\{[^}]*width:100%!important;min-width:0!important;max-width:100%!important/);
+assert.match(html,/@media\(max-width:700px\)\{\s*html body #phone \.phone-head\{grid-template-columns:minmax\(0,1fr\)!important/);
+console.log('PASS responsive Phone Lines month picker layout safeguards');
