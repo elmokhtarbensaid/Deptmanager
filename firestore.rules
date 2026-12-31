@@ -139,6 +139,31 @@ service cloud.firestore {
             || (access() && editActive()));
         allow delete: if access() && activeItem();
       }
+      // A persistent shared directory, independent of any individual item.
+      match /stores/{storeId} {
+        function share() {
+          return get(/databases/$(database)/documents/groceryShares/$(shareId));
+        }
+        function isOwner() {
+          return request.auth != null && request.auth.uid == share().data.owner;
+        }
+        function access() {
+          return validId() && (isOwner() || share().data.enabled == true);
+        }
+        function validStore() {
+          let d = request.resource.data;
+          return storeId.matches('^store-.+')
+            && d.keys().hasOnly(['name','updatedAt'])
+            && d.keys().hasAll(['name','updatedAt'])
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+            && d.updatedAt == request.time;
+        }
+        allow get, list: if access();
+        // Guests may remember a newly entered store, but may never rename existing stores.
+        allow create: if access() && validStore();
+        allow update: if validId() && isOwner() && validStore();
+        allow delete: if validId() && isOwner();
+      }
       // Store aliases preserve original item records while unifying display/filter names.
       match /storeAliases/{aliasId} {
         function share() {

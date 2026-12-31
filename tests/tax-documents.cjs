@@ -76,6 +76,15 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,deleteField,writ
   await assertFails(setDoc(doc(anon,alias),{from:'Costko',to:'Fake',updatedAt:serverTimestamp()}));
   await assertFails(deleteDoc(doc(anon,alias)));
   await assertSucceeds(deleteDoc(doc(owner,alias)));
+  const saved=share+'/stores/store-publix';
+  await assertSucceeds(setDoc(doc(owner,saved),{name:'Publix',updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(doc(anon,saved)));
+  await assertSucceeds(setDoc(doc(anon,share+'/stores/store-aldi'),{name:'Aldi',updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(anon,saved),{name:'Changed',updatedAt:serverTimestamp()}));
+  await assertFails(deleteDoc(doc(anon,saved)));
+  await assertFails(setDoc(doc(anon,'groceryShares/'+unshared+'/stores/store-x'),{name:'X',updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(anon,share+'/stores/store-bad'),{name:'',updatedAt:serverTimestamp()}));
+  console.log('PASS shared store directory with owner-only rename and guest create/read');
   console.log('PASS Grocery archive batch, restore, protected history, guest edit/delete and owner-only store aliases');
   await assertFails(updateDoc(doc(other,share),{enabled:false,updatedAt:serverTimestamp()}));
   await assertSucceeds(updateDoc(doc(owner,item),{status:'done',updatedAt:serverTimestamp()}));
@@ -89,6 +98,8 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,deleteField,writ
   await assertFails(updateDoc(doc(anon,item),{quantity:'5',updatedAt:serverTimestamp()}));
   await assertFails(deleteDoc(doc(anon,item)));
   await assertFails(getDocs(collection(anon,share+'/storeAliases')));
+  await assertFails(getDocs(collection(anon,share+'/stores')));
+  await assertFails(setDoc(doc(anon,share+'/stores/store-blocked'),{name:'Blocked',updatedAt:serverTimestamp()}));
   await assertSucceeds(getDoc(doc(owner,item)));
   await assertSucceeds(updateDoc(doc(owner,share),{enabled:true,updatedAt:serverTimestamp()}));
   await assertSucceeds(getDoc(doc(anon,item)));
