@@ -144,3 +144,6 @@ test('Rideshare discount-only rule preserves legacy surges but rejects new rides
  vm.runInContext("localRevision=2;data={cards:[{name:'STALE'}]}",ctx);assert.equal(await vm.runInContext('saveCloud()',ctx),false);assert.equal(JSON.parse(current.payload).cards[0].name,'OTHER DEVICE');console.log('PASS conflicting dirty writer cannot overwrite newer revision');n++;
  console.log(n+' integrity regression tests passed.')
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Native date field regression audit; also renders in Chrome when available.
+require("./date-layout.cjs");
