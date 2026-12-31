@@ -36,6 +36,24 @@ function payments(s){return [...accountPayments(s).map((r,index)=>({r,index,acco
  ...(b.reimbursements?.[key]||[]).map((r,index)=>({b,key,m,r,index,kind:'member'})),
  ...(m.ownPayments||[]).map((r,index)=>({b,key,m,r,index,kind:'own'}))
 ])].sort((a,b)=>b.r.date.localeCompare(a.r.date))}
+// Billing months select charges; actual transaction dates select payments independently.
+function carrierEvents(s){
+ return (s.bills||[]).filter(isPhoneAccountBill).flatMap(b=>Object.entries(b.paid||{}).filter(([key,paid])=>paid).map(([key])=>({date:billCashDate(b,key),amount:cents(billCashAmount(b,key))}))).filter(r=>billDateValid(r.date));
+}
+function recordedMonths(s,asOf=today()){
+ return billMonths([...monthRows(s).map(x=>x.m.month),...payments(s).filter(x=>x.r.date<=asOf).map(x=>x.r.date.slice(0,7)),...carrierEvents(s).filter(r=>r.date<=asOf).map(r=>r.date.slice(0,7))]);
+}
+function periodSummary(s,months,asOf=today()){
+ const chosen=new Set(billMonths(months)),rows=monthRows(s).filter(x=>chosen.has(x.m.month));
+ const charges=rows.flatMap(({m})=>m.charges.map(r=>({...r,billMonth:m.month})));
+ const own=total(charges.filter(r=>r.personId===SELF)),net=rows.reduce((sum,x)=>sum+cents(x.m.total),0);
+ const inPeriod=d=>billDateValid(d)&&d<=asOf&&chosen.has(d.slice(0,7));
+ const receipts=payments(s).filter(x=>inPeriod(x.r.date));
+ const carrierPaid=carrierEvents(s).filter(r=>inPeriod(r.date)).reduce((sum,r)=>sum+r.amount,0);
+ const paid=rows.filter(({b,key})=>b.paid?.[key]).length;
+ const credits=rows.filter(({b,key,m})=>!b.paid?.[key]&&m.total<0&&billCarrierCashTarget(b,key)===0).length;
+ return {rows,charges,net,own,others:net-own,carrierPaid,received:receipts.filter(x=>x.kind!=='own').reduce((sum,x)=>sum+cents(x.r.amount),0),ownPaid:receipts.filter(x=>x.kind==='own').reduce((sum,x)=>sum+cents(x.r.amount),0),paid,credits,unpaid:rows.length-paid-credits,missing:chosen.size-rows.length};
+}
 function matchingPayment(s,ref){return payments(s).find(x=>ref.account?x.account&&x.r.id===ref.r.id:!x.account&&x.b.id===ref.b.id&&x.key===ref.key&&x.index===ref.index&&x.kind===ref.kind);}
 function removePayment(s,ref){
  const x=ref&&matchingPayment(s,ref);if(!x)throw Error('Payment no longer exists.');
@@ -206,11 +224,11 @@ function report(s,opts,from,to,months,now){
  const balances=members(s,cutoff).filter(r=>(!filter||r.id===filter)&&(!pids||pids.has(r.id)));
  return {rows,receipts,ownPayments,balances,chosen:[filter?name(s,filter):'',line?config(s).lines.find(l=>l.id===line)?.label:''].filter(Boolean).join(' / ')};
 }
-window.phoneLines={config,settings,people,name,ownerAt,lineDeviceName,saveBillingSettings,saveLine,allocateShared,billDetailCharges,billDetailDraft,monthRows,byMonth,linked,members,payments,validate,recordMonth,removeMonth,savePayment,saveAccountPayment,migratePayments,removePayment,deviceProjection,report,total};
+window.phoneLines={config,settings,people,name,ownerAt,lineDeviceName,saveBillingSettings,saveLine,allocateShared,billDetailCharges,billDetailDraft,monthRows,byMonth,linked,members,payments,validate,recordMonth,removeMonth,savePayment,saveAccountPayment,migratePayments,removePayment,deviceProjection,periodSummary,recordedMonths,report,total};
 if(typeof document==='undefined')return;
 const root=document.getElementById('phone'),tx=document.getElementById('phoneTransactionHost'),dialog=document.getElementById('phoneEditor');
 if(!root||!tx||!dialog)return;
-let month=monthNow(),txMonth='';
+let month=monthNow(),phoneMonths=[month],txMonth='';
 const q=(s,r=document)=>r.querySelector(s), e=esc, mny=money;
 const btn=(label,action,id='',cls='secondary')=>'<button type="button" class="'+cls+'" data-phone-action="'+action+'" data-id="'+e(id)+'">'+e(label)+'</button>';
 const section=(id,title,html,open)=>'<details data-phone-section="'+id+'"'+(open.has(id)?' open':'')+'><summary>'+e(title)+'</summary><div class="phone-body">'+html+'</div></details>';
@@ -413,23 +431,30 @@ function editPayment(ref){
  if(form){dialog.classList.add('phone-payment-dialog');form.elements.person.required=true;q('button[type=submit]',dialog).textContent='Save payment';}
 }
 // Native disclosures keep the list compact and preserve each payer's existing line breakdown.
-function responsibilityRows(breakdown,month,openPayers){
- return breakdown.map(({p,rows})=>'<details class="phone-person phone-payer" data-phone-payer="'+e(p.id)+'" data-phone-payer-month="'+e(month)+'"'+(openPayers.has(p.id)?' open':'')+'><summary><strong>'+e(p.name)+'</strong><strong class="phone-payer-total">'+mny(dollars(total(rows)))+'</strong><span class="phone-payer-chevron" aria-hidden="true"></span></summary><div class="phone-payer-lines">'+rows.map(r=>'<div class="phone-between phone-line-row"><span>'+e(r.lineName)+' <small>'+fields.filter(k=>r[k]).map(k=>e(k)+' '+mny(r[k])).join(' · ')+'</small></span><strong>'+mny(dollars(total([r])))+'</strong></div>').join('')+'</div></details>').join('');
+function responsibilityRows(breakdown,month,openPayers,multiple=false){
+ return breakdown.map(({p,rows})=>'<details class="phone-person phone-payer" data-phone-payer="'+e(p.id)+'" data-phone-payer-month="'+e(month)+'"'+(openPayers.has(p.id)?' open':'')+'><summary><strong>'+e(p.name)+'</strong><strong class="phone-payer-total">'+mny(dollars(total(rows)))+'</strong><span class="phone-payer-chevron" aria-hidden="true"></span></summary><div class="phone-payer-lines">'+rows.map(r=>'<div class="phone-between phone-line-row"><span>'+(multiple?'<small class="phone-charge-month">'+e(billMonthLabel(r.billMonth,true))+'</small>':'')+e(r.lineName)+' <small>'+fields.filter(k=>r[k]).map(k=>e(k)+' '+mny(r[k])).join(' · ')+'</small></span><strong>'+mny(dollars(total([r])))+'</strong></div>').join('')+'</div></details>').join('');
+}
+function outstandingBalanceRow(r){
+ return '<div class="phone-person phone-balance-row"><strong class="phone-balance-name">'+e(r.name)+(r.id===SELF?' (me)':'')+'</strong><strong class="phone-balance-value">'+e(r.balance<0?'Credit '+mny(dollars(-r.balance)):mny(dollars(r.balance)))+'</strong><small class="phone-balance-info"><span><span>Responsibility</span> <span>'+mny(dollars(r.charged))+'</span></span><span><span>'+(r.id===SELF?'My payments':'Received')+'</span> <span>'+mny(dollars(r.received))+'</span></span></small></div>';
 }
 function renderPhone(){
  const host=q('#phoneContent');if(!host||!root.classList.contains('active'))return;
  const open=new Set([...host.querySelectorAll('[data-phone-section][open]')].map(d=>d.dataset.phoneSection));
- const openPayers=new Set([...host.querySelectorAll('[data-phone-payer][open]')].filter(d=>d.dataset.phonePayerMonth===month).map(d=>d.dataset.phonePayer));
- const x=byMonth(data,month),cfg=config(data),st=settings(data),paid=!!x?.b.paid?.[x.key],locked=paid&&!x.m.unlocked;
- q('#phoneMonth').value=month;
- const breakdown=x?people(data).map(p=>({p,rows:x.m.charges.filter(r=>r.personId===p.id)})).filter(v=>v.rows.length):[];
+ const selected=phoneMonths??recordedMonths(data),single=phoneMonths?.length===1,periodKey=selected.join(','),summary=periodSummary(data,selected);
+ const openPayers=new Set([...host.querySelectorAll('[data-phone-payer][open]')].filter(d=>d.dataset.phonePayerMonth===periodKey).map(d=>d.dataset.phonePayer));
+ const x=single?byMonth(data,month):null,cfg=config(data),st=settings(data),paid=!!x?.b.paid?.[x.key],locked=paid&&!x.m.unlocked;
+ const picker=q('#phoneMonth');picker.textContent=phoneMonths===null?'All months':single?billMonthLabel(month):selected.length+' months selected';picker.title=phoneMonths===null?'All recorded months':selected.map(m=>billMonthLabel(m,true)).join(', ');
+ q('#phonePrev').disabled=!single||month==='1000-01';q('#phoneNext').disabled=!single||month==='9999-12';
+ const breakdown=people(data).map(p=>({p,rows:summary.charges.filter(r=>r.personId===p.id)})).filter(v=>v.rows.length);
  const owing=members(data,today()),unassigned=payments(data).filter(v=>!v.r.phonePersonId).reduce((s,v)=>s+cents(v.r.amount),0);
- const own=x?dollars(total(x.m.charges.filter(r=>r.personId===SELF))):0,full=x?.m.total||0,creditMonth=!!x&&full<0,statement=x?.m.detail?.statementTotal??full;
- const metrics='<div class="phone-metrics">'+[['Carrier statement',x?mny(statement):'—'],['My responsibility',x?mny(own):'—'],['Others’ responsibility',x?mny(full-own):'—'],['Carrier status',x?(paid?(creditMonth&&billCashAmount(x.b,x.key)!==billCarrierCashTarget(x.b,x.key)?'Check payment':'Paid'):creditMonth&&billCarrierCashTarget(x.b,x.key)===0?'Credit month':'Unpaid'):'Not entered']].map(([k,v])=>'<div><small>'+e(k)+'</small><strong>'+e(v)+'</strong></div>').join('')+'</div>';
- host.innerHTML=metrics+'<div class="phone-actions">'+(!x?btn('Add monthly bill','bill','','primary'):locked?btn('Unlock responsibilities','unlock'):btn('Edit bill','bill','','primary'))+(paid&&!locked?btn('Lock responsibilities','relock'):'')+(x&&!paid?btn('Delete bill','delete','','danger'):'')+(x?btn('Carrier payment in Bills','bills'):'')+'</div>'+
+ const full=x?.m.total||0,creditMonth=!!x&&full<0,statement=x?.m.detail?.statementTotal??full;
+ const status=single?(x?(paid?(creditMonth&&billCashAmount(x.b,x.key)!==billCarrierCashTarget(x.b,x.key)?'Check payment':'Paid'):creditMonth&&billCarrierCashTarget(x.b,x.key)===0?'Credit month':'Unpaid'):'Not entered'):([summary.paid?summary.paid+' paid':'',summary.credits?summary.credits+' credit':'',summary.unpaid?summary.unpaid+' unpaid':'',summary.missing?summary.missing+' not entered':''].filter(Boolean).join(' · ')||'Not entered');
+ const metrics='<div class="phone-metrics">'+[[single?'Carrier statement':'Net new charges',single?(x?mny(statement):'—'):mny(dollars(summary.net))],['My responsibility',single&&!x?'—':mny(dollars(summary.own))],['Others’ responsibility',single&&!x?'—':mny(dollars(summary.others))],['Carrier status',status],['Paid to carrier',mny(dollars(summary.carrierPaid))],['Payments received',mny(dollars(summary.received))],['My recorded payments',mny(dollars(summary.ownPaid))]].map(([k,v])=>'<div><small>'+e(k)+'</small><strong>'+e(v)+'</strong></div>').join('')+'</div>';
+ const actions=single?'<div class="phone-actions">'+(!x?btn('Add monthly bill','bill','','primary'):locked?btn('Unlock responsibilities','unlock'):btn('Edit bill','bill','','primary'))+(paid&&!locked?btn('Lock responsibilities','relock'):'')+(x&&!paid?btn('Delete bill','delete','','danger'):'')+(x?btn('Carrier payment in Bills','bills'):'')+'</div>':'<p class="muted">Charges use billing months; payments use actual payment dates. Select one month to add or edit its bill.</p>';
+ host.innerHTML=metrics+actions+
  (creditMonth&&billFullAmount(x.b,x.key)===0?'<p class="muted">Net credit month. Record the actual carrier statement payment in Bills without allocating prior charges again. Earlier carrier bills remain separate.</p>':'')+
- section('charges','Monthly responsibilities',x?responsibilityRows(breakdown,month,openPayers):'<p>No bill entered for this month.</p>',open)+
- section('balances','Current outstanding balances',owing.filter(r=>r.balance!==0||cfg.lines.some(l=>ownerAt(l,today())===r.id)).map(r=>'<div class="phone-between phone-person"><span><strong>'+e(r.name)+(r.id===SELF?' (me)':'')+'</strong><small class="muted">Responsibility '+mny(dollars(r.charged))+(r.id===SELF?' · My payments ':' · Received ')+mny(dollars(r.received))+'</small></span><strong>'+e(r.balance<0?'Credit '+mny(dollars(-r.balance)):mny(dollars(r.balance)))+'</strong></div>').join('')+(unassigned?'<p class="muted">'+mny(dollars(unassigned))+' of existing reimbursements need a member assigned in Transactions.</p>':'')+btn('View phone payments in Transactions','transactions'),open)+
+ section('charges',single?'Monthly responsibilities':'Responsibilities for selected months',breakdown.length?responsibilityRows(breakdown,periodKey,openPayers,!single):'<p>No bills entered for the selected months.</p>',open)+
+ section('balances','Current outstanding balances',owing.filter(r=>r.balance!==0||cfg.lines.some(l=>ownerAt(l,today())===r.id)).map(outstandingBalanceRow).join('')+(unassigned?'<p class="muted">'+mny(dollars(unassigned))+' of existing reimbursements need a member assigned in Transactions.</p>':'')+btn('View phone payments in Transactions','transactions'),open)+
  section('manage','Manage people & phone lines','<div class="phone-actions">'+btn('Add person','person')+btn('Add phone line','line','','primary')+'</div>'+people(data).map(p=>'<div class="phone-between"><span>'+e(p.name)+'</span>'+btn('Edit','person',p.id)+'</div>').join('')+cfg.lines.map(l=>{const owner=ownerAt(l,today()),d=l.device,p=d?deviceProjection(d):null;return '<div class="phone-person"><div class="phone-between"><div><strong>'+e(l.label)+'</strong><small>User: '+e(l.userName||'Not entered')+'</small><small>Device: '+e(lineDeviceName(l)||'Not entered')+'</small><small>Responsible for payment: '+e(owner?name(data,owner):'Inactive')+'</small>'+(l.note?'<small>Note: '+e(l.note)+'</small>':'')+'</div>'+btn('Edit line','line',l.id)+'</div><details><summary>Payment responsibility history</summary>'+l.assignments.map(a=>'<div class="phone-between"><span>'+e(a.date)+'</span><span>'+e(a.personId?name(data,a.personId):'Inactive')+'</span></div>').join('')+'</details>'+(p?'<div class="phone-device"><strong>'+e(d.name)+'</strong><small>Est. remaining '+mny(p.balance)+' · '+p.left+' installments'+(p.left?' · '+mny(p.net)+'/month after credit · Expected payoff '+e(p.payoff):p.balance?' · Verify remaining amount':' · Scheduled payoff complete')+'</small></div>':'')+btn(d?'Edit device financing':'Add device financing','device',l.id)+(d?btn('Remove financing','device-remove',l.id,'danger'):'')+'</div>'}).join(''),open)+
  section('settings','Billing settings','<div class="phone-between"><span>Bill name</span><strong>'+e(st.billName)+'</strong></div><div class="phone-between"><span>Carrier</span><strong>'+e(st.carrier)+'</strong></div><div class="phone-between"><span>Usual due day</span><strong>'+st.dueDay+'</strong></div>'+btn('Edit billing settings','settings'),open);
 }
@@ -441,7 +466,7 @@ function renderTx(){
 }
 function action(ev){
  const b=ev.target.closest('[data-phone-action]');if(!b||!active())return;const id=b.dataset.id,x=byMonth(data,month);
- try{switch(b.dataset.phoneAction){
+ try{if(['bill','unlock','relock','delete','bills'].includes(b.dataset.phoneAction)&&phoneMonths?.length!==1)return;switch(b.dataset.phoneAction){
   case 'person':editPerson(id);break;case 'line':editLine(id);break;case 'device':editDevice(id);break;
   case 'device-remove':if(confirm('Remove the current financing details? Historical bills stay unchanged.'))commit(s=>{delete ensure(s).lines.find(l=>l.id===id).device});break;
   case 'settings':editSettings();break;case 'bill':editBill();break;
@@ -454,14 +479,14 @@ function action(ev){
  }}catch(err){alert(err.message)}
 }
 root.addEventListener('click',action);tx.addEventListener('click',action);
-q('#phoneMonth').onchange=ev=>{if(validMonth(ev.target.value)){month=ev.target.value;renderPhone()}};
+q('#phoneMonth').onclick=()=>openBillMonths({months:phoneMonths??recordedMonths(data),allowAll:true,allLabel:'All recorded months',onApply:months=>{phoneMonths=months;if(months?.length===1)month=months[0];renderPhone()}});
 q('#phonePrev').onclick=()=>shift(-1);q('#phoneNext').onclick=()=>shift(1);
-function shift(n){const d=new Date(+month.slice(0,4),+month.slice(5)-1+n,1,12);month=billISO(d).slice(0,7);renderPhone()}
+function shift(n){if(phoneMonths?.length!==1)return;const d=new Date(+month.slice(0,4),+month.slice(5)-1+n,1,12),next=billISO(d).slice(0,7);if(!validMonth(next))return;month=next;phoneMonths=[month];renderPhone()}
 dialog.querySelectorAll('[data-phone-close]').forEach(b=>b.onclick=()=>dialog.close());
 document.querySelector('[data-tab="phone"]').addEventListener('click',renderPhone);
 document.querySelector('[data-tab="transactions"]').addEventListener('click',renderTx);
 window.renderPhoneLines=()=>{renderPhone();renderTx()};
-window.openPhoneMonth=(b,key)=>{const m=b.phoneMonths?.[key]?.month;if(m)month=m;move('phone');renderPhone()};
+window.openPhoneMonth=(b,key)=>{const m=b.phoneMonths?.[key]?.month;if(m){month=m;phoneMonths=[m]}move('phone');renderPhone()};
 window.openPhonePayments=()=>{move('transactions');renderTx();requestAnimationFrame(()=>{if(document.getElementById('transactions').classList.contains('active'))q('details',tx).open=true})};
 new MutationObserver(()=>{if(!active()&&dialog.open)dialog.close()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
 })();

@@ -47,16 +47,16 @@ const d=p.deviceProjection({name:'Phone',start:'2026-01',term:24,price:1200,inst
 p.validate(state);
 console.log('PASS linked carrier bills, exact responsibility splits, paid locks, unlock correction, member credit and partial payments, historical owners, inactive lines, no duplicate cash, existing reimbursement assignment, statement snapshots and financing');
 
-// Header layout: preserve native month input and independent compact controls.
+// Header layout: shared multi-month picker and independent compact controls.
 const html=fs.readFileSync('index.html','utf8');
-assert.match(html,/<div class="phone-month"><label for="phoneMonth">Billing month<\/label><button[^>]*id="phonePrev"[^>]*>[^<]*<\/button><div class="phone-month-field"><input id="phoneMonth" type="month"[^>]*><\/div><button[^>]*id="phoneNext"/);
+assert.match(html,/<div class="phone-month"><label for="phoneMonth">Billing months<\/label><button[^>]*id="phonePrev"[^>]*>[^<]*<\/button><div class="phone-month-field"><button id="phoneMonth" type="button"[^>]*><\/button><\/div><button[^>]*id="phoneNext"/);
 assert.match(html,/#phone \.phone-month\{[^}]*grid-template-columns:44px minmax\(0,1fr\) 44px!important/);
 assert.match(html,/#phone \.phone-month>button\{[^}]*min-width:0!important;max-width:44px!important/);
 assert.match(html,/#phone #phoneMonth\{[^}]*width:100%!important;min-width:0!important;max-width:100%!important/);
 assert.match(html,/@media\(max-width:700px\)\{\s*html body #phone \.phone-head\{grid-template-columns:minmax\(0,1fr\)!important/);
 assert.match(html,/#phone \.phone-month-field\{[^}]*height:44px!important;min-height:44px!important;max-height:44px!important;[^}]*overflow:hidden!important/);
-assert.match(html,/#phone #phoneMonth\{[^}]*appearance:none!important;position:absolute!important;inset:0!important;[^}]*height:100%!important;min-height:0!important;max-height:100%!important;[^}]*padding:0!important;border:0!important/);
-console.log('PASS responsive Phone Lines month picker layout and native-control containment safeguards');
+assert.match(html,/#phone #phoneMonth\{[^}]*height:44px!important;min-height:44px!important;max-height:44px!important/);
+console.log('PASS responsive Phone Lines month picker layout and multi-month button containment safeguards');
 
 // Shared editor controls: exercise the actual markup generators, including date and month types.
 const phoneSource=fs.readFileSync('phone.js','utf8');
@@ -343,7 +343,7 @@ assert.match(collapsed,/<div class="phone-payer-lines"><div class="phone-between
 const expanded=disclosureCtx.responsibilityRows(breakdown,'2026-12',new Set(['b']));
 assert.match(expanded,/data-phone-payer="b" data-phone-payer-month="2026-12" open>/);
 assert.match(expanded,/data-phone-payer="a" data-phone-payer-month="2026-12">/);
-assert.match(responsibilitySource,/filter\(d=>d\.dataset\.phonePayerMonth===month\)/);
+assert.match(responsibilitySource,/filter\(d=>d\.dataset\.phonePayerMonth===periodKey\)/);
 const phonePageRenderer=responsibilitySource.slice(responsibilitySource.indexOf('function renderPhone()'),responsibilitySource.indexOf('function renderTx()'));
 assert(!phonePageRenderer.includes("section('bill-details'"));
 assert(!phonePageRenderer.includes('x.m.detail.shared'));
@@ -370,3 +370,57 @@ assert.match(sameLayer,/@media\(max-width:370px\)\{html body #phoneEditor\.phone
 assert.equal((paymentLayout.match(/label\.phone-payment-note\{grid-template-rows:auto auto!important/g)||[]).length,1);
 assert.match(paymentLayout,/<dialog id="phoneEditor">[^]*?<form><div class="phone-editor-fields"><\/div><p class="phone-error" role="alert"><\/p><div class="phone-actions">/);
 console.log('PASS payment note grows in the correct CSS layer and footer remains in normal form flow');
+
+
+// Multi-month summary reconciles new charges and actual payments without re-counting carried balance.
+const periodLine=(id,personId,amount)=>({lineId:id,lineName:id,personId,ownerName:personId,service:0,device:0,insurance:0,taxes:0,adjustment:amount});
+const periodFixture={bills:[
+ {id:'oct',name:'Verizon Phone Family Plan',category:'personal',phoneCreated:true,paid:{'2026-10-20':true},cashPaidDates:{'2026-10-20':'2026-11-02'},cashPaidAmounts:{'2026-10-20':100},phoneMonths:{'2026-10-20':{month:'2026-10',total:100,charges:[periodLine('one','self',40),periodLine('two','a',60)],detail:{statementTotal:100}}}},
+ {id:'nov',name:'Verizon Phone Family Plan',category:'personal',phoneCreated:true,paid:{'2026-11-20':true},cashPaidDates:{'2026-11-20':'2026-12-01'},cashPaidAmounts:{'2026-11-20':220},phoneMonths:{'2026-11-20':{month:'2026-11',total:120,charges:[periodLine('one','self',50),periodLine('two','a',70)],detail:{statementTotal:220,previousBalance:100}}}},
+ {id:'dec',name:'Verizon Phone Family Plan',category:'personal',phoneCreated:true,paid:{},phoneMonths:{'2026-12-20':{month:'2026-12',total:80,charges:[periodLine('one','self',30),periodLine('two','a',50)]}}},
+ {id:'internet',name:'Verizon Home Internet',category:'personal',paid:{'2026-12-20':true},cashPaidDates:{'2026-12-20':'2026-12-20'},cashPaidAmounts:{'2026-12-20':99}},
+ ],phoneLines:{people:[{id:'a',name:'Alice'}],lines:[],settings:{carrier:'Verizon',selfName:'Me',dueDay:20},paymentRecords:[
+ {id:'r1',phonePersonId:'a',date:'2026-10-04',amount:10},
+ {id:'r2',phonePersonId:'a',date:'2026-12-12',amount:70,originalBillMonth:'2026-11'},
+ {id:'r3',phonePersonId:'self',date:'2026-12-20',amount:25},
+ {id:'r4',date:'2026-12-22',amount:5},
+ {id:'r5',phonePersonId:'a',date:'2026-12-31',amount:100},
+ {id:'r6',phonePersonId:'a',date:'2026-09-01',amount:15}
+ ]}};
+const untouched=JSON.stringify(periodFixture);
+let period=p.periodSummary(periodFixture,['2026-10','2026-12','2026-12'],'2026-12-30');
+assert.equal(period.net,18000);assert.equal(period.own,7000);assert.equal(period.others,11000);
+assert.equal(period.carrierPaid,22000);assert.equal(period.received,8500);assert.equal(period.ownPaid,2500);
+assert.equal(period.paid,1);assert.equal(period.unpaid,1);assert.equal(period.missing,0);
+assert.deepEqual(Array.from(period.charges,r=>r.billMonth),['2026-10','2026-10','2026-12','2026-12']);
+period=p.periodSummary(periodFixture,['2026-10','2026-11','2026-12'],'2026-12-30');
+assert.equal(period.net,30000);assert.equal(period.own,12000);assert.equal(period.others,18000);assert.equal(period.carrierPaid,32000);assert.equal(period.received,8500);
+assert.equal(period.paid,2);assert.equal(period.unpaid,1);
+assert.deepEqual(Array.from(p.recordedMonths(periodFixture,'2026-12-30')),['2026-09','2026-10','2026-11','2026-12']);
+assert.equal(p.periodSummary(periodFixture,['2026-09'],'2026-12-30').received,1500);
+assert.equal(p.periodSummary(periodFixture,['2026-09'],'2026-12-30').missing,1);
+assert.equal(JSON.stringify(periodFixture),untouched);
+assert.match(responsibilitySource,/openBillMonths\(\{months:phoneMonths\?\?recordedMonths\(data\),allowAll:true/);
+assert.match(responsibilitySource,/phoneMonths=\[m\]/);
+disclosureCtx.billMonthLabel=(m)=>m;const expandedPeriod=disclosureCtx.responsibilityRows([{p:{id:'a',name:'Alice'},rows:[{lineName:'Line A',billMonth:'2026-10',service:30},{lineName:'Line A',billMonth:'2026-12',service:20}]}],'2026-10,2026-12',new Set(['a']),true);
+assert.match(expandedPeriod,/phone-charge-month">2026-10/);
+assert.match(expandedPeriod,/phone-charge-month">2026-12/);
+assert.match(expandedPeriod,/phone-payer-total">\$50\.00/);
+console.log('PASS non-contiguous multi-month charges and dated payment totals, account-wide separation, prior balances, current cutoff and date-labelled responsibility details');
+
+
+// All balance rows share a single layout for zero, credit, own and unpaid amounts.
+disclosureCtx.SELF='self';
+const balancesMarkup=[
+ {id:'a',name:'Alice',charged:135146,received:135146,balance:0},
+ {id:'b',name:'Bob',charged:20937,received:28250,balance:-7313},
+ {id:'self',name:'Me',charged:68244,received:68244,balance:0},
+ {id:'c',name:'Carol',charged:10000,received:8000,balance:2000}
+].map(disclosureCtx.outstandingBalanceRow);
+assert(balancesMarkup.every(x=>/<div class="phone-person phone-balance-row"><strong class="phone-balance-name">[^]*?<\/strong><strong class="phone-balance-value">[^]*?<\/strong><small class="phone-balance-info">/.test(x)));
+assert.match(balancesMarkup[1],/Credit \$73\.13/);assert.match(balancesMarkup[2],/My payments/);
+assert.match(balancesMarkup[3],/\$20\.00/);
+assert.match(html,/#phoneContent \.phone-balance-row\{display:grid;grid-template-columns:minmax\(0,1fr\) max-content/);
+assert.match(html,/#phoneContent \.phone-balance-value\{text-align:right;white-space:nowrap/);
+assert.match(html,/#phoneContent \.phone-balance-info\{grid-column:1\/-1/);
+console.log('PASS identical balance card structure with right aligned credit, zero and positive values');
