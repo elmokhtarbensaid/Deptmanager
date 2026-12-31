@@ -48,7 +48,7 @@ test('Date-range validation and empty ranges',()=>{
  const m=model('business','2025-01-01','2025-12-31');assert.equal(m.totals.due,0);assert.equal(m.monthly.length,12);
 });
 test('All categories are reportable and report section filters work',()=>{
- for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['business','personal','bills'].includes(type)?0:type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
+ for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['business','personal','bills','creditCards'].includes(type)?0:type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
 });
 test('Shared details are conditional in all statement sections and PDF text',()=>{
  const noShared=report=>{const text=JSON.stringify(report);assert(!/your share|own bills|own due|unpaid own|full amount|full paid|reimburse|net outflow|net bill outflow|shared bill/i.test(text));};
@@ -158,7 +158,7 @@ test('All statement entry points are centralized and all inline scripts compile'
  for(const obsolete of ['statementDialog','id="statementPreview"','report-print','window.print'])assert(!html.includes(obsolete),obsolete);
  for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(match[2].trim())new vm.Script(match[2]);
  assert.equal((html.match(/id="settings-account-controls-v189"/g)||[]).length,1);
- const statementMenu=html.split('id="financeStatementType"')[1].split('</select>')[0];for(const kind of Object.keys(api.visibleTypes))assert(statementMenu.includes('<option value="'+kind+'">'+api.visibleTypes[kind]+'</option>'));assert(!statementMenu.includes('Business bills'));assert(!statementMenu.includes('Personal bills'));assert(!statementMenu.includes('All bills'));
+ const statementMenu=html.split('id="financeStatementType"')[1].split('</select>')[0];for(const kind of Object.keys(api.visibleTypes))assert(statementMenu.includes('<option value="'+kind+'">'+api.visibleTypes[kind].replace(/&/g,'&amp;')+'</option>'));assert(!statementMenu.includes('Business bills'));assert(!statementMenu.includes('Personal bills'));assert(!statementMenu.includes('All bills'));for(const old of ['Credit card balances','Credit card payments','Detailed card transactions','Income received','Savings contributions'])assert(!statementMenu.includes(old));
  assert(html.includes('id="financeStatementCard"'));assert(html.includes('id="billMonthsEvery"'));assert(fs.readFileSync('app6.js','utf8').includes("allLabel:'All recorded dates'"));assert(!html.includes('id="financeStatementPeriod"'));assert(!html.includes('id="financeStatementMonthsSummary"'));assert.match(html,/id="financeStatementType" class="secondary multi-filter-button"/);
 });
 test('Settings cards preserve all controls, theme persistence and account actions',()=>{
@@ -1198,4 +1198,25 @@ test('Merged Bills statement selects all, a category, or individual bills withou
  const pages=api.paginate(r);assert(api.buildPdf(pages).length>1000);
  if(process.env.MERGED_TEST_PDF)fs.writeFileSync(process.env.MERGED_TEST_PDF,api.buildPdf(pages));
  assert.equal(JSON.stringify(ctx.data),baseline);
+});
+
+test('Combined Credit cards statement preserves balances, payments, and all transaction details without duplicate payment rows',()=>{
+ const state={cards:[{id:'a',name:'Visa',issuer:'Bank',startingBalance:1000,creditLimit:2000,dueDay:15,transactions:[{id:'0',date:'2026-11-24',type:'purchase',amount:20},{id:'1',date:'2026-12-01',type:'payment',amount:150,description:'Payment note'},{id:'2',date:'2026-12-02',type:'purchase',amount:80,description:'Purchase note'},{id:'3',date:'2026-12-03',type:'credit',amount:10},{id:'4',date:'2027-01-02',type:'payment',amount:100}]},{id:'b',name:'Other',startingBalance:100,transactions:[{id:'5',date:'2026-12-10',type:'payment',amount:25}]}]};
+ const before=JSON.stringify(state),opts={type:'creditCards',months:['2026-12'],cardIds:['a']},m=api.collect(state,opts,now);
+ assert.equal(m.cardBalances.length,1);assert.equal(m.cardBalances[0].amount,84000);assert.equal(m.payments.length,1);assert.equal(m.payments[0].amount,15000);assert.equal(m.transactions.length,3);assert.equal(m.transactions[0].balanceAfter,87000);
+ const r=api.buildReport(m);assert.equal(r.title,'Credit Cards Statement');assert(r.sections.some(s=>s.title==='Credit card balances'));assert(r.sections.some(s=>s.title==='Payment totals by card'));assert(r.sections.some(s=>s.title==='Visa - transaction history'));assert(!r.sections.some(s=>s.title==='Credit card payment history'));assert.equal(JSON.stringify(r).split('Payment note').length,2);
+ const paymentsOnly=api.buildReport(m,['payments']);assert(paymentsOnly.sections.some(s=>s.title==='Credit card payment history'));assert(!paymentsOnly.sections.some(s=>s.title==='Credit card balances'));
+ const balanceOnly=api.buildReport(m,['cardBalances']);assert(balanceOnly.sections.some(s=>s.title==='Credit card balances'));assert(!JSON.stringify(balanceOnly).includes('Payment note'));
+ const detailsOnly=api.buildReport(m,['cardTransactions']);assert(detailsOnly.sections.some(s=>s.title==='Visa - transaction history'));assert(!detailsOnly.sections.some(s=>s.title==='Payment totals by card'));
+ const pages=api.paginate(r);assert(api.buildPdf(pages).length>1000);assert.equal(JSON.stringify(state),before);
+ if(process.env.CARDS_TEST_PDF)fs.writeFileSync(process.env.CARDS_TEST_PDF,api.buildPdf(pages));
+});
+
+test('Income and savings statement preserves distinct totals and optional histories',()=>{
+ const m=model('incomeSavings'),income=model('income'),savings=model('savings');
+ assert.equal(m.totals.income,income.totals.income);assert.equal(m.totals.savings,savings.totals.savings);assert.equal(m.totals.due,0);assert.equal(m.totals.debt,0);
+ const r=api.buildReport(m);assert.equal(r.title,'Income & savings');assert(r.sections.some(s=>s.title==='Income history'));assert(r.sections.some(s=>s.title==='Savings contribution history'));assert(r.sections.find(s=>s.title==='Monthly recorded activity').headers.includes('Savings contributions'));
+ const charts=api.buildReport(m,['charts']);assert.equal(charts.sections.filter(s=>s.kind==='chart').length,2);
+ assert(!api.buildReport(m,['incomeDetail']).sections.some(s=>s.title==='Savings contribution history'));assert(!api.buildReport(m,['payments']).sections.some(s=>s.title==='Income history'));
+ assert(api.buildPdf(api.paginate(r)).length>1000);assert.equal(JSON.stringify(ctx.data),baseline);
 });
