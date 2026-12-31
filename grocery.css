@@ -67,3 +67,27 @@ body.grocery-guest{margin:0;background:#e7effa;color:#172b3d;font:16px/1.45 syst
 .grocery-install-tools label{display:grid;gap:5px}
 .grocery-install-tools input{font:16px system-ui;width:100%;box-sizing:border-box;padding:9px;border:1px solid #b5c9df;border-radius:8px;min-height:44px}
 .grocery-install-tools [hidden]{display:none!important}
+/* Selected completed items and dated archive history. */
+#groceryApp .grocery-archive-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border:1px solid var(--grocery-border);border-radius:10px;background:var(--grocery-bg)}
+#groceryApp .grocery-archive-tools label{display:flex!important;align-items:center;gap:8px}
+#groceryApp :is([data-done-check],[data-select-all-done]){appearance:auto!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;margin:0!important;padding:0!important;flex:none;accent-color:var(--dm-accent,#195bb6)}
+#groceryApp .grocery-archive{border:1px solid var(--grocery-border);border-radius:12px;margin:14px 0 0;overflow:hidden}
+#groceryApp .grocery-archive>summary{cursor:pointer;padding:13px 14px;background:var(--grocery-bg);font-weight:700;list-style:revert}
+#groceryApp .grocery-archive>summary span{font-weight:400;font-size:13px;color:var(--grocery-muted)}
+#groceryApp [data-archive-lists]{padding:10px}
+#groceryApp .grocery-archive-batch{border:1px solid var(--grocery-border);border-radius:9px;margin:0 0 8px;overflow:hidden}
+#groceryApp .grocery-archive-batch:last-child{margin-bottom:0}
+#groceryApp .grocery-archive-batch>summary{cursor:pointer;padding:10px 12px;background:var(--grocery-bg);font-weight:650}
+#groceryApp .grocery-archive-size{float:right;color:var(--grocery-muted);font-size:12px;font-weight:400;margin-left:8px}
+#groceryApp .grocery-item[data-status=archived] .grocery-item-title strong{opacity:.9}
+#groceryApp .grocery-item-actions .delete{color:#9e3333!important;background:#f9dfdd!important;border:1px solid #e8bdb9!important}
+#groceryApp [data-merge-form]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;padding:12px}
+#groceryApp .grocery-alias-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--grocery-border)}
+#groceryApp .grocery-alias-row span{overflow-wrap:anywhere;min-width:0}
+#groceryApp [data-new-store-wrap]{grid-column:1/-1}
+@media(max-width:520px){
+ #groceryApp .grocery-item:has([data-done-check]){display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px}
+ #groceryApp .grocery-item:has([data-done-check]) .grocery-item-actions{grid-column:2;justify-self:stretch}
+ #groceryApp [data-merge-form]{grid-template-columns:1fr}
+ #groceryApp .grocery-archive-batch>summary{overflow-wrap:anywhere}
+}

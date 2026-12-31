@@ -103,11 +103,61 @@ service cloud.firestore {
         }
         allow get, list: if access();
         allow create: if access() && validNew();
-        allow update: if validId() && isOwner()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
-          && request.resource.data.status in ['pending','done','not_found']
-          && request.resource.data.updatedAt == request.time;
-        allow delete: if false;
+        function activeItem() {
+          return resource.data.status in ['pending','done','not_found'];
+        }
+        function validFields() {
+          let d = request.resource.data;
+          return d.name is string && d.name.size() > 0 && d.name.size() <= 100
+            && d.quantity is string && d.quantity.size() > 0 && d.quantity.size() <= 40
+            && d.store is string && d.store.size() <= 100 && d.urgent is bool;
+        }
+        function ordinaryStatus() {
+          return activeItem() && request.resource.data.status in ['pending','done','not_found']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']);
+        }
+        function archiveDone() {
+          let d = request.resource.data;
+          return resource.data.status == 'done' && d.status == 'archived'
+            && d.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','archiveId','archivedAt'])
+            && d.archiveId is string && d.archiveId.matches('^[a-f0-9]{32}$')
+            && d.archivedAt == request.time;
+        }
+        function restoreDone() {
+          let d = request.resource.data;
+          return resource.data.status == 'archived' && d.status == 'done'
+            && d.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','archiveId','archivedAt'])
+            && !d.keys().hasAny(['archiveId','archivedAt']);
+        }
+        function editActive() {
+          return activeItem() && validFields()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','quantity','store','urgent','updatedAt']);
+        }
+        // The capability allows editing and deleting active items, not archived history or status.
+        allow update: if validId() && request.resource.data.updatedAt == request.time
+          && ((isOwner() && (ordinaryStatus() || archiveDone() || restoreDone()))
+            || (access() && editActive()));
+        allow delete: if access() && activeItem();
+      }
+      // Store aliases preserve original item records while unifying display/filter names.
+      match /storeAliases/{aliasId} {
+        function share() {
+          return get(/databases/$(database)/documents/groceryShares/$(shareId));
+        }
+        function isOwner() {
+          return request.auth != null && request.auth.uid == share().data.owner;
+        }
+        function validAlias() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['from','to','updatedAt'])
+            && d.keys().hasAll(['from','to','updatedAt'])
+            && d.from is string && d.from.size() > 0 && d.from.size() <= 100
+            && d.to is string && d.to.size() > 0 && d.to.size() <= 100
+            && d.from != d.to && d.updatedAt == request.time;
+        }
+        allow get, list: if validId() && (isOwner() || share().data.enabled == true);
+        allow create, update: if validId() && isOwner() && validAlias();
+        allow delete: if validId() && isOwner();
       }
     }
   }

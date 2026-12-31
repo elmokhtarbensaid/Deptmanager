@@ -9,7 +9,25 @@ const TOKEN=/^[a-f0-9]{64}$/;
 const statuses={pending:'To buy',done:'Done',not_found:'Not found'};
 const storesLabel='Any store';
 let api,db,uid,token='',items=[],active=false,ready=false,online=false,pending=false,unsubPointer,unsubShare,unsubItems,generation=0,listGeneration=0;
-let filter=guest?'all':'pending',storeFilter='';
+let filter=guest?'all':'pending',storeFilter='',editId='',aliases=[],unsubAliases;
+const selectedDone=new Set(),openBatches=new Set();
+const NEW_STORE='__new_store__';
+const regular=i=>['pending','done','not_found'].includes(i.status);
+const storeKey=v=>String(v||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+function canonicalStore(value){
+ const original=String(value||'').trim().replace(/\s+/g,' ');if(!original)return '';
+ let result=original,seen=new Set();
+ for(let i=0;i<=aliases.length;i++){const key=storeKey(result);if(seen.has(key))break;seen.add(key);const alias=aliases.find(a=>storeKey(a.from)===key);if(!alias)break;result=alias.to}
+ return result;
+}
+function storeNames(){
+ const names=new Map();for(const value of [...items.map(i=>i.store),...aliases.map(a=>a.to)]){const name=canonicalStore(value),key=storeKey(name);if(key&&!names.has(key))names.set(key,name)}
+ return [...names.values()].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+}
+function itemStore(i){const name=canonicalStore(i.store);return storeNames().find(n=>storeKey(n)===storeKey(name))||name||storesLabel}
+function storeMatches(i){return !storeFilter||storeKey(itemStore(i))===storeKey(storeFilter)}
+function archiveDate(v){const ms=typeof v?.toMillis==='function'?v.toMillis():typeof v==='number'?v:0;return Number.isFinite(ms)?ms:0}
+function dateLabel(value){const ms=archiveDate(value);return ms?new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'Archiving…'}
 const text=(el,value)=>{el.textContent=value;return el};
 const elem=(tag,value,cls)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e};
 const select=(sel)=>root.querySelector(sel);
@@ -21,52 +39,103 @@ root.innerHTML=`<div class="grocery-heading"><h2><span class="page-title-icon" a
 ${guest?'':'<div class="grocery-share" data-grocery-share hidden><div><strong>Shared shopping list</strong><small data-grocery-share-status>Share a private link with your wife. No finance access.</small></div><div class="grocery-share-actions"><button type="button" class="secondary" data-grocery-copy>Copy link</button><button type="button" class="secondary" data-grocery-toggle>Pause link</button></div></div><div data-grocery-setup hidden class="grocery-setup"><p>Create a private grocery link that works on your wife’s phone. Anyone who has the link can add and view grocery items, but cannot access your finances.</p><button type="button" class="primary" data-grocery-create>Create grocery link</button></div>'}
 <div data-grocery-content hidden>
   <div class="grocery-counts" aria-label="List summary"><div><small>To buy</small><strong data-count="pending">0</strong></div><div><small>Urgent</small><strong data-count="urgent">0</strong></div><div><small>Done</small><strong data-count="done">0</strong></div><div><small>Not found</small><strong data-count="not_found">0</strong></div></div>
-  <form data-grocery-form class="grocery-add"><h3>Add item</h3><div class="grocery-fields"><label>Item<input name="name" required maxlength="100" placeholder="e.g. Milk" autocomplete="off"></label><label>Quantity<input name="quantity" required maxlength="40" value="1" placeholder="e.g. 2 bottles"></label><label>Store<input name="store" maxlength="100" list="groceryStores" placeholder="Any store" autocomplete="off"><datalist id="groceryStores"></datalist></label><label class="grocery-urgent"><input name="urgent" type="checkbox">Urgent</label><button class="primary" data-grocery-add type="submit">+ Add item</button></div></form>
+  <form data-grocery-form class="grocery-add"><h3 data-grocery-form-title>Add item</h3><div class="grocery-fields"><label>Item<input name="name" required maxlength="100" placeholder="e.g. Milk" autocomplete="off"></label><label>Quantity<input name="quantity" required maxlength="40" value="1" placeholder="e.g. 2 bottles"></label><label>Store<select name="store" data-grocery-store-choice><option value="">Any store</option><option value="__new_store__">+ Add new store</option></select></label><label data-new-store-wrap hidden>New store name<input name="newStore" maxlength="100" placeholder="e.g. Costco" autocomplete="off"></label><label class="grocery-urgent"><input name="urgent" type="checkbox">Urgent</label><button class="primary" data-grocery-add type="submit">+ Add item</button><button class="secondary" data-cancel-edit type="button" hidden>Cancel edit</button></div></form>
   <div class="grocery-list-head"><h3>Shopping list</h3><label class="grocery-store-filter">Store <select data-grocery-store><option value="">All stores</option></select></label></div>
   <div class="grocery-filters" aria-label="Filter items">${[['all','All'],...Object.entries(statuses)].map(([key,label])=>`<button class="secondary" data-filter="${key}" type="button" aria-pressed="${filter===key}">${label}</button>`).join('')}</div>
+  ${guest?'':'<div class="grocery-archive-tools" data-archive-tools hidden><label><input type="checkbox" data-select-all-done> Select all shown</label><button class="primary" type="button" data-archive-selected>Archive selected (0)</button></div>'}
   <div data-grocery-items class="grocery-items"></div>
+  <details class="grocery-archive" data-archive><summary>Archive <span data-archive-count></span></summary><div data-archive-lists></div></details>
+  ${guest?'':'<details class="grocery-archive grocery-merge"><summary>Manage store names</summary><form data-merge-form><label>Merge store<select name="from" required></select></label><label>Into correct store<select name="to" required></select></label><button type="submit" class="primary">Merge stores</button></form><div data-alias-list></div></details>'}
 </div><p class="grocery-message" role="status" aria-live="polite" data-grocery-message></p><button type="button" class="secondary" data-grocery-retry hidden>Retry connection</button>`;
 const form=select('[data-grocery-form]');
 function toggleControls(){select('[data-grocery-content]').hidden=!ready;const enabled=ready&&online&&!pending;
  for(const c of form.elements)c.disabled=!enabled;
  select('[data-grocery-share]')?.querySelectorAll('button').forEach(b=>b.disabled=!enabled);
  select('[data-grocery-create]')&&(select('[data-grocery-create]').disabled=!online||pending);
- for(const b of root.querySelectorAll('[data-item-action]'))b.disabled=!enabled;
+ for(const b of root.querySelectorAll('[data-item-action],[data-guest-action],[data-merge-action],[data-merge-form] button'))b.disabled=!enabled;
+ for(const b of root.querySelectorAll('[data-done-check],[data-select-all-done]'))b.disabled=!enabled;
+ if(select('[data-merge-form]'))for(const field of select('[data-merge-form]').elements)field.disabled=!enabled;
+ updateArchiveControls();
 }
-function stopList(){listGeneration++;unsubShare?.();unsubItems?.();unsubShare=null;unsubItems=null;items=[];token='';ready=false;active=false;render();if(!guest)select('[data-grocery-share]').hidden=true;}
+function stopList(){listGeneration++;unsubShare?.();unsubItems?.();unsubAliases?.();unsubShare=null;unsubItems=null;unsubAliases=null;items=[];aliases=[];selectedDone.clear();editId='';resetForm();token='';ready=false;active=false;render();if(!guest)select('[data-grocery-share]').hidden=true;}
 function showFailure(error){online=false;ready=false;items=[];render();setState('Unavailable',true);message(errorMessage(error),true);select('[data-grocery-retry]').hidden=false;}
 function setBusy(value){pending=value;toggleControls()}
 function sortItems(a,b){return Number(b.urgent)-Number(a.urgent)||a.name.localeCompare(b.name,undefined,{sensitivity:'base'})||a.id.localeCompare(b.id)}
+function updateArchiveControls(){
+ if(guest)return;
+ const tools=select('[data-archive-tools]'),button=select('[data-archive-selected]'),all=select('[data-select-all-done]');
+ const visibleDone=items.filter(i=>i.status==='done'&&storeMatches(i));
+ tools.hidden=filter!=='done'||!visibleDone.length;all.checked=visibleDone.length>0&&visibleDone.every(i=>selectedDone.has(i.id));all.indeterminate=visibleDone.some(i=>selectedDone.has(i.id))&&!all.checked;
+ button.textContent='Archive selected ('+selectedDone.size+')';button.disabled=!ready||!online||pending||!selectedDone.size;
+ for(const box of root.querySelectorAll('[data-done-check]'))box.checked=selectedDone.has(box.value);
+}
+function resetForm(){
+ editId='';form.reset();select('[data-grocery-form-title]').textContent='Add item';select('[data-grocery-add]').textContent='+ Add item';select('[data-cancel-edit]').hidden=true;setNewStore();
+}
+function setNewStore(){const add=form.elements.store.value===NEW_STORE;select('[data-new-store-wrap]').hidden=!add;form.elements.newStore.required=add;}
+function updateStoreSelectors(){
+ const names=storeNames(),choice=form.elements.store,old=choice.value,oldNew=form.elements.newStore.value;
+ choice.replaceChildren(new Option(storesLabel,''),...names.map(n=>new Option(n,n)),new Option('+ Add new store',NEW_STORE));
+ const chosen=names.find(n=>storeKey(n)===storeKey(canonicalStore(old)));
+ choice.value=old===NEW_STORE?NEW_STORE:chosen||'';form.elements.newStore.value=oldNew;setNewStore();
+ const sf=select('[data-grocery-store]'),activeNames=[...new Set(items.filter(regular).map(itemStore))].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+ if(storeFilter&&!activeNames.includes(storeFilter))storeFilter=activeNames.find(n=>storeKey(n)===storeKey(canonicalStore(storeFilter)))||'';
+ sf.replaceChildren(new Option('All stores',''),...activeNames.map(n=>new Option(n,n)));sf.value=storeFilter;
+ const merge=select('[data-merge-form]');if(merge){
+  for(const k of ['from','to']){const control=merge.elements[k],v=control.value;control.replaceChildren(new Option(k==='from'?'Select duplicate':'Select correct name',''),...names.map(n=>new Option(n,n)));if(names.includes(v))control.value=v}
+  const host=select('[data-alias-list]');host.replaceChildren();
+  for(const alias of aliases){const row=elem('div',undefined,'grocery-alias-row');row.append(elem('span',alias.from+' → '+alias.to));const undo=elem('button','Undo merge','secondary');undo.type='button';undo.dataset.mergeAction='undo';undo.onclick=()=>undoMerge(alias);row.append(undo);host.append(row)}
+ }
+}
+function appendItem(section,item,{archived=false}={}){
+ const row=elem('div',undefined,'grocery-item');row.dataset.status=item.status;
+ if(!guest&&!archived&&filter==='done'&&item.status==='done'){const box=elem('input');box.type='checkbox';box.value=item.id;box.dataset.doneCheck='';box.setAttribute('aria-label','Select '+item.name+' for archive');box.checked=selectedDone.has(item.id);box.onchange=()=>{if(box.checked)selectedDone.add(item.id);else selectedDone.delete(item.id);updateArchiveControls()};row.append(box)}
+ const info=elem('div',undefined,'grocery-item-info'),title=elem('div',undefined,'grocery-item-title');title.append(elem('strong',item.name));if(item.urgent&&item.status==='pending')title.append(elem('span','Urgent','grocery-badge urgent'));
+ const meta=elem('div',undefined,'grocery-item-meta');meta.append(elem('span','Qty: '+item.quantity),elem('span',archived?itemStore(item):statuses[item.status]||'To buy','grocery-badge '+item.status));info.append(title,meta);row.append(info);
+ if(!guest){const actions=elem('div',undefined,'grocery-item-actions');const addAction=(status,label)=>{const b=elem('button',label,'secondary '+status);b.type='button';b.dataset.itemAction=status;b.onclick=()=>changeStatus(item.id,status);actions.append(b)};
+  if(archived)addAction('restore','Restore to Done');else if(item.status==='pending'){addAction('done','✓ Done');addAction('not_found','Not found')}else addAction('pending','↶ To buy');row.append(actions);
+ }else if(!archived){const actions=elem('div',undefined,'grocery-item-actions');for(const [key,label,fn] of [['edit','Edit',()=>beginEdit(item)],['delete','Delete',()=>deleteItem(item)]]){const b=elem('button',label,'secondary '+key);b.type='button';b.dataset.guestAction=key;b.onclick=fn;actions.append(b)}row.append(actions)}
+ section.append(row);
+}
+function renderArchive(){
+ const archive=items.filter(i=>i.status==='archived'),groups=new Map();
+ for(const i of archive){const id=i.archiveId||'legacy';if(!groups.has(id))groups.set(id,[]);groups.get(id).push(i)}
+ text(select('[data-archive-count]'),archive.length?' · '+groups.size+' '+(groups.size===1?'list':'lists')+' · '+archive.length+' '+(archive.length===1?'item':'items'):' · Empty');
+ const host=select('[data-archive-lists]');host.replaceChildren();
+ if(!groups.size){host.append(elem('p','No archived lists yet.','grocery-empty'));return}
+ const sorted=[...groups].sort((a,b)=>archiveDate(b[1][0].archivedAt)-archiveDate(a[1][0].archivedAt)||b[0].localeCompare(a[0]));
+ for(const [id,group] of sorted){
+  const details=elem('details',undefined,'grocery-archive-batch');details.dataset.archiveId=id;details.open=openBatches.has(id);
+  const summary=elem('summary');summary.append(elem('span',dateLabel(group[0].archivedAt)),elem('span',group.length+' '+(group.length===1?'item':'items'),'grocery-archive-size'));details.append(summary);
+  details.addEventListener('toggle',()=>{if(!details.isConnected)return;if(details.open)openBatches.add(id);else openBatches.delete(id)});
+  for(const item of group.sort((a,b)=>itemStore(a).localeCompare(itemStore(b))||sortItems(a,b)))appendItem(details,item,{archived:true});host.append(details);
+ }
+}
 function render(){
- for(const k of ['pending','done','not_found'])text(select('[data-count="'+k+'"]'),items.filter(i=>i.status===k).length);
- text(select('[data-count="urgent"]'),items.filter(i=>i.status==='pending'&&i.urgent).length);
- const options=[...new Set(items.map(i=>i.store||storesLabel))].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
- const dl=select('#groceryStores');dl.replaceChildren(...options.filter(s=>s!==storesLabel).map(s=>{const e=elem('option');e.value=s;return e}));
- const sf=select('[data-grocery-store]');if(storeFilter&&!options.includes(storeFilter))storeFilter='';
- sf.replaceChildren(new Option('All stores',''),...options.map(s=>new Option(s,s)));sf.value=storeFilter;
+ const activeItems=items.filter(regular);
+ for(const id of [...selectedDone])if(!activeItems.some(i=>i.id===id&&i.status==='done'&&storeMatches(i)))selectedDone.delete(id);
+ if(editId&&!activeItems.some(i=>i.id===editId)){resetForm();message('The item is no longer on the active list.',true)}
+ for(const k of ['pending','done','not_found'])text(select('[data-count="'+k+'"]'),activeItems.filter(i=>i.status===k).length);
+ text(select('[data-count="urgent"]'),activeItems.filter(i=>i.status==='pending'&&i.urgent).length);
+ updateStoreSelectors();
  root.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
  const host=select('[data-grocery-items]');host.replaceChildren();
- const visible=items.filter(i=>(filter==='all'||i.status===filter)&&(!storeFilter||(i.store||storesLabel)===storeFilter));
- if(visible.length===0){host.append(elem('p',items.length?'No items match these filters.':'No grocery items yet.','grocery-empty'));toggleControls();return}
- const groups=new Map();for(const item of visible){const key=item.store||storesLabel;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item)}
+ const visible=activeItems.filter(i=>(filter==='all'||i.status===filter)&&storeMatches(i));
+ if(!visible.length)host.append(elem('p',activeItems.length?'No items match these filters.':'No grocery items yet.','grocery-empty'));
+ const groups=new Map();for(const item of visible){const key=itemStore(item);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item)}
  const order=[...groups].sort(([a,x],[b,y])=>Number(y.some(i=>i.urgent&&i.status==='pending'))-Number(x.some(i=>i.urgent&&i.status==='pending'))||a.localeCompare(b));
  for(const [store,group] of order){
-  const section=elem('section',undefined,'grocery-store-group');const h=elem('div',undefined,'grocery-store-heading');h.append(elem('h4',store),elem('span',String(group.length)));section.append(h);
-  for(const item of group.sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||sortItems(a,b))){
-   const row=elem('div',undefined,'grocery-item');row.dataset.status=item.status;
-   const info=elem('div',undefined,'grocery-item-info');const title=elem('div',undefined,'grocery-item-title');title.append(elem('strong',item.name));if(item.urgent&&item.status==='pending')title.append(elem('span','Urgent','grocery-badge urgent'));
-   const meta=elem('div',undefined,'grocery-item-meta');meta.append(elem('span','Qty: '+item.quantity),elem('span',statuses[item.status]||'To buy','grocery-badge '+item.status));info.append(title,meta);row.append(info);
-   if(!guest){const actions=elem('div',undefined,'grocery-item-actions');const addAction=(status,label)=>{const b=elem('button',label,'secondary '+status);b.type='button';b.dataset.itemAction=status;b.onclick=()=>changeStatus(item.id,status);actions.append(b)};
-    if(item.status==='pending'){addAction('done','✓ Done');addAction('not_found','Not found')}else addAction('pending','↶ To buy');row.append(actions);}
-   section.append(row);
-  }host.append(section);
- }toggleControls();
+  const section=elem('section',undefined,'grocery-store-group'),h=elem('div',undefined,'grocery-store-heading');h.append(elem('h4',store),elem('span',String(group.length)));section.append(h);
+  for(const item of group.sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||sortItems(a,b)))appendItem(section,item);host.append(section);
+ }
+ renderArchive();toggleControls();
 }
 function updateShare(){if(guest)return;select('[data-grocery-share]').hidden=!token;const label=select('[data-grocery-share-status]');text(label,active?'Link active · Anyone with it can add and view grocery items.':'Link paused · Your list is still available to you.');text(select('[data-grocery-toggle]'),active?'Pause link':'Resume link');}
 function listenList(id){
  stopList();if(!TOKEN.test(id)){showFailure({code:'permission-denied'});return}
  token=id;const stamp=listGeneration;
  if(!guest){select('[data-grocery-setup]').hidden=true;unsubShare=api.onSnapshot(api.doc(db,'groceryShares',id),{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;if(!snap.exists()){if(!snap.metadata.fromCache)showFailure({code:'permission-denied'});return}active=snap.data().enabled===true;updateShare();},error=>{if(stamp===listGeneration)showFailure(error)})}
+ unsubAliases=api.onSnapshot(api.collection(db,'groceryShares',id,'storeAliases'),{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;aliases=snap.docs.map(d=>({id:d.id,...d.data()}));render()},error=>{if(stamp!==listGeneration)return;aliases=[];render();if(error?.code==='permission-denied'&&!guest)message('Publish the updated Grocery List rules to enable store merging and archiving.',true)});
  const collection=api.collection(db,'groceryShares',id,'items');
  unsubItems=api.onSnapshot(collection,{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;items=snap.docs.map(d=>({id:d.id,...d.data()}));ready=!snap.metadata.fromCache||ready;online=!snap.metadata.fromCache&&navigator.onLine!==false;setState(online?'Synced':'Connecting…');select('[data-grocery-retry]').hidden=true;render()},error=>{if(stamp===listGeneration)showFailure(error)});
 }
@@ -95,20 +164,67 @@ async function toggleLink(){if(!uid||!ready||!online||pending)return;const stamp
  if(!value&&!confirm('Pause the grocery link? Your wife will not be able to view or add items until you resume it.'))return;
  setBusy(true);try{await api.updateDoc(api.doc(db,'groceryShares',id),{enabled:value,updatedAt:api.serverTimestamp()});if(stamp===generation)message(value?'Grocery link resumed.':'Grocery link paused.') }catch(error){if(stamp===generation)message(errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
 }
-async function addItem(event){event.preventDefault();if(!ready||!online||pending||!TOKEN.test(token))return;
- const v=new FormData(form);const name=String(v.get('name')||'').trim(),quantity=String(v.get('quantity')||'').trim(),store=String(v.get('store')||'').trim();
- if(!name||!quantity){message('Enter the item and quantity.',true);return}
- const stamp=generation,id=token,urgent=v.has('urgent');setBusy(true);message('Adding item…');
- try{await api.addDoc(api.collection(db,'groceryShares',id,'items'),{name,quantity,store,urgent,status:'pending',createdAt:api.serverTimestamp(),updatedAt:api.serverTimestamp()});if(stamp===generation&&token===id){const lastStore=store;form.reset();form.elements.store.value=lastStore;filter=guest?'all':'pending';storeFilter='';render();message('Item added.');form.elements.name.focus()}}
- catch(error){if(stamp===generation)message(errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
+function beginEdit(item){
+ if(!guest||!regular(item)||!ready||!online||pending)return;
+ editId=item.id;form.elements.name.value=item.name;form.elements.quantity.value=item.quantity;form.elements.urgent.checked=item.urgent;
+ form.elements.store.value=item.store?storeNames().find(n=>storeKey(n)===storeKey(canonicalStore(item.store)))||'':'';setNewStore();
+ select('[data-grocery-form-title]').textContent='Edit item';select('[data-grocery-add]').textContent='Save changes';select('[data-cancel-edit]').hidden=false;form.scrollIntoView({behavior:'smooth',block:'start'});form.elements.name.focus();
 }
-async function changeStatus(id,status){if(guest||!uid||!ready||!online||pending||!Object.hasOwn(statuses,status))return;const stamp=generation;setBusy(true);
- try{await api.updateDoc(api.doc(db,'groceryShares',token,'items',id),{status,updatedAt:api.serverTimestamp()});if(stamp===generation)message(status==='done'?'Item marked done.':status==='not_found'?'Item marked not found.':'Item returned to shopping list.')}
- catch(error){if(stamp===generation)message(errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
+function featureError(error){return error?.code==='permission-denied'?'This action was denied. Publish the Build 348 grocery security rules if you have not already done so, then retry.':errorMessage(error)}
+async function addItem(event){event.preventDefault();if(!ready||!online||pending||!TOKEN.test(token))return;
+ const v=new FormData(form),name=String(v.get('name')||'').trim(),quantity=String(v.get('quantity')||'').trim(),choice=String(v.get('store')||'');
+ const typed=choice===NEW_STORE?String(v.get('newStore')||'').trim().replace(/\s+/g,' '):choice;
+ const store=storeNames().find(n=>storeKey(n)===storeKey(canonicalStore(typed)))||canonicalStore(typed);
+ if(!name||!quantity||(choice===NEW_STORE&&!store)){message('Enter the item, quantity and store name.',true);return}
+ const stamp=generation,id=token,editing=editId,urgent=v.has('urgent');setBusy(true);message(editing?'Saving changes…':'Adding item…');
+ try{
+  if(editing){await api.updateDoc(api.doc(db,'groceryShares',id,'items',editing),{name,quantity,store,urgent,updatedAt:api.serverTimestamp()})}
+  else await api.addDoc(api.collection(db,'groceryShares',id,'items'),{name,quantity,store,urgent,status:'pending',createdAt:api.serverTimestamp(),updatedAt:api.serverTimestamp()});
+  if(stamp===generation&&token===id){resetForm();filter=guest?'all':'pending';storeFilter='';render();form.elements.store.value=store;setNewStore();message(editing?'Item updated.':'Item added.')}
+ }catch(error){if(stamp===generation)message(editing?featureError(error):errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
+}
+async function deleteItem(item){
+ if(!guest||!regular(item)||!online||!ready||pending||!confirm('Delete '+item.name+' from the grocery list?'))return;
+ const stamp=generation;setBusy(true);try{await api.deleteDoc(api.doc(db,'groceryShares',token,'items',item.id));if(stamp===generation)message('Item deleted.')}catch(error){if(stamp===generation)message(featureError(error),true)}finally{if(stamp===generation)setBusy(false)}
+}
+async function changeStatus(id,status){
+ const item=items.find(i=>i.id===id);
+ if(guest||!uid||!ready||!online||pending||!item||!(status==='restore'?item.status==='archived':regular(item)&&Object.hasOwn(statuses,status)))return;
+ const stamp=generation;setBusy(true);
+ try{const update=status==='restore'?{status:'done',archiveId:api.deleteField(),archivedAt:api.deleteField(),updatedAt:api.serverTimestamp()}:{status,updatedAt:api.serverTimestamp()};await api.updateDoc(api.doc(db,'groceryShares',token,'items',id),update);if(stamp===generation)message(status==='restore'?'Item restored to Done.':status==='done'?'Item marked done.':status==='not_found'?'Item marked not found.':'Item returned to shopping list.')}
+ catch(error){if(stamp===generation)message(status==='restore'?featureError(error):errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
+}
+async function archiveSelected(){
+ if(guest||!uid||!ready||!online||pending||filter!=='done')return;
+ const chosen=items.filter(i=>i.status==='done'&&selectedDone.has(i.id)&&storeMatches(i));
+ if(!chosen.length)return;if(chosen.length>400){message('Select at most 400 completed items per dated list.',true);return}
+ const stamp=generation,id=token,archiveId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ setBusy(true);message('Archiving '+chosen.length+' items…');
+ try{const batch=api.writeBatch(db);for(const item of chosen)batch.update(api.doc(db,'groceryShares',id,'items',item.id),{status:'archived',archiveId,archivedAt:api.serverTimestamp(),updatedAt:api.serverTimestamp()});await batch.commit();if(stamp===generation&&token===id){selectedDone.clear();render();message('Archived '+chosen.length+' '+(chosen.length===1?'item':'items')+' in one dated list.')}}
+ catch(error){if(stamp===generation)message(featureError(error)+' No selected items were moved by this batch.',true)}finally{if(stamp===generation)setBusy(false)}
+}
+async function mergeStores(event){
+ event.preventDefault();if(guest||!uid||!ready||!online||pending)return;
+ const f=event.target,from=f.elements.from.value,to=f.elements.to.value;
+ if(!from||!to||storeKey(from)===storeKey(to)){message('Select two different store names.',true);return}
+ if(!confirm('Show all entries for "'+from+'" under "'+to+'"?'))return;
+ const stamp=generation;setBusy(true);
+ try{await api.setDoc(api.doc(db,'groceryShares',token,'storeAliases','store-'+encodeURIComponent(storeKey(from))),{from,to,updatedAt:api.serverTimestamp()});if(stamp===generation){f.reset();selectedDone.clear();message('Store names merged. All matching entries now use '+to+'.')}}
+ catch(error){if(stamp===generation)message(featureError(error),true)}finally{if(stamp===generation)setBusy(false)}
+}
+async function undoMerge(alias){
+ if(guest||!uid||!ready||!online||pending||!confirm('Undo the store name merge?'))return;const stamp=generation;setBusy(true);
+ try{await api.deleteDoc(api.doc(db,'groceryShares',token,'storeAliases',alias.id));if(stamp===generation)message('Store name merge undone.')}
+ catch(error){if(stamp===generation)message(featureError(error),true)}finally{if(stamp===generation)setBusy(false)}
 }
 form.addEventListener('submit',addItem);
-root.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()});
-select('[data-grocery-store]').onchange=e=>{storeFilter=e.target.value;render()};
+root.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{if(filter!==b.dataset.filter)selectedDone.clear();filter=b.dataset.filter;render()});
+select('[data-grocery-store]').onchange=e=>{storeFilter=e.target.value;selectedDone.clear();render()};
+form.elements.store.onchange=setNewStore;
+select('[data-cancel-edit]').onclick=()=>resetForm();
+select('[data-archive-selected]')?.addEventListener('click',archiveSelected);
+select('[data-select-all-done]')?.addEventListener('change',e=>{for(const i of items.filter(i=>i.status==='done'&&storeMatches(i))){if(e.target.checked)selectedDone.add(i.id);else selectedDone.delete(i.id)}updateArchiveControls()});
+select('[data-merge-form]')?.addEventListener('submit',mergeStores);
 select('[data-grocery-create]')?.addEventListener('click',createLink);
 select('[data-grocery-copy]')?.addEventListener('click',copyLink);
 select('[data-grocery-toggle]')?.addEventListener('click',toggleLink);

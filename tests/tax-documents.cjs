@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
-const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,writeBatch,serverTimestamp,Bytes}=require('firebase/firestore');
+const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,deleteField,writeBatch,serverTimestamp,Bytes}=require('firebase/firestore');
 (async()=>{
  const env=await initializeTestEnvironment({projectId:'demo-tax-manager',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
  try{
@@ -49,8 +49,34 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,writeBatch,serve
   assert.equal((await assertSucceeds(getDocs(collection(anon,share+'/items')))).size,1);
   await assertFails(updateDoc(doc(anon,item),{status:'done',updatedAt:serverTimestamp()}));
   await assertFails(updateDoc(doc(other,item),{status:'done',updatedAt:serverTimestamp()}));
-  await assertFails(updateDoc(doc(owner,item),{quantity:'3',updatedAt:serverTimestamp()}));
-  await assertFails(deleteDoc(doc(anon,item)));
+  await assertSucceeds(updateDoc(doc(anon,item),{quantity:'3',updatedAt:serverTimestamp()}));
+  assert.equal((await getDoc(doc(owner,item))).data().quantity,'3');
+  await assertFails(updateDoc(doc(anon,item),{quantity:'',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(anon,item),{quantity:'4',status:'done',updatedAt:serverTimestamp()}));
+  const remove=share+'/items/remove';await assertSucceeds(setDoc(doc(anon,remove),groceryItem));await assertSucceeds(deleteDoc(doc(anon,remove)));
+  assert.equal((await getDoc(doc(owner,remove))).exists(),false);
+  const second=share+'/items/second',alias=share+'/storeAliases/store-costko';
+  await assertSucceeds(setDoc(doc(anon,second),{...groceryItem,name:'Bread',store:'Costko'}));
+  const move={status:'archived',archiveId:'c'.repeat(32),archivedAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  await assertFails(updateDoc(doc(owner,item),move)); // pending cannot be archived
+  await assertSucceeds(updateDoc(doc(owner,item),{status:'done',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(owner,second),{status:'done',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(anon,item),move));await assertFails(updateDoc(doc(other,item),move));
+  const archived=writeBatch(owner);archived.update(doc(owner,item),move);archived.update(doc(owner,second),move);await assertSucceeds(archived.commit());
+  const a=(await getDoc(doc(anon,item))).data(),b=(await getDoc(doc(anon,second))).data();
+  assert.equal(a.archiveId,b.archiveId);assert.equal(a.archivedAt.toMillis(),b.archivedAt.toMillis());
+  await assertFails(updateDoc(doc(anon,item),{name:'Changed',updatedAt:serverTimestamp()}));
+  await assertFails(deleteDoc(doc(anon,item)));await assertFails(deleteDoc(doc(owner,item)));
+  await assertFails(updateDoc(doc(owner,item),{status:'pending',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(owner,item),{status:'done',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(owner,item),{status:'done',archiveId:deleteField(),archivedAt:deleteField(),updatedAt:serverTimestamp()}));
+  assert.equal((await getDoc(doc(owner,item))).data().archiveId,undefined);
+  await assertSucceeds(setDoc(doc(owner,alias),{from:'Costko',to:'Costco',updatedAt:serverTimestamp()}));
+  assert.equal((await assertSucceeds(getDocs(collection(anon,share+'/storeAliases')))).size,1);
+  await assertFails(setDoc(doc(anon,alias),{from:'Costko',to:'Fake',updatedAt:serverTimestamp()}));
+  await assertFails(deleteDoc(doc(anon,alias)));
+  await assertSucceeds(deleteDoc(doc(owner,alias)));
+  console.log('PASS Grocery archive batch, restore, protected history, guest edit/delete and owner-only store aliases');
   await assertFails(updateDoc(doc(other,share),{enabled:false,updatedAt:serverTimestamp()}));
   await assertSucceeds(updateDoc(doc(owner,item),{status:'done',updatedAt:serverTimestamp()}));
   assert.equal((await assertSucceeds(getDoc(doc(anon,item)))).data().status,'done');
@@ -60,6 +86,9 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,writeBatch,serve
   await assertFails(getDoc(doc(anon,item)));
   await assertFails(getDocs(collection(anon,share+'/items')));
   await assertFails(setDoc(doc(anon,share+'/items/blocked'),groceryItem));
+  await assertFails(updateDoc(doc(anon,item),{quantity:'5',updatedAt:serverTimestamp()}));
+  await assertFails(deleteDoc(doc(anon,item)));
+  await assertFails(getDocs(collection(anon,share+'/storeAliases')));
   await assertSucceeds(getDoc(doc(owner,item)));
   await assertSucceeds(updateDoc(doc(owner,share),{enabled:true,updatedAt:serverTimestamp()}));
   await assertSucceeds(getDoc(doc(anon,item)));
