@@ -13,13 +13,26 @@ try{saved=localStorage.getItem(KEY)||''}catch{}
 let token=location.hash.slice(1);
 if(!TOKEN.test(token)&&TOKEN.test(saved)){token=saved;history.replaceState(null,'','#'+token)}
 if(TOKEN.test(token)){try{localStorage.setItem(KEY,token)}catch{}}
-const restore=document.getElementById('groceryRestore');
-restore.hidden=TOKEN.test(token);
-restore.addEventListener('submit',e=>{e.preventDefault();try{
- const url=new URL(restore.elements.link.value);
- if(url.origin!==location.origin||url.pathname.replace(/\/$/,'')!=='/grocery'||!TOKEN.test(url.hash.slice(1)))throw Error('Invalid link');
- history.replaceState(null,'',url.hash);location.reload();
-}catch{document.getElementById('groceryRestoreError').textContent='Paste the complete grocery link shared with you.'}});
+const restore=document.getElementById('groceryRestore'),change=document.getElementById('groceryChangeList'),cancel=document.getElementById('groceryCancelList');
+const connected=TOKEN.test(token);
+restore.hidden=connected;change.hidden=!connected;cancel.hidden=!connected;
+function parseListId(raw,origin){
+ const value=String(raw||'').trim();
+ if(/^[a-fA-F0-9]{64}$/.test(value))return value.toLowerCase();
+ try{const url=new URL(value);if(url.origin===origin&&['/grocery','/grocery/'].includes(url.pathname)&&TOKEN.test(url.hash.slice(1)))return url.hash.slice(1)}catch{}
+ return '';
+}
+change.addEventListener('click',()=>{restore.hidden=false;change.hidden=true;restore.elements.link.focus()});
+cancel.addEventListener('click',()=>{restore.hidden=true;change.hidden=false;restore.reset();document.getElementById('groceryRestoreError').textContent=''});
+restore.addEventListener('submit',e=>{e.preventDefault();
+ const id=parseListId(restore.elements.link.value,location.origin),error=document.getElementById('groceryRestoreError');
+ if(!id){error.textContent='Paste the complete List ID copied from the main app.';return}
+ const state=window.groceryList?.updateState?.();
+ if(state?.writing){error.textContent='Please wait for your changes to finish saving.';return}
+ if(state?.draft&&!confirm('Switch grocery lists and discard the unsaved item?'))return;
+ try{localStorage.setItem(KEY,id)}catch{}
+ history.replaceState(null,'','#'+id);location.reload();
+});
 const install=document.getElementById('groceryInstall'),hint=document.getElementById('groceryInstallHint');
 let promptEvent;
 if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)install.hidden=true;

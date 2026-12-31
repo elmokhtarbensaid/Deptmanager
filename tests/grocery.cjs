@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('grocery.js','utf8'),guest=fs.readFileSync('grocery/index.html','utf8'),rules=fs.readFileSync('firestore.rules','utf8'),sw=fs.readFileSync('service-worker.js','utf8');
-assert(html.includes('data-tab="grocery"')&&html.includes('id="groceryApp"')&&html.includes('grocery.js?v=351'));
+assert(html.includes('data-tab="grocery"')&&html.includes('id="groceryApp"')&&html.includes('grocery.js?v=352'));
 assert(guest.includes('data-mode="guest"')&&!/app[1-6]\.js|tax\.js|phone\.js|finance\/state/.test(guest));
 assert(!/localStorage|autoSaveDatabase|finance\/state|window\.data/.test(js));
 assert(rules.includes('match /groceryShares/{shareId}')&&rules.includes('allow list, delete: if false')&&rules.includes("d.status == 'pending'"));
 assert(js.includes('crypto.getRandomValues(new Uint8Array(32))')&&js.includes("'/grocery/#'"));
-assert(sw.includes('grocery.js?v=351')&&sw.includes('grocery.css?v=351'));
+assert(sw.includes('grocery.js?v=352')&&sw.includes('grocery.css?v=352'));
 console.log('PASS grocery tab and standalone page, random capability, no finance state dependency');
 const vm=require('node:vm');
 const helpers=js.slice(js.indexOf('const storeKey='),js.indexOf('function storeMatches'));
@@ -16,6 +16,13 @@ assert.deepEqual(Array.from(context.names()),['Costco Wholesale','Publix']);
 context.aliases.push({from:'Publix',to:'Costco Wholesale'});assert.deepEqual(Array.from(context.names()),['Costco Wholesale']);
 context.aliases=[{from:'Costco',to:'COSTCO'}];assert.equal(context.resolve(context.items[1]),'COSTCO');
 console.log('PASS saved store choices, merged historical names and case-only rename');
+const guestCode=fs.readFileSync('grocery/guest.js','utf8'),parser=guestCode.slice(guestCode.indexOf('function parseListId('),guestCode.indexOf("change.addEventListener"));
+const parsing={URL,TOKEN:/^[a-f0-9]{64}$/};vm.createContext(parsing);vm.runInContext(parser+';this.parse=parseListId;',parsing);
+const listId='a'.repeat(64),origin='https://example.invalid';
+assert.equal(parsing.parse(listId,origin),listId);assert.equal(parsing.parse(' '+listId.toUpperCase()+' ',origin),listId);
+assert.equal(parsing.parse(origin+'/grocery/#'+listId,origin),listId);assert.equal(parsing.parse('https://other.invalid/grocery/#'+listId,origin),'');assert.equal(parsing.parse('invalid-id',origin),'');
+assert(guest.includes('id="groceryChangeList"')&&guest.includes('Connect to list')&&js.includes('data-grocery-copy-id'));
+console.log('PASS direct private List ID entry and legacy link compatibility');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
 if(!chrome){console.log('SKIP local browser grocery test: no working Chrome');return}
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pfm-grocery-'));

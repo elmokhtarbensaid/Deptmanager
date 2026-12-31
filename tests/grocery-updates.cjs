@@ -1,18 +1,18 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const guest=fs.readFileSync('grocery/index.html','utf8'),sw=fs.readFileSync('grocery/sw.js','utf8'),src=fs.readFileSync('grocery/updates.js','utf8'),version=JSON.parse(fs.readFileSync('grocery/version.json','utf8')),main=JSON.parse(fs.readFileSync('version.json','utf8')),hosting=JSON.parse(fs.readFileSync('firebase.json','utf8'));
-assert.equal(version.build,351);assert.equal(main.build,351);
-assert(guest.includes('data-installed-build="351"')&&guest.includes('Installed build: 351')&&guest.includes('updates.js?v=351'));
-assert(sw.includes('pfm-grocery-v351')&&sw.includes('updates.js?v=351')&&sw.includes("e.data?.type==='SKIP_WAITING'"));
+assert.equal(version.build,352);assert.equal(main.build,352);
+assert(guest.includes('data-installed-build="352"')&&guest.includes('Installed build: 352')&&guest.includes('updates.js?v=352'));
+assert(sw.includes('pfm-grocery-v352')&&sw.includes('updates.js?v=352')&&sw.includes("e.data?.type==='SKIP_WAITING'"));
 assert(hosting.hosting.headers.some(h=>h.source==='/grocery/version.json'&&h.headers.some(x=>x.key==='Cache-Control'&&x.value==='no-store')));
 assert(!sw.match(/ASSETS=.*version\.json/),'release metadata must never be cached');
 const makeEl=()=>({dataset:{},hidden:false,disabled:false,textContent:'',handlers:{},addEventListener(type,fn){this.handlers[type]=fn}});
 (async()=>{
  const el={groceryUpdateCard:makeEl(),groceryCheckUpdates:makeEl(),groceryApplyUpdate:makeEl(),groceryUpdateStatus:makeEl()};
- el.groceryUpdateCard.dataset.installedBuild='351';el.groceryApplyUpdate.hidden=true;
- let remote=351,online=true,writing=false,draft=false,consent=false,reloads=0,posts=0,checks=0,updates=0;
+ el.groceryUpdateCard.dataset.installedBuild='352';el.groceryApplyUpdate.hidden=true;
+ let remote=352,online=true,writing=false,draft=false,consent=false,reloads=0,posts=0,checks=0,updates=0;
  const listeners=new Map();
  const worker={postMessage(msg){assert.equal(msg.type,'SKIP_WAITING');posts++;reg.waiting=null;listeners.get('controllerchange')?.()}};
- const reg={waiting:null,installing:null,async update(){updates++;if(remote>351)reg.waiting=worker}};
+ const reg={waiting:null,installing:null,async update(){updates++;if(remote>352)reg.waiting=worker}};
  const serviceWorker={async register(url,options){assert.equal(url,'./sw.js');assert.equal(options.scope,'./');assert.equal(options.updateViaCache,'none');return reg},addEventListener(k,v){listeners.set(k,v)},removeEventListener(k){listeners.delete(k)}};
  const href='https://example.invalid/grocery/#'+'a'.repeat(64),location={href,reload(){reloads++}};
  const navigator={get onLine(){return online},serviceWorker};
@@ -20,11 +20,11 @@ const makeEl=()=>({dataset:{},hidden:false,disabled:false,textContent:'',handler
  vm.runInNewContext(src,context);
  const check=()=>el.groceryCheckUpdates.handlers.click(),apply=()=>el.groceryApplyUpdate.handlers.click();
  await check();assert.equal(el.groceryUpdateStatus.textContent,'Up to date.');assert(el.groceryApplyUpdate.hidden);
- remote=352;await check();assert.equal(el.groceryUpdateStatus.textContent,'Build 352 is available.');assert.equal(el.groceryApplyUpdate.hidden,false);assert.equal(reloads,0);
+ remote=353;await check();assert.equal(el.groceryUpdateStatus.textContent,'Build 353 is available.');assert.equal(el.groceryApplyUpdate.hidden,false);assert.equal(reloads,0);
  writing=true;await apply();assert.match(el.groceryUpdateStatus.textContent,/saving/);assert.equal(reloads,0);
  writing=false;draft=true;await apply();assert.equal(reloads,0);draft=false;
  online=false;await check();assert.match(el.groceryUpdateStatus.textContent,/offline/);assert.equal(checks,2);await apply();assert.equal(reloads,0);
  online=true;await apply();assert.equal(posts,1);assert.equal(reloads,1);assert.equal(location.href,href);assert(updates>=2);
- assert.equal(el.groceryUpdateCard.dataset.installedBuild,'351');
+ assert.equal(el.groceryUpdateCard.dataset.installedBuild,'352');
  console.log('PASS independent Grocery List version check, network freshness, update waiting worker, unsaved draft/write guard, and link preservation');
 })().catch(e=>{console.error(e);process.exitCode=1});
