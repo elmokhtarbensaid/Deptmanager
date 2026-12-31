@@ -91,3 +91,14 @@ body.grocery-guest{margin:0;background:#e7effa;color:#172b3d;font:16px/1.45 syst
  #groceryApp [data-merge-form]{grid-template-columns:1fr}
  #groceryApp .grocery-archive-batch>summary{overflow-wrap:anywhere}
 }
+/* Standalone update controls — no finance data or settings required. */
+.grocery-update-card{padding:12px;background:#f4f8fd;border:1px solid #b5c9df;border-radius:10px;margin-bottom:12px}
+.grocery-update-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.grocery-update-row strong{font-size:14px;color:#172b3d;display:block}
+.grocery-update-row small{font-size:12px;display:block;margin-top:3px;color:#40566d}
+.grocery-update-actions{display:flex;gap:7px;flex-wrap:wrap}
+.grocery-update-actions #groceryApplyUpdate{background:#195bb6;color:white;border-color:#195bb6}
+.grocery-update-actions button:disabled{opacity:.55;cursor:default}
+#groceryUpdateStatus{margin:8px 0 0;font-size:13px}
+#groceryUpdateStatus:empty{display:none}
+@media(max-width:410px){.grocery-update-actions{width:100%}.grocery-update-actions button{flex:1}}

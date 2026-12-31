@@ -29,7 +29,6 @@ install.addEventListener('click',async()=>{
  if(promptEvent){try{await promptEvent.prompt();await promptEvent.userChoice}finally{promptEvent=null}}
  else{hint.hidden=false;hint.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'In Safari, tap Share, then Add to Home Screen.':'Open your browser menu and choose Install app or Add to Home Screen.'}
 });
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 const sdk="https://www.gstatic.com/firebasejs/13.5.1/";
 try {
  const [app,firestore]=await Promise.all([import(sdk+"firebase-app.js"),import(sdk+"firebase-firestore.js")]);

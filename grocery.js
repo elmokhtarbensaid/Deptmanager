@@ -231,6 +231,6 @@ select('[data-grocery-toggle]')?.addEventListener('click',toggleLink);
 select('[data-grocery-retry]').onclick=()=>{message('');if(guest)connectGuest(api,db);else connect({uid},api,db)};
 window.addEventListener('offline',()=>{online=false;setState('Offline',true);toggleControls()});
 window.addEventListener('online',()=>{if(!ready&&api&&db){if(guest)connectGuest(api,db);else connect({uid},api,db)}});
-window.groceryList={connect,connectGuest};
+window.groceryList={connect,connectGuest,updateState:()=>({writing:pending,draft:!!(editId||form.elements.name.value.trim()||form.elements.newStore.value.trim())})};
 if(!guest&&typeof user!=='undefined'&&typeof fb!=='undefined'&&typeof db!=='undefined'){if(window.PFM_TEST_MODE)setState('Grocery sharing unavailable in test mode');else if(fb&&db)connect(user,fb,db)}
 })();

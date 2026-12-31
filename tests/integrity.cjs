@@ -156,3 +156,4 @@ require("./account-profile.cjs");
 
 require("./bill-history.cjs");
 require("./grocery.cjs");
+require("./grocery-updates.cjs");
