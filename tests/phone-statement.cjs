@@ -27,3 +27,7 @@ class Element{constructor(){this.children=[];this.style={};this.classList={add()
 const root=new Element(),doc={documentElement:{dataset:{appAccess:'open'}},body:root,createElement(n){const x=new Element();if(n==='canvas')x.getContext=()=>({fillRect(){},drawImage(){},getImageData:()=>({data:new Uint8Array(96*96*4)})});return x},createElementNS(){return new Element()}};
 Object.assign(ctx,{document:doc,data:state,MutationObserver:class{observe(){}disconnect(){}},Image:class{async decode(){}},File:class{constructor(parts,name){this.content=parts.join('');this.name=name}}});
 (async()=>{for(const detail of [false,true]){const file=await statement.exportStatement('a',null,null,{detailed:detail});assert(file.content.startsWith('%PDF-1.4'));assert(file.content.includes('AVAILABLE CREDIT'));assert(file.content.includes('404-555-0101'));assert(file.content.includes(detail?'National Discount':'Billing history'));if(process.env.PHONE_PDF_SAMPLE)fs.writeFileSync(process.env.PHONE_PDF_SAMPLE+(detail?'-detail':'-summary')+'.pdf',file.content)}console.log('PASS restored summary and detailed PDF renderer')})().catch(e=>{console.error(e);process.exitCode=1});
+
+assert.doesNotMatch(fs.readFileSync('phone.js','utf8'),/Export Statement|case 'statement':/);
+assert.match(fs.readFileSync('app6.js','utf8'),/if\(type.value==='phone'\)\{invalidate\(\);window.phoneStatement.chooseStatement\(\);return\}/);
+console.log('PASS phone statement entry point is exclusively in Statements');

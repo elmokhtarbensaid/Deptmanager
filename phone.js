@@ -451,7 +451,7 @@ function renderPhone(){
  const status=single?(x?(paid?(creditMonth&&billCashAmount(x.b,x.key)!==billCarrierCashTarget(x.b,x.key)?'Check payment':'Paid'):creditMonth&&billCarrierCashTarget(x.b,x.key)===0?'Credit month':'Unpaid'):'Not entered'):([summary.paid?summary.paid+' paid':'',summary.credits?summary.credits+' credit':'',summary.unpaid?summary.unpaid+' unpaid':'',summary.missing?summary.missing+' not entered':''].filter(Boolean).join(' · ')||'Not entered');
  const metrics='<div class="phone-metrics">'+[[single?'Carrier statement':'Net new charges',single?(x?mny(statement):'—'):mny(dollars(summary.net))],['My responsibility',single&&!x?'—':mny(dollars(summary.own))],['Others’ responsibility',single&&!x?'—':mny(dollars(summary.others))],['Carrier status',status],['Paid to carrier',mny(dollars(summary.carrierPaid))],['Payments received',mny(dollars(summary.received))],['My recorded payments',mny(dollars(summary.ownPaid))]].map(([k,v])=>'<div><small>'+e(k)+'</small><strong>'+e(v)+'</strong></div>').join('')+'</div>';
  const actions=single?'<div class="phone-actions">'+(!x?btn('Add monthly bill','bill','','primary'):locked?btn('Unlock responsibilities','unlock'):btn('Edit bill','bill','','primary'))+(paid&&!locked?btn('Lock responsibilities','relock'):'')+(x&&!paid?btn('Delete bill','delete','','danger'):'')+(x?btn('Carrier payment in Bills','bills'):'')+'</div>':'<p class="muted">Charges use billing months; payments use actual payment dates. Select one month to add or edit its bill.</p>';
- host.innerHTML=metrics+actions+'<div class="phone-actions">'+btn('Export Statement','statement')+'</div>'+
+ host.innerHTML=metrics+actions+
  (creditMonth&&billFullAmount(x.b,x.key)===0?'<p class="muted">Net credit month. Record the actual carrier statement payment in Bills without allocating prior charges again. Earlier carrier bills remain separate.</p>':'')+
  section('charges',single?'Monthly responsibilities':'Responsibilities for selected months',breakdown.length?responsibilityRows(breakdown,periodKey,openPayers,!single):'<p>No bills entered for the selected months.</p>',open)+
  section('balances','Current outstanding balances',owing.filter(r=>r.balance!==0||cfg.lines.some(l=>ownerAt(l,today())===r.id)).map(outstandingBalanceRow).join('')+(unassigned?'<p class="muted">'+mny(dollars(unassigned))+' of existing reimbursements need a member assigned in Transactions.</p>':'')+btn('View phone payments in Transactions','transactions'),open)+
@@ -467,7 +467,7 @@ function renderTx(){
 function action(ev){
  const b=ev.target.closest('[data-phone-action]');if(!b||!active())return;const id=b.dataset.id,x=byMonth(data,month);
  try{if(['bill','unlock','relock','delete','bills'].includes(b.dataset.phoneAction)&&phoneMonths?.length!==1)return;switch(b.dataset.phoneAction){
-  case 'statement':window.phoneStatement.chooseStatement();break;case 'person':editPerson(id);break;case 'line':editLine(id);break;case 'device':editDevice(id);break;
+  case 'person':editPerson(id);break;case 'line':editLine(id);break;case 'device':editDevice(id);break;
   case 'device-remove':if(confirm('Remove the current financing details? Historical bills stay unchanged.'))commit(s=>{delete ensure(s).lines.find(l=>l.id===id).device});break;
   case 'settings':editSettings();break;case 'bill':editBill();break;
   case 'unlock':if(x&&confirm('Unlock the paid bill to correct member responsibilities? Carrier payment stays recorded.'))commit(s=>{byMonth(s,month).m.unlocked=true});break;
