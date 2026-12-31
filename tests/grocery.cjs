@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('grocery.js','utf8'),guest=fs.readFileSync('grocery/index.html','utf8'),rules=fs.readFileSync('firestore.rules','utf8'),sw=fs.readFileSync('service-worker.js','utf8');
-assert(html.includes('data-tab="grocery"')&&html.includes('id="groceryApp"')&&html.includes('grocery.js?v=350'));
+assert(html.includes('data-tab="grocery"')&&html.includes('id="groceryApp"')&&html.includes('grocery.js?v=351'));
 assert(guest.includes('data-mode="guest"')&&!/app[1-6]\.js|tax\.js|phone\.js|finance\/state/.test(guest));
 assert(!/localStorage|autoSaveDatabase|finance\/state|window\.data/.test(js));
 assert(rules.includes('match /groceryShares/{shareId}')&&rules.includes('allow list, delete: if false')&&rules.includes("d.status == 'pending'"));
 assert(js.includes('crypto.getRandomValues(new Uint8Array(32))')&&js.includes("'/grocery/#'"));
-assert(sw.includes('grocery.js?v=350')&&sw.includes('grocery.css?v=350'));
+assert(sw.includes('grocery.js?v=351')&&sw.includes('grocery.css?v=351'));
 console.log('PASS grocery tab and standalone page, random capability, no finance state dependency');
 const vm=require('node:vm');
 const helpers=js.slice(js.indexOf('const storeKey='),js.indexOf('function storeMatches'));
@@ -30,7 +30,7 @@ try{
  const DELETED=Symbol('delete');
  function apply(ref,value){const item=data.find(i=>ref.endsWith('/'+i.id));Object.assign(item,value);for(const k of Object.keys(item))if(item[k]===DELETED)delete item[k]}
  function save(ref,value){const list=ref.includes('/storeAliases/')?aliases:stores,id=ref.split('/').pop(),existing=list.find(i=>i.id===id);if(existing)Object.assign(existing,value);else list.push({id,...value})}
- const sdk={doc:(_, ...args)=>args.join('/'),collection:(_, ...args)=>args.join('/'),onSnapshot:(ref,opt,cb)=>{const l={ref,cb};listeners.push(l);queueMicrotask(()=>cb(snapshot(ref)));return()=>{const i=listeners.indexOf(l);if(i>=0)listeners.splice(i,1)}},serverTimestamp:()=>1767225600000,deleteField:()=>DELETED,updateDoc:async(ref,value)=>{writes.push({ref,value});apply(ref,value);emit()},addDoc:async(ref,value)=>{writes.push({ref,value});data.push({id:'new',...value});emit()},deleteDoc:async ref=>{const list=ref.includes('/storeAliases/')?aliases:ref.includes('/stores/')?stores:data;list.splice(list.findIndex(i=>ref.endsWith('/'+i.id)),1);emit()},setDoc:async(ref,value)=>{save(ref,value);emit()},writeBatch:()=>{const ops=[];return{update:(ref,value)=>ops.push({ref,value}),set:(ref,value)=>ops.push({ref,value,set:true}),delete:ref=>ops.push({ref,del:true}),commit:async()=>{for(const o of ops){if(o.set)save(o.ref,o.value);else if(o.del){const list=o.ref.includes('/storeAliases/')?aliases:stores;const index=list.findIndex(i=>o.ref.endsWith('/'+i.id));if(index>=0)list.splice(index,1)}else{writes.push(o);apply(o.ref,o.value)}}emit()}}}};
+ const sdk={doc:(_, ...args)=>args.join('/'),collection:(_, ...args)=>args.join('/'),onSnapshot:(ref,opt,cb,error)=>{const l={ref,cb,error};listeners.push(l);queueMicrotask(()=>cb(snapshot(ref)));return()=>{const i=listeners.indexOf(l);if(i>=0)listeners.splice(i,1)}},serverTimestamp:()=>1767225600000,deleteField:()=>DELETED,updateDoc:async(ref,value)=>{writes.push({ref,value});apply(ref,value);emit()},addDoc:async(ref,value)=>{writes.push({ref,value});data.push({id:'new',...value});emit()},deleteDoc:async ref=>{const list=ref.includes('/storeAliases/')?aliases:ref.includes('/stores/')?stores:data;list.splice(list.findIndex(i=>ref.endsWith('/'+i.id)),1);emit()},setDoc:async(ref,value)=>{save(ref,value);emit()},writeBatch:()=>{const ops=[];return{update:(ref,value)=>ops.push({ref,value}),set:(ref,value)=>ops.push({ref,value,set:true}),delete:ref=>ops.push({ref,del:true}),commit:async()=>{for(const o of ops){if(o.set)save(o.ref,o.value);else if(o.del){const list=o.ref.includes('/storeAliases/')?aliases:stores;const index=list.findIndex(i=>o.ref.endsWith('/'+i.id));if(index>=0)list.splice(index,1)}else{writes.push(o);apply(o.ref,o.value)}}emit()}}}};
  window.confirm=()=>true;
  const q=s=>document.querySelector(s);const errors=[];
  const check=(condition,msg)=>{if(!condition)errors.push(msg)};
@@ -46,6 +46,12 @@ try{
  check(!q('[data-item-action]'),'guest status button exposed');
  check(!q('[data-grocery-copy]'),'guest share controls exposed');
  const f=q('[data-grocery-form]');
+ stores.push({id:'store-aldi',name:'Aldi'});emit();check([...f.elements.store.options].some(o=>o.value==='Aldi'),'owner saved store appears live without reopening');
+ const stale= listeners.find(l=>l.ref.endsWith('/stores'));stale.error({code:'permission-denied'});listeners.splice(listeners.indexOf(stale),1);
+ stores.push({id:'store-target',name:'Target'});f.elements.name.value='Unsaved draft';
+ check(!q('[data-grocery-retry]').hidden,'store sync error visible on guest');
+ window.dispatchEvent(new Event('focus'));await new Promise(r=>setTimeout(r,1100));window.dispatchEvent(new Event('focus'));await new Promise(r=>setTimeout(r,80));
+ check([...f.elements.store.options].some(o=>o.value==='Target'),'foreground refresh reconnects failed store listener');check(f.elements.name.value==='Unsaved draft','foreground refresh preserves draft');
  q('[data-guest-action="edit"]').click();f.elements.quantity.value='4 bottles';f.requestSubmit();
  await new Promise(r=>setTimeout(r,80));check(writes[0]?.value.quantity==='4 bottles','guest edit not submitted');
  f.elements.name.value='Bread';f.elements.quantity.value='3 loaves';f.elements.store.value='__new_store__';f.elements.store.dispatchEvent(new Event('change'));f.elements.newStore.value='Publix';f.elements.urgent.checked=true;f.requestSubmit();
@@ -71,6 +77,8 @@ try{
  check(newGroup?.textContent.includes('Milk')&&newGroup?.textContent.includes('Eggs'),'both items under one dated heading');
  newGroup?.querySelector('[data-item-action="restore"]')?.click();await new Promise(r=>setTimeout(r,80));check(q('[data-count="done"]').textContent==='1','restore item to Done');
  q('[data-grocery-store]').value='';q('[data-grocery-store]').dispatchEvent(new Event('change'));q('[data-grocery-items] [data-item-action="pending"]').click();await new Promise(r=>setTimeout(r,80));check(q('[data-count="pending"]').textContent==='1','undo status');
+ q('[data-filter="pending"]').click();q('[data-item-action="not_found"]').click();await new Promise(r=>setTimeout(r,80));q('[data-filter="not_found"]').click();check(q('[data-item-action="pending"]').textContent==='Move back to To buy','explicit not found return action');q('[data-item-action="pending"]').click();await new Promise(r=>setTimeout(r,80));check(q('[data-count="pending"]').textContent==='1','single missing item returned');
+ q('[data-filter="pending"]').click();q('[data-item-action="not_found"]').click();await new Promise(r=>setTimeout(r,80));data.push({id:'missing',name:'Tea',quantity:'1',store:'Costco',urgent:false,status:'not_found'});emit();q('[data-filter="not_found"]').click();q('[data-return-not-found]').click();await new Promise(r=>setTimeout(r,80));check(q('[data-count="not_found"]').textContent==='0'&&q('[data-count="pending"]').textContent==='2','bulk return not found to shopping list');
  const add=q('[data-store-add]');add.elements.name.value='Publix';add.requestSubmit();await new Promise(r=>setTimeout(r,80));check([...q('[data-grocery-form]').elements.store.options].some(o=>o.value==='Publix'),'saved store before any item');
  q('[data-store-edit="Costco"]').click();q('[data-store-rename-input]').value='Costco Wholesale';q('[data-store-directory] .primary').click();await new Promise(r=>setTimeout(r,80));check(q('[data-archive-lists]').textContent.includes('Costco Wholesale'),'renamed archived store');
  add.elements.name.value='Aldi';add.requestSubmit();await new Promise(r=>setTimeout(r,80));q('[data-store-select][value="Aldi"]').click();q('[data-store-select][value="Publix"]').click();q('[data-merge-form]').elements.to.value='Costco Wholesale';q('[data-merge-form]').requestSubmit();await new Promise(r=>setTimeout(r,80));check(![...q('[data-grocery-form]').elements.store.options].some(o=>['Aldi','Publix'].includes(o.value)),'multi-store merge removes duplicate choices');
@@ -81,7 +89,7 @@ try{
  </script></body></html>`;
  fs.writeFileSync(path.join(dir,mode+'.html'),fixture);
  for(const width of [390,1280]){
- const result=spawnSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--allow-file-access-from-files','--window-size='+width+',900','--virtual-time-budget=3000','--dump-dom','--user-data-dir='+path.join(dir,'profile-'+mode+'-'+width),'file://'+path.join(dir,mode+'.html')],{encoding:'utf8',timeout:45000,maxBuffer:2*1024*1024});
+ const result=spawnSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--allow-file-access-from-files','--window-size='+width+',900','--virtual-time-budget=6000','--dump-dom','--user-data-dir='+path.join(dir,'profile-'+mode+'-'+width),'file://'+path.join(dir,mode+'.html')],{encoding:'utf8',timeout:45000,maxBuffer:2*1024*1024});
  assert.equal(result.status,0,result.stderr?.slice(-1200));assert.match(result.stdout,/<pre id="result">PASS<\/pre>/,result.stdout.match(/<pre id="result">[^<]+/)?.[0]||result.stdout.slice(-1000));console.log('PASS grocery '+mode+' '+width+'px UI and mocked sync');
  }
  }

@@ -11,6 +11,7 @@ const storesLabel='Any store';
 let api,db,uid,token='',items=[],active=false,ready=false,online=false,pending=false,unsubPointer,unsubShare,unsubItems,generation=0,listGeneration=0;
 let filter=guest?'all':'pending',storeFilter='',editId='',aliases=[],unsubAliases,savedStores=[],unsubStores,storesReady=false,storeEdit='';
 const selectedStores=new Set();
+let syncEpoch=0,retryTimer=null,lastRefresh=0,refreshAfterWrite=false,storeSyncFailed=false,aliasSyncFailed=false,itemSyncFailed=false;
 const selectedDone=new Set(),openBatches=new Set();
 const NEW_STORE='__new_store__';
 const regular=i=>['pending','done','not_found'].includes(i.status);
@@ -44,6 +45,7 @@ ${guest?'':'<div class="grocery-share" data-grocery-share hidden><div><strong>Sh
   <div class="grocery-list-head"><h3>Shopping list</h3><label class="grocery-store-filter">Store <select data-grocery-store><option value="">All stores</option></select></label></div>
   <div class="grocery-filters" aria-label="Filter items">${[['all','All'],...Object.entries(statuses)].map(([key,label])=>`<button class="secondary" data-filter="${key}" type="button" aria-pressed="${filter===key}">${label}</button>`).join('')}</div>
   ${guest?'':'<div class="grocery-archive-tools" data-archive-tools hidden><label><input type="checkbox" data-select-all-done> Select all shown</label><button class="primary" type="button" data-archive-selected>Archive selected (0)</button></div>'}
+  ${guest?'':'<div class="grocery-archive-tools" data-not-found-tools hidden><button class="secondary" type="button" data-return-not-found>Return all shown to To buy</button></div>'}
   <div data-grocery-items class="grocery-items"></div>
   <details class="grocery-archive" data-archive><summary>Archive <span data-archive-count></span></summary><div data-archive-lists></div></details>
   ${guest?'':'<details class="grocery-archive grocery-merge"><summary>Manage store names <span data-store-count></span></summary><form data-store-add><label>New store name<input name="name" required maxlength="100" placeholder="e.g. Costco"></label><button class="primary" type="submit">+ Add store</button></form><div data-store-directory></div><form data-merge-form><label>Keep store name<select name="to" required></select></label><button type="submit" class="primary" data-merge-submit>Merge selected</button><small>Select stores above, then choose the name to keep.</small></form><div data-alias-list></div><p data-store-message role="status" aria-live="polite"></p></details>'}
@@ -53,17 +55,18 @@ function toggleControls(){select('[data-grocery-content]').hidden=!ready;const e
  for(const c of form.elements)c.disabled=!enabled;
  select('[data-grocery-share]')?.querySelectorAll('button').forEach(b=>b.disabled=!enabled);
  select('[data-grocery-create]')&&(select('[data-grocery-create]').disabled=!online||pending);
- for(const b of root.querySelectorAll('[data-item-action],[data-guest-action],[data-merge-action],[data-merge-form] button'))b.disabled=!enabled;
+ for(const b of root.querySelectorAll('[data-item-action],[data-guest-action],[data-merge-action],[data-merge-form] button,[data-return-not-found]'))b.disabled=!enabled;
  for(const b of root.querySelectorAll('[data-done-check],[data-select-all-done]'))b.disabled=!enabled;
  if(select('[data-merge-form]'))for(const field of select('[data-merge-form]').elements)field.disabled=!enabled;
  for(const el of root.querySelectorAll('[data-store-add] input,[data-store-add] button,[data-store-directory] input,[data-store-directory] button'))el.disabled=!enabled;
  if(!guest){for(const el of select('[data-store-add]').elements)el.disabled=!enabled||!storesReady;updateMergeControls()}
 
  updateArchiveControls();
+ if(!guest){const count=items.filter(i=>i.status==='not_found'&&storeMatches(i)).length;const tools=select('[data-not-found-tools]');tools.hidden=filter!=='not_found'||!count;select('[data-return-not-found]').textContent='Return all shown to To buy ('+count+')';}
 }
-function stopList(){listGeneration++;unsubShare?.();unsubItems?.();unsubAliases?.();unsubStores?.();unsubShare=null;unsubItems=null;unsubAliases=null;unsubStores=null;items=[];aliases=[];savedStores=[];storesReady=false;selectedStores.clear();storeEdit='';selectedDone.clear();editId='';resetForm();token='';ready=false;active=false;render();if(!guest)select('[data-grocery-share]').hidden=true;}
+function stopList(){listGeneration++;syncEpoch++;clearTimeout(retryTimer);retryTimer=null;lastRefresh=0;refreshAfterWrite=false;storeSyncFailed=aliasSyncFailed=itemSyncFailed=false;unsubShare?.();unsubItems?.();unsubAliases?.();unsubStores?.();unsubShare=null;unsubItems=null;unsubAliases=null;unsubStores=null;items=[];aliases=[];savedStores=[];storesReady=false;selectedStores.clear();storeEdit='';selectedDone.clear();editId='';resetForm();token='';ready=false;active=false;render();if(!guest)select('[data-grocery-share]').hidden=true;}
 function showFailure(error){online=false;ready=false;items=[];render();setState('Unavailable',true);message(errorMessage(error),true);select('[data-grocery-retry]').hidden=false;}
-function setBusy(value){pending=value;toggleControls()}
+function setBusy(value){pending=value;toggleControls();if(!value&&refreshAfterWrite){refreshAfterWrite=false;refreshList(true)}}
 function sortItems(a,b){return Number(b.urgent)-Number(a.urgent)||a.name.localeCompare(b.name,undefined,{sensitivity:'base'})||a.id.localeCompare(b.id)}
 function updateArchiveControls(){
  if(guest)return;
@@ -153,7 +156,7 @@ function appendItem(section,item,{archived=false}={}){
  const info=elem('div',undefined,'grocery-item-info'),title=elem('div',undefined,'grocery-item-title');title.append(elem('strong',item.name));if(item.urgent&&item.status==='pending')title.append(elem('span','Urgent','grocery-badge urgent'));
  const meta=elem('div',undefined,'grocery-item-meta');meta.append(elem('span','Qty: '+item.quantity),elem('span',archived?itemStore(item):statuses[item.status]||'To buy','grocery-badge '+item.status));info.append(title,meta);row.append(info);
  if(!guest){const actions=elem('div',undefined,'grocery-item-actions');const addAction=(status,label)=>{const b=elem('button',label,'secondary '+status);b.type='button';b.dataset.itemAction=status;b.onclick=()=>changeStatus(item.id,status);actions.append(b)};
-  if(archived)addAction('restore','Restore to Done');else if(item.status==='pending'){addAction('done','✓ Done');addAction('not_found','Not found')}else addAction('pending','↶ To buy');row.append(actions);
+  if(archived)addAction('restore','Restore to Done');else if(item.status==='pending'){addAction('done','✓ Done');addAction('not_found','Not found')}else addAction('pending',item.status==='not_found'?'Move back to To buy':'↶ To buy');row.append(actions);
  }else if(!archived){const actions=elem('div',undefined,'grocery-item-actions');for(const [key,label,fn] of [['edit','Edit',()=>beginEdit(item)],['delete','Delete',()=>deleteItem(item)]]){const b=elem('button',label,'secondary '+key);b.type='button';b.dataset.guestAction=key;b.onclick=fn;actions.append(b)}row.append(actions)}
  section.append(row);
 }
@@ -195,11 +198,38 @@ function listenList(id){
  stopList();if(!TOKEN.test(id)){showFailure({code:'permission-denied'});return}
  token=id;const stamp=listGeneration;
  if(!guest){select('[data-grocery-setup]').hidden=true;unsubShare=api.onSnapshot(api.doc(db,'groceryShares',id),{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;if(!snap.exists()){if(!snap.metadata.fromCache)showFailure({code:'permission-denied'});return}active=snap.data().enabled===true;updateShare();},error=>{if(stamp===listGeneration)showFailure(error)})}
- unsubAliases=api.onSnapshot(api.collection(db,'groceryShares',id,'storeAliases'),{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;aliases=snap.docs.map(d=>({id:d.id,...d.data()}));render()},error=>{if(stamp!==listGeneration)return;aliases=[];render();if(error?.code==='permission-denied'&&!guest)message('Publish the updated Grocery List rules to enable store merging and archiving.',true)});
- unsubStores=api.onSnapshot(api.collection(db,'groceryShares',id,'stores'),{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;savedStores=snap.docs.map(d=>({id:d.id,...d.data()}));storesReady=!snap.metadata.fromCache||storesReady;render()},error=>{if(stamp!==listGeneration)return;storesReady=false;render();if(!guest)storeMessage('Saved stores require the latest Firestore rules. Existing store names still work.',true)});
- const collection=api.collection(db,'groceryShares',id,'items');
- unsubItems=api.onSnapshot(collection,{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;items=snap.docs.map(d=>({id:d.id,...d.data()}));ready=!snap.metadata.fromCache||ready;online=!snap.metadata.fromCache&&navigator.onLine!==false;setState(online?'Synced':'Connecting…');select('[data-grocery-retry]').hidden=true;render()},error=>{if(stamp===listGeneration)showFailure(error)});
+ subscribeData(id);
 }
+function updateSyncState(){
+ const failed=storeSyncFailed||aliasSyncFailed||itemSyncFailed;
+ select('[data-grocery-retry]').hidden=!failed;
+ if(itemSyncFailed)return;
+ if(!online){setState(navigator.onLine===false?'Offline':'Connecting…');return}
+ setState(failed?'Store sync retrying…':'Synced',failed);
+}
+function scheduleSyncRetry(){
+ if(retryTimer||!TOKEN.test(token))return;
+ retryTimer=setTimeout(()=>{retryTimer=null;if(document.visibilityState!=='hidden'&&navigator.onLine!==false)refreshList(true)},15000);
+}
+function subscribeData(id){
+ const stamp=listGeneration,epoch=++syncEpoch,valid=()=>stamp===listGeneration&&epoch===syncEpoch;
+ unsubAliases?.();unsubStores?.();unsubItems?.();
+ unsubAliases=api.onSnapshot(api.collection(db,'groceryShares',id,'storeAliases'),{includeMetadataChanges:true},snap=>{if(!valid())return;if(!snap.metadata.fromCache){aliasSyncFailed=false;aliases=snap.docs.map(d=>({id:d.id,...d.data()}));render();updateSyncState()}},error=>{if(!valid())return;aliasSyncFailed=true;if(error?.code==='permission-denied')aliases=[];render();updateSyncState();scheduleSyncRetry()});
+ unsubStores=api.onSnapshot(api.collection(db,'groceryShares',id,'stores'),{includeMetadataChanges:true},snap=>{if(!valid())return;if(!snap.metadata.fromCache){storeSyncFailed=false;storesReady=true;savedStores=snap.docs.map(d=>({id:d.id,...d.data()}));render();updateSyncState()}},error=>{if(!valid())return;storeSyncFailed=true;storesReady=false;if(error?.code==='permission-denied')savedStores=[];render();updateSyncState();scheduleSyncRetry()});
+ unsubItems=api.onSnapshot(api.collection(db,'groceryShares',id,'items'),{includeMetadataChanges:true},snap=>{if(!valid())return;
+  if(snap.metadata.fromCache){if(!ready){online=false;setState('Connecting…');toggleControls()}return}
+  const recovered=itemSyncFailed;itemSyncFailed=false;items=snap.docs.map(d=>({id:d.id,...d.data()}));ready=true;online=navigator.onLine!==false;if(recovered)message('');render();updateSyncState();
+ },error=>{if(!valid())return;itemSyncFailed=true;showFailure(error);scheduleSyncRetry()});
+}
+function refreshList(force=false){
+ if(!api||!db||!TOKEN.test(token)||navigator.onLine===false||document.visibilityState==='hidden')return;
+ if(pending){refreshAfterWrite=true;return}
+ const now=Date.now();if(!force&&now-lastRefresh<1000)return;lastRefresh=now;
+ clearTimeout(retryTimer);retryTimer=null;
+ // Renew the listeners without rebuilding the form, changing the private link, or discarding drafts.
+ subscribeData(token);
+}
+
 function connect(next,fb,firestore){if(guest)return;generation++;const stamp=generation;unsubPointer?.();unsubPointer=null;stopList();uid=next?.uid;api=fb;db=firestore;pending=false;online=false;select('[data-grocery-setup]').hidden=true;select('[data-grocery-retry]').hidden=true;message('');
  if(!uid||!api||!db){setState('Sign in to sync');return}
  setState('Connecting…');
@@ -256,6 +286,15 @@ async function changeStatus(id,status){
  try{const update=status==='restore'?{status:'done',archiveId:api.deleteField(),archivedAt:api.deleteField(),updatedAt:api.serverTimestamp()}:{status,updatedAt:api.serverTimestamp()};await api.updateDoc(api.doc(db,'groceryShares',token,'items',id),update);if(stamp===generation)message(status==='restore'?'Item restored to Done.':status==='done'?'Item marked done.':status==='not_found'?'Item marked not found.':'Item returned to shopping list.')}
  catch(error){if(stamp===generation)message(status==='restore'?featureError(error):errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
 }
+async function returnNotFound(){
+ if(guest||!uid||!ready||!online||pending||filter!=='not_found')return;
+ const chosen=items.filter(i=>i.status==='not_found'&&storeMatches(i));
+ if(!chosen.length)return;if(chosen.length>400){message('Return up to 400 items at a time. Choose a store to narrow the list.',true);return}
+ if(!confirm('Move '+chosen.length+' not found '+(chosen.length===1?'item':'items')+' back to To buy?'))return;
+ const stamp=generation,id=token;setBusy(true);
+ try{const batch=api.writeBatch(db);for(const item of chosen)batch.update(api.doc(db,'groceryShares',id,'items',item.id),{status:'pending',updatedAt:api.serverTimestamp()});await batch.commit();if(stamp===generation&&token===id){message('Returned '+chosen.length+' '+(chosen.length===1?'item':'items')+' to To buy.');filter='pending';render()}}
+ catch(error){if(stamp===generation)message(errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
+}
 async function archiveSelected(){
  if(guest||!uid||!ready||!online||pending||filter!=='done')return;
  const chosen=items.filter(i=>i.status==='done'&&selectedDone.has(i.id)&&storeMatches(i));
@@ -286,6 +325,7 @@ select('[data-grocery-store]').onchange=e=>{storeFilter=e.target.value;selectedD
 form.elements.store.onchange=setNewStore;
 select('[data-cancel-edit]').onclick=()=>resetForm();
 select('[data-archive-selected]')?.addEventListener('click',archiveSelected);
+select('[data-return-not-found]')?.addEventListener('click',returnNotFound);
 select('[data-select-all-done]')?.addEventListener('change',e=>{for(const i of items.filter(i=>i.status==='done'&&storeMatches(i))){if(e.target.checked)selectedDone.add(i.id);else selectedDone.delete(i.id)}updateArchiveControls()});
 select('[data-merge-form]')?.addEventListener('submit',mergeStores);
 select('[data-merge-form]')?.elements.to.addEventListener('change',updateMergeControls);
@@ -293,9 +333,12 @@ select('[data-store-add]')?.addEventListener('submit',saveStore);
 select('[data-grocery-create]')?.addEventListener('click',createLink);
 select('[data-grocery-copy]')?.addEventListener('click',copyLink);
 select('[data-grocery-toggle]')?.addEventListener('click',toggleLink);
-select('[data-grocery-retry]').onclick=()=>{message('');if(guest)connectGuest(api,db);else connect({uid},api,db)};
+select('[data-grocery-retry]').onclick=()=>{if(TOKEN.test(token))refreshList(true);else{message('');if(guest)connectGuest(api,db);else connect({uid},api,db)}};
 window.addEventListener('offline',()=>{online=false;setState('Offline',true);toggleControls()});
-window.addEventListener('online',()=>{if(!ready&&api&&db){if(guest)connectGuest(api,db);else connect({uid},api,db)}});
+window.addEventListener('online',()=>{if(TOKEN.test(token))refreshList(true);else if(!ready&&api&&db){if(guest)connectGuest(api,db);else connect({uid},api,db)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshList()});
+window.addEventListener('focus',()=>refreshList());
+window.addEventListener('pageshow',()=>refreshList());
 window.groceryList={connect,connectGuest,updateState:()=>({writing:pending,draft:!!(editId||form.elements.name.value.trim()||form.elements.newStore.value.trim())})};
 if(!guest&&typeof user!=='undefined'&&typeof fb!=='undefined'&&typeof db!=='undefined'){if(window.PFM_TEST_MODE)setState('Grocery sharing unavailable in test mode');else if(fb&&db)connect(user,fb,db)}
 })();
