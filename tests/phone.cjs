@@ -324,3 +324,25 @@ assert.equal(nextNamed.b.name,'My family mobile plan');
 p.validate(named);
 assert.equal(originalNamed.b.cashPaidAmounts[originalNamed.key],50);
 console.log('PASS shared custom bill name preserves paid history and names new monthly bills');
+
+
+// Exercise the exact disclosure markup without altering financial data or the detailed line rows.
+const responsibilitySource=fs.readFileSync('phone.js','utf8');
+const disclosureCode=responsibilitySource.slice(responsibilitySource.indexOf('function responsibilityRows('),responsibilitySource.indexOf('function renderPhone()'));
+const disclosureCtx={fields:['service','device','insurance','taxes','adjustment'],e:x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),mny:x=>'$'+Number(x).toFixed(2),total:rows=>rows.reduce((n,r)=>n+['service','device','insurance','taxes','adjustment'].reduce((v,k)=>v+Math.round((r[k]||0)*100),0),0),dollars:n=>n/100};
+vm.createContext(disclosureCtx);
+vm.runInContext(disclosureCode,disclosureCtx);
+const breakdown=[{p:{id:'a',name:'Alice & family'},rows:[{lineName:'Line A',service:30,device:10,adjustment:-5},{lineName:'Line B',service:25}]},{p:{id:'b',name:'Bob'},rows:[{lineName:'Line C',service:40}]}];
+const collapsed=disclosureCtx.responsibilityRows(breakdown,'2026-12',new Set());
+assert.equal((collapsed.match(/<details /g)||[]).length,2);
+assert(!/<details[^>]* open>/.test(collapsed));
+assert.match(collapsed,/<summary><strong>Alice &amp; family<\/strong><strong class="phone-payer-total">\$60\.00<\/strong>/);
+assert.match(collapsed,/<summary><strong>Bob<\/strong><strong class="phone-payer-total">\$40\.00<\/strong>/);
+assert(!/<summary>[^]*?Line A[^]*?<\/summary>/.test(collapsed.split('</summary>')[0]+'</summary>'));
+assert.match(collapsed,/<div class="phone-payer-lines"><div class="phone-between phone-line-row"><span>Line A <small>service \$30\.00 · device \$10\.00 · adjustment \$-5\.00<\/small><\/span><strong>\$35\.00/);
+const expanded=disclosureCtx.responsibilityRows(breakdown,'2026-12',new Set(['b']));
+assert.match(expanded,/data-phone-payer="b" data-phone-payer-month="2026-12" open>/);
+assert.match(expanded,/data-phone-payer="a" data-phone-payer-month="2026-12">/);
+assert.match(responsibilitySource,/filter\(d=>d\.dataset\.phonePayerMonth===month\)/);
+assert.match(responsibilitySource,/section\('bill-details','Bill details'/);
+console.log('PASS compact monthly payer disclosures, unchanged line breakdown, totals and month-scoped expansion');
