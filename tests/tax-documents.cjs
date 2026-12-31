@@ -103,6 +103,25 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,deleteField,writ
   await assertSucceeds(getDoc(doc(owner,item)));
   await assertSucceeds(updateDoc(doc(owner,share),{enabled:true,updatedAt:serverTimestamp()}));
   await assertSucceeds(getDoc(doc(anon,item)));
+  // Independent list index must be private to the account owner.
+  const newToken='d'.repeat(64),newShare='groceryShares/'+newToken,index='users/alice/groceryLists/'+newToken,originalIndex='users/alice/groceryLists/'+token;
+  const named={name:'Neighbor',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  const secondList=writeBatch(owner);secondList.set(doc(owner,newShare),shareMeta);secondList.set(doc(owner,index),named);await assertSucceeds(secondList.commit());
+  await assertSucceeds(setDoc(doc(owner,originalIndex),{...named,name:'Family'}));
+  await assertSucceeds(updateDoc(doc(owner,index),{name:'Another person',updatedAt:serverTimestamp()}));
+  assert.equal((await assertSucceeds(getDocs(collection(owner,'users/alice/groceryLists')))).size,2);
+  await assertFails(getDocs(collection(anon,'users/alice/groceryLists')));
+  await assertFails(getDocs(collection(other,'users/alice/groceryLists')));
+  await assertFails(getDoc(doc(anon,index)));
+  await assertFails(updateDoc(doc(anon,index),{name:'Changed',updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(other,'users/bob/groceryLists/'+newToken),named));
+  assert.equal((await assertSucceeds(getDocs(collection(anon,newShare+'/items')))).size,0);
+  await assertSucceeds(setDoc(doc(anon,newShare+'/items/other'),groceryItem));
+  assert.equal((await assertSucceeds(getDoc(doc(anon,share+'/items/other')))).exists(),false);
+  await assertSucceeds(updateDoc(doc(owner,newShare),{enabled:false,updatedAt:serverTimestamp()}));
+  await assertFails(getDocs(collection(anon,newShare+'/items')));
+  await assertSucceeds(getDoc(doc(anon,item)));
+  console.log('PASS independent grocery lists, private owner index, per-list pause and isolated items');
   console.log('PASS Grocery List: owner setup, guest capability, status sync, validation, pause/resume, no finance access, no share discovery');
  }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -11,6 +11,7 @@ const storesLabel='Any store';
 let api,db,uid,token='',items=[],active=false,ready=false,online=false,pending=false,unsubPointer,unsubShare,unsubItems,generation=0,listGeneration=0;
 let filter=guest?'all':'pending',storeFilter='',editId='',aliases=[],unsubAliases,savedStores=[],unsubStores,storesReady=false,storeEdit='';
 const selectedStores=new Set();
+let primaryId='',ownerLists=[],unsubDirectory,directoryReady=false;
 let syncEpoch=0,retryTimer=null,lastRefresh=0,refreshAfterWrite=false,storeSyncFailed=false,aliasSyncFailed=false,itemSyncFailed=false;
 const selectedDone=new Set(),openBatches=new Set();
 const NEW_STORE='__new_store__';
@@ -38,7 +39,7 @@ function errorMessage(error){if(error?.code==='permission-denied')return guest?'
 function setState(value,error=false){text(select('[data-grocery-status]'),value);select('[data-grocery-status]').classList.toggle('grocery-error',error)}
 const icon='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6h15.4l-2 9h-12z" fill="currentColor" fill-opacity=".22"/><path d="M3 3h2l2.4 12h12.2l2-9H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>';
 root.innerHTML=`<div class="grocery-heading"><h2><span class="page-title-icon" aria-hidden="true">${icon}</span>Grocery List</h2><span class="grocery-sync" data-grocery-status role="status">Connecting…</span></div>
-${guest?'':'<div class="grocery-share" data-grocery-share hidden><div><strong>Shared shopping list</strong><small data-grocery-share-status>Share a private link with your wife. No finance access.</small></div><div class="grocery-share-actions"><button type="button" class="secondary" data-grocery-copy-id>Copy list ID</button><button type="button" class="secondary" data-grocery-copy>Copy link</button><button type="button" class="secondary" data-grocery-toggle>Pause link</button></div></div><div data-grocery-setup hidden class="grocery-setup"><p>Create a private grocery link that works on your wife’s phone. Anyone who has the link can add and view grocery items, but cannot access your finances.</p><button type="button" class="primary" data-grocery-create>Create grocery link</button></div>'}
+${guest?'':'<section class="grocery-list-manager" data-list-manager hidden><div class="grocery-list-manager-top"><label>Grocery list<select data-list-choice></select></label><form data-list-rename><label>List name<input name="name" maxlength="80" required></label><button type="submit" class="secondary">Rename</button></form></div><form data-list-create><label>New list name<input name="name" maxlength="80" required placeholder="e.g. Family, neighbor"></label><button type="submit" class="primary">+ Create list</button></form><p data-list-message role="status" aria-live="polite"></p></section><div class="grocery-share" data-grocery-share hidden><div><strong>Shared shopping list</strong><small data-grocery-share-status>Share this list ID or link. No finance access.</small></div><div class="grocery-share-actions"><button type="button" class="secondary" data-grocery-copy-id>Copy list ID</button><button type="button" class="secondary" data-grocery-copy>Copy link</button><button type="button" class="secondary" data-grocery-toggle>Pause link</button></div></div><div data-grocery-setup hidden class="grocery-setup"><p>Create a private grocery list that works on the recipient’s phone. Anyone who has the link can add and view grocery items, but cannot access your finances.</p><button type="button" class="primary" data-grocery-create>Create grocery link</button></div>'}
 <div data-grocery-content hidden>
   <div class="grocery-counts" aria-label="List summary"><div><small>To buy</small><strong data-count="pending">0</strong></div><div><small>Urgent</small><strong data-count="urgent">0</strong></div><div><small>Done</small><strong data-count="done">0</strong></div><div><small>Not found</small><strong data-count="not_found">0</strong></div></div>
   <form data-grocery-form class="grocery-add"><h3 data-grocery-form-title>Add item</h3><div class="grocery-fields"><label>Item<input name="name" required maxlength="100" placeholder="e.g. Milk" autocomplete="off"></label><label>Quantity<input name="quantity" required maxlength="40" value="1" placeholder="e.g. 2 bottles"></label><label>Store<select name="store" data-grocery-store-choice><option value="">Any store</option><option value="__new_store__">+ Add new store</option></select></label><label data-new-store-wrap hidden>New store name<input name="newStore" maxlength="100" placeholder="e.g. Costco" autocomplete="off"></label><label class="grocery-urgent"><input name="urgent" type="checkbox">Urgent</label><button class="primary" data-grocery-add type="submit">+ Add item</button><button class="secondary" data-cancel-edit type="button" hidden>Cancel edit</button></div></form>
@@ -62,9 +63,10 @@ function toggleControls(){select('[data-grocery-content]').hidden=!ready;const e
  if(!guest){for(const el of select('[data-store-add]').elements)el.disabled=!enabled||!storesReady;updateMergeControls()}
 
  updateArchiveControls();
+ if(!guest)updateListManagerControls();
  if(!guest){const count=items.filter(i=>i.status==='not_found'&&storeMatches(i)).length;const tools=select('[data-not-found-tools]');tools.hidden=filter!=='not_found'||!count;select('[data-return-not-found]').textContent='Return all shown to To buy ('+count+')';}
 }
-function stopList(){listGeneration++;syncEpoch++;clearTimeout(retryTimer);retryTimer=null;lastRefresh=0;refreshAfterWrite=false;storeSyncFailed=aliasSyncFailed=itemSyncFailed=false;unsubShare?.();unsubItems?.();unsubAliases?.();unsubStores?.();unsubShare=null;unsubItems=null;unsubAliases=null;unsubStores=null;items=[];aliases=[];savedStores=[];storesReady=false;selectedStores.clear();storeEdit='';selectedDone.clear();editId='';resetForm();token='';ready=false;active=false;render();if(!guest)select('[data-grocery-share]').hidden=true;}
+function stopList(){listGeneration++;syncEpoch++;clearTimeout(retryTimer);retryTimer=null;lastRefresh=0;refreshAfterWrite=false;storeSyncFailed=aliasSyncFailed=itemSyncFailed=false;unsubShare?.();unsubItems?.();unsubAliases?.();unsubStores?.();unsubShare=null;unsubItems=null;unsubAliases=null;unsubStores=null;items=[];aliases=[];savedStores=[];storesReady=false;selectedStores.clear();storeEdit='';selectedDone.clear();editId='';resetForm();token='';ready=false;active=false;openBatches.clear();storeFilter='';filter=guest?'all':'pending';render();if(!guest)select('[data-grocery-share]').hidden=true;}
 function showFailure(error){online=false;ready=false;items=[];render();setState('Unavailable',true);message(errorMessage(error),true);select('[data-grocery-retry]').hidden=false;}
 function setBusy(value){pending=value;toggleControls();if(!value&&refreshAfterWrite){refreshAfterWrite=false;refreshList(true)}}
 function sortItems(a,b){return Number(b.urgent)-Number(a.urgent)||a.name.localeCompare(b.name,undefined,{sensitivity:'base'})||a.id.localeCompare(b.id)}
@@ -196,7 +198,7 @@ function render(){
 function updateShare(){if(guest)return;select('[data-grocery-share]').hidden=!token;const label=select('[data-grocery-share-status]');text(label,active?'Link active · Anyone with it can add and view grocery items.':'Link paused · Your list is still available to you.');text(select('[data-grocery-toggle]'),active?'Pause link':'Resume link');}
 function listenList(id){
  stopList();if(!TOKEN.test(id)){showFailure({code:'permission-denied'});return}
- token=id;const stamp=listGeneration;
+ token=id;online=false;const stamp=listGeneration;if(!guest)renderListManager();
  if(!guest){select('[data-grocery-setup]').hidden=true;unsubShare=api.onSnapshot(api.doc(db,'groceryShares',id),{includeMetadataChanges:true},snap=>{if(stamp!==listGeneration)return;if(!snap.exists()){if(!snap.metadata.fromCache)showFailure({code:'permission-denied'});return}active=snap.data().enabled===true;updateShare();},error=>{if(stamp===listGeneration)showFailure(error)})}
  subscribeData(id);
 }
@@ -230,14 +232,75 @@ function refreshList(force=false){
  subscribeData(token);
 }
 
-function connect(next,fb,firestore){if(guest)return;generation++;const stamp=generation;unsubPointer?.();unsubPointer=null;stopList();uid=next?.uid;api=fb;db=firestore;pending=false;online=false;select('[data-grocery-setup]').hidden=true;select('[data-grocery-retry]').hidden=true;message('');
+
+function listMessage(value,error=false){const el=select('[data-list-message]');if(el){el.textContent=value;el.classList.toggle('grocery-error',error)}}
+function listChoices(){
+ const byId=new Map();if(TOKEN.test(primaryId))byId.set(primaryId,{id:primaryId,name:'Original list'});
+ for(const entry of ownerLists)if(TOKEN.test(entry.id))byId.set(entry.id,entry);
+ return [...byId.values()];
+}
+function updateListManagerControls(){
+ if(guest)return;
+ const choice=select('[data-list-choice]');if(!choice)return;choice.disabled=pending||!token;
+ for(const el of root.querySelectorAll('[data-list-create] input,[data-list-create] button,[data-list-rename] input,[data-list-rename] button'))el.disabled=pending||!directoryReady||!TOKEN.test(token)||!online;
+}
+function renderListManager(){
+ if(guest)return;
+ const manager=select('[data-list-manager]'),choice=select('[data-list-choice]'),rename=select('[data-list-rename]').elements.name,lists=listChoices();
+ manager.hidden=!TOKEN.test(primaryId)||!uid;
+ choice.replaceChildren(...lists.map(i=>new Option(i.name,i.id)));choice.value=token||primaryId;
+ const current=lists.find(i=>i.id===token);
+ if(rename.dataset.listId!==token||document.activeElement!==rename){rename.dataset.listId=token;rename.value=current?.name||''}
+ updateListManagerControls();
+}
+function maySwitchList(){
+ if(pending)return false;
+ const draft=!!(editId||form.elements.name.value.trim()||form.elements.newStore.value.trim()||storeEdit||select('[data-store-add]')?.elements.name.value.trim());
+ return !draft||confirm('Switch lists and discard unsaved grocery changes?');
+}
+function resetOwnerListDrafts(){if(guest)return;select('[data-store-add]')?.reset();select('[data-merge-form]')?.reset();storeMessage('')}
+function switchList(id){
+ if(guest||id===token)return;
+ if(!listChoices().some(i=>i.id===id)||!maySwitchList()){renderListManager();return}
+ listMessage('');message('');resetOwnerListDrafts();listenList(id);
+}
+function validListName(name){return name.length>0&&name.length<=80}
+async function createNamedList(event){
+ event.preventDefault();if(guest||!uid||!directoryReady||!online||!maySwitchList())return;
+ const f=event.target,name=cleanStore(f.elements.name.value);
+ if(!validListName(name)){listMessage('Enter a list name.',true);return}
+ if(listChoices().some(i=>storeKey(i.name)===storeKey(name))){listMessage('Choose a different list name.',true);return}
+ const owner=uid,stamp=generation,id=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+ setBusy(true);
+ try{
+  const batch=api.writeBatch(db);
+  batch.set(api.doc(db,'groceryShares',id),{owner,enabled:true,createdAt:api.serverTimestamp(),updatedAt:api.serverTimestamp()});
+  batch.set(api.doc(db,'users',owner,'groceryLists',id),{name,createdAt:api.serverTimestamp(),updatedAt:api.serverTimestamp()});
+  await batch.commit();
+  if(stamp===generation){if(!ownerLists.some(i=>i.id===id))ownerLists.push({id,name});f.reset();message('');resetOwnerListDrafts();listenList(id);listMessage('List created. Copy its List ID to share it.')}
+ }catch(error){if(stamp===generation)listMessage(featureError(error),true)}finally{if(stamp===generation)setBusy(false)}
+}
+async function renameNamedList(event){
+ event.preventDefault();if(guest||!uid||!directoryReady||!online||pending||!TOKEN.test(token))return;
+ const name=cleanStore(event.target.elements.name.value),id=token,stamp=generation;
+ if(!validListName(name)){listMessage('Enter a list name.',true);return}
+ if(listChoices().some(i=>i.id!==id&&storeKey(i.name)===storeKey(name))){listMessage('Choose a different list name.',true);return}
+ setBusy(true);
+ try{const ref=api.doc(db,'users',uid,'groceryLists',id);
+  if(ownerLists.some(i=>i.id===id))await api.updateDoc(ref,{name,updatedAt:api.serverTimestamp()});else await api.setDoc(ref,{name,createdAt:api.serverTimestamp(),updatedAt:api.serverTimestamp()});
+  if(stamp===generation){const existing=ownerLists.find(i=>i.id===id);if(existing)existing.name=name;else ownerLists.push({id,name});renderListManager();listMessage('List renamed. Its ID and items are unchanged.')}
+ }catch(error){if(stamp===generation)listMessage(featureError(error),true)}finally{if(stamp===generation)setBusy(false)}
+}
+
+function connect(next,fb,firestore){if(guest)return;generation++;const stamp=generation;unsubPointer?.();unsubDirectory?.();unsubPointer=null;unsubDirectory=null;primaryId='';ownerLists=[];directoryReady=false;stopList();uid=next?.uid;api=fb;db=firestore;pending=false;online=false;renderListManager();select('[data-grocery-setup]').hidden=true;select('[data-grocery-retry]').hidden=true;message('');
  if(!uid||!api||!db){setState('Sign in to sync');return}
  setState('Connecting…');
  const ref=api.doc(db,'users',uid,'grocery','access');
  unsubPointer=api.onSnapshot(ref,{includeMetadataChanges:true},snap=>{if(stamp!==generation)return;
-  if(snap.exists()){const id=snap.data().shareId;if(id!==token||!unsubItems)listenList(id)}
+  if(snap.exists()){primaryId=snap.data().shareId;if(!token)listenList(primaryId);renderListManager()}
   else if(!snap.metadata.fromCache){stopList();online=navigator.onLine!==false;select('[data-grocery-setup]').hidden=false;setState('Ready to set up');toggleControls()}
  },error=>{if(stamp===generation)showFailure(error)});
+ unsubDirectory=api.onSnapshot(api.collection(db,'users',uid,'groceryLists'),{includeMetadataChanges:true},snap=>{if(stamp!==generation||snap.metadata.fromCache)return;directoryReady=true;ownerLists=snap.docs.map(d=>({id:d.id,...d.data()})).filter(d=>TOKEN.test(d.id));renderListManager()},error=>{if(stamp!==generation)return;directoryReady=false;renderListManager();listMessage('Publish the latest Firestore rules to create or rename additional lists.',true)});
 }
 function connectGuest(fb,firestore){api=fb;db=firestore;const id=location.hash.slice(1);if(!TOKEN.test(id)){setState('Invite required',true);message('Open the private Grocery List link shared with you.',true);return}setState('Connecting…');listenList(id)}
 async function createLink(){
@@ -251,7 +314,7 @@ async function createLink(){
 }
 const link=()=>new URL('/grocery/#'+token,location.origin).href;
 async function copyListId(){if(!TOKEN.test(token))return;try{await navigator.clipboard.writeText(token);message('List ID copied. Paste it into the Grocery List app.')}catch{prompt('Copy your private Grocery List ID:',token)}}
-async function copyLink(){if(!TOKEN.test(token))return;const url=link();try{await navigator.clipboard.writeText(url);message('Link copied. Send it to your wife.')}catch{prompt('Copy your grocery link:',url)}}
+async function copyLink(){if(!TOKEN.test(token))return;const url=link();try{await navigator.clipboard.writeText(url);message('Link copied. Send it to your recipient.')}catch{prompt('Copy your grocery link:',url)}}
 async function toggleLink(){if(!uid||!ready||!online||pending)return;const stamp=generation,id=token,value=!active;
  if(!value&&!confirm('Pause the grocery link? Your wife will not be able to view or add items until you resume it.'))return;
  setBusy(true);try{await api.updateDoc(api.doc(db,'groceryShares',id),{enabled:value,updatedAt:api.serverTimestamp()});if(stamp===generation)message(value?'Grocery link resumed.':'Grocery link paused.') }catch(error){if(stamp===generation)message(errorMessage(error),true)}finally{if(stamp===generation)setBusy(false)}
@@ -334,6 +397,9 @@ select('[data-store-add]')?.addEventListener('submit',saveStore);
 select('[data-grocery-create]')?.addEventListener('click',createLink);
 select('[data-grocery-copy]')?.addEventListener('click',copyLink);
 select('[data-grocery-copy-id]')?.addEventListener('click',copyListId);
+select('[data-list-choice]')?.addEventListener('change',e=>switchList(e.target.value));
+select('[data-list-create]')?.addEventListener('submit',createNamedList);
+select('[data-list-rename]')?.addEventListener('submit',renameNamedList);
 select('[data-grocery-toggle]')?.addEventListener('click',toggleLink);
 select('[data-grocery-retry]').onclick=()=>{if(TOKEN.test(token))refreshList(true);else{message('');if(guest)connectGuest(api,db);else connect({uid},api,db)}};
 window.addEventListener('offline',()=>{online=false;setState('Offline',true);toggleControls()});

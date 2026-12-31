@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('grocery.js','utf8'),guest=fs.readFileSync('grocery/index.html','utf8'),rules=fs.readFileSync('firestore.rules','utf8'),sw=fs.readFileSync('service-worker.js','utf8');
-assert(html.includes('data-tab="grocery"')&&html.includes('id="groceryApp"')&&html.includes('grocery.js?v=352'));
+assert(html.includes('data-tab="grocery"')&&html.includes('id="groceryApp"')&&html.includes('grocery.js?v=353'));
 assert(guest.includes('data-mode="guest"')&&!/app[1-6]\.js|tax\.js|phone\.js|finance\/state/.test(guest));
 assert(!/localStorage|autoSaveDatabase|finance\/state|window\.data/.test(js));
 assert(rules.includes('match /groceryShares/{shareId}')&&rules.includes('allow list, delete: if false')&&rules.includes("d.status == 'pending'"));
 assert(js.includes('crypto.getRandomValues(new Uint8Array(32))')&&js.includes("'/grocery/#'"));
-assert(sw.includes('grocery.js?v=352')&&sw.includes('grocery.css?v=352'));
+assert(sw.includes('grocery.js?v=353')&&sw.includes('grocery.css?v=353'));
 console.log('PASS grocery tab and standalone page, random capability, no finance state dependency');
 const vm=require('node:vm');
 const helpers=js.slice(js.indexOf('const storeKey='),js.indexOf('function storeMatches'));
@@ -30,13 +30,13 @@ try{
  fs.copyFileSync('grocery.js',path.join(dir,'grocery.js'));fs.copyFileSync('grocery.css',path.join(dir,'grocery.css'));
  for(const mode of ['owner','guest']){
  const fixture=`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="grocery.css"></head><body class="grocery-guest"><main id="groceryApp" data-mode="${mode}"></main><pre id="result">PENDING</pre><script src="grocery.js"></script><script>
- const token='a'.repeat(64),data=[{id:'milk',name:'Milk',quantity:'2 bottles',store:'Costco',urgent:true,status:'pending'},{id:'old',name:'Archived apples',quantity:'1',store:'Costco',urgent:false,status:'archived',archiveId:'oldbatch',archivedAt:1767225600000}],aliases=[],stores=[],listeners=[],writes=[];
+ const token='a'.repeat(64),data=[{id:'milk',name:'Milk',quantity:'2 bottles',store:'Costco',urgent:true,status:'pending'},{id:'old',name:'Archived apples',quantity:'1',store:'Costco',urgent:false,status:'archived',archiveId:'oldbatch',archivedAt:1767225600000}],aliases=[],stores=[],listeners=[],writes=[],directory=[],shareRecords=new Map();
  const p='groceryShares/'+token;
- function snapshot(ref){if(ref.endsWith('/access'))return{exists:()=>true,data:()=>({shareId:token}),metadata:{fromCache:false}};if(ref===p)return{exists:()=>true,data:()=>({enabled:true}),metadata:{fromCache:false}};return{docs:(ref.endsWith('/storeAliases')?aliases:ref.endsWith('/stores')?stores:data).map(i=>({id:i.id,data:()=>i})),metadata:{fromCache:false}}}
+ function snapshot(ref){if(ref.endsWith('/access'))return{exists:()=>true,data:()=>({shareId:token}),metadata:{fromCache:false}};if(ref===p||shareRecords.has(ref))return{exists:()=>true,data:()=>({enabled:true}),metadata:{fromCache:false}};return{docs:(ref.endsWith('/groceryLists')?directory:!ref.startsWith(p+'/')?[]:ref.endsWith('/storeAliases')?aliases:ref.endsWith('/stores')?stores:data).map(i=>({id:i.id,data:()=>i})),metadata:{fromCache:false}}}
  function emit(){for(const l of listeners)l.cb(snapshot(l.ref))}
  const DELETED=Symbol('delete');
  function apply(ref,value){const item=data.find(i=>ref.endsWith('/'+i.id));Object.assign(item,value);for(const k of Object.keys(item))if(item[k]===DELETED)delete item[k]}
- function save(ref,value){const list=ref.includes('/storeAliases/')?aliases:stores,id=ref.split('/').pop(),existing=list.find(i=>i.id===id);if(existing)Object.assign(existing,value);else list.push({id,...value})}
+ function save(ref,value){if(ref.startsWith('groceryShares/')&&ref.split('/').length===2){shareRecords.set(ref,value);return}const list=ref.includes('/groceryLists/')?directory:ref.includes('/storeAliases/')?aliases:stores,id=ref.split('/').pop(),existing=list.find(i=>i.id===id);if(existing)Object.assign(existing,value);else list.push({id,...value})}
  const sdk={doc:(_, ...args)=>args.join('/'),collection:(_, ...args)=>args.join('/'),onSnapshot:(ref,opt,cb,error)=>{const l={ref,cb,error};listeners.push(l);queueMicrotask(()=>cb(snapshot(ref)));return()=>{const i=listeners.indexOf(l);if(i>=0)listeners.splice(i,1)}},serverTimestamp:()=>1767225600000,deleteField:()=>DELETED,updateDoc:async(ref,value)=>{writes.push({ref,value});apply(ref,value);emit()},addDoc:async(ref,value)=>{writes.push({ref,value});data.push({id:'new',...value});emit()},deleteDoc:async ref=>{const list=ref.includes('/storeAliases/')?aliases:ref.includes('/stores/')?stores:data;list.splice(list.findIndex(i=>ref.endsWith('/'+i.id)),1);emit()},setDoc:async(ref,value)=>{save(ref,value);emit()},writeBatch:()=>{const ops=[];return{update:(ref,value)=>ops.push({ref,value}),set:(ref,value)=>ops.push({ref,value,set:true}),delete:ref=>ops.push({ref,del:true}),commit:async()=>{for(const o of ops){if(o.set)save(o.ref,o.value);else if(o.del){const list=o.ref.includes('/storeAliases/')?aliases:stores;const index=list.findIndex(i=>o.ref.endsWith('/'+i.id));if(index>=0)list.splice(index,1)}else{writes.push(o);apply(o.ref,o.value)}}emit()}}}};
  window.confirm=()=>true;
  const q=s=>document.querySelector(s);const errors=[];
@@ -51,7 +51,7 @@ try{
  check(q('[data-archive-lists]').textContent.includes('Archived apples'),'archived item retained');
  if('${mode}'==='guest'){
  check(!q('[data-item-action]'),'guest status button exposed');
- check(!q('[data-grocery-copy]'),'guest share controls exposed');
+ check(!q('[data-grocery-copy]'),'guest share controls exposed');check(!q('[data-list-manager]'),'guest must not see owner list directory');
  const f=q('[data-grocery-form]');
  stores.push({id:'store-aldi',name:'Aldi'});emit();check([...f.elements.store.options].some(o=>o.value==='Aldi'),'owner saved store appears live without reopening');
  const stale= listeners.find(l=>l.ref.endsWith('/stores'));stale.error({code:'permission-denied'});listeners.splice(listeners.indexOf(stale),1);
@@ -89,6 +89,8 @@ try{
  const add=q('[data-store-add]');add.elements.name.value='Publix';add.requestSubmit();await new Promise(r=>setTimeout(r,80));check([...q('[data-grocery-form]').elements.store.options].some(o=>o.value==='Publix'),'saved store before any item');
  q('[data-store-edit="Costco"]').click();q('[data-store-rename-input]').value='Costco Wholesale';q('[data-store-directory] .primary').click();await new Promise(r=>setTimeout(r,80));check(q('[data-archive-lists]').textContent.includes('Costco Wholesale'),'renamed archived store');
  add.elements.name.value='Aldi';add.requestSubmit();await new Promise(r=>setTimeout(r,80));q('[data-store-select][value="Aldi"]').click();q('[data-store-select][value="Publix"]').click();q('[data-merge-form]').elements.to.value='Costco Wholesale';q('[data-merge-form]').requestSubmit();await new Promise(r=>setTimeout(r,80));check(![...q('[data-grocery-form]').elements.store.options].some(o=>['Aldi','Publix'].includes(o.value)),'multi-store merge removes duplicate choices');
+ const rename=q('[data-list-rename]');rename.elements.name.value='Family';rename.requestSubmit();await new Promise(r=>setTimeout(r,80));check(q('[data-list-choice]').selectedOptions[0]?.textContent==='Family','original list renamed without ID change');
+ const create=q('[data-list-create]');create.elements.name.value='Neighbor';create.requestSubmit();await new Promise(r=>setTimeout(r,80));const secondId=q('[data-list-choice]').value;check(secondId!==token&&secondId.length===64,'new independent private list ID');check(q('[data-count="pending"]').textContent==='0'&&!q('[data-archive-lists]').textContent.includes('Milk'),'new list starts empty');check(![...q('[data-grocery-form]').elements.store.options].some(o=>o.value==='Costco Wholesale'),'new list stores isolated');q('[data-list-choice]').value=token;q('[data-list-choice]').dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,80));check(q('[data-count="pending"]').textContent==='2'&&q('[data-archive-lists]').textContent.includes('Archived apples'),'original list preserved after switching');
  }
  check(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'horizontal overflow');
  document.getElementById('result').textContent=errors.length?JSON.stringify(errors):'PASS';

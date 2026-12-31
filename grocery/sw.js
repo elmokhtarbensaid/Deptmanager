@@ -1,5 +1,5 @@
-const CACHE='pfm-grocery-v352';
-const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./guest.js?v=352','./updates.js?v=352','../grocery.js?v=352','../grocery.css?v=352'];
+const CACHE='pfm-grocery-v353';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./guest.js?v=353','./updates.js?v=353','../grocery.js?v=353','../grocery.css?v=353'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(url=>new Request(url,{cache:"reload"}))))));
 self.addEventListener('activate',e=>e.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('pfm-grocery-v')&&k!==CACHE).map(k=>caches.delete(k)))),self.clients.claim()])));
 self.addEventListener('fetch',e=>{

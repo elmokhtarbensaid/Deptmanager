@@ -116,3 +116,12 @@ body.grocery-guest{margin:0;background:#e7effa;color:#172b3d;font:16px/1.45 syst
 #groceryApp [data-store-message]{margin:0;padding:0 12px 12px}
 #groceryApp [data-store-message]:empty{display:none}
 @media(max-width:520px){#groceryApp [data-merge-form],#groceryApp [data-store-add]{grid-template-columns:1fr}}
+
+/* Owner-only list selection and creation. */
+#groceryApp .grocery-list-manager{padding:12px;border:1px solid var(--grocery-border);border-radius:12px;margin-bottom:12px;background:var(--grocery-bg)}
+#groceryApp .grocery-list-manager-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
+#groceryApp [data-list-rename],#groceryApp [data-list-create]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+#groceryApp [data-list-create]{margin-top:10px}
+#groceryApp [data-list-message]{margin:8px 0 0;font-size:13px}
+#groceryApp [data-list-message]:empty{display:none}
+@media(max-width:650px){#groceryApp .grocery-list-manager-top{grid-template-columns:1fr}}
