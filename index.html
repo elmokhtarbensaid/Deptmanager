@@ -1295,7 +1295,7 @@ html body .phone-statement-config select{width:100%!important;min-width:0!import
 html body .phone-legacy-statement{max-width:none!important;max-height:none!important;width:100%!important;height:100%!important;inset:0!important;margin:0!important;background:#fff!important;color:#222!important;border:0!important;transform:none!important}
 html body .phone-legacy-statement .statement-print-toolbar{background:#fff!important;color:#222!important}
 }
-</style><style id="date-controls-v335">
+</style><style id="date-controls-v346">
 /* Native dates: one shared, highest-priority layout layer.
    No value, calendar, validation or data-handling changes. */
 @layer dateControls {
@@ -1308,7 +1308,7 @@ html body .phone-legacy-statement .statement-print-toolbar{background:#fff!impor
     inline-size:100%!important;min-inline-size:0!important;max-inline-size:100%!important;
     height:44px!important;min-height:44px!important;max-height:44px!important;
     block-size:44px!important;min-block-size:44px!important;max-block-size:44px!important;
-    font-size:16px!important;line-height:normal!important;text-align:left!important;
+    font-size:16px!important;line-height:1.25!important;text-align:left!important;
     padding:0 10px!important;overflow:hidden!important;
     background:var(--dm-panel2,#242b34)!important;color:var(--dm-text,#f3f5fa)!important;
     -webkit-text-fill-color:currentColor!important;color-scheme:dark!important;
@@ -1320,17 +1320,45 @@ html body .phone-legacy-statement .statement-print-toolbar{background:#fff!impor
     color:var(--dm-muted,#b2bed1)!important;opacity:1!important;
   }
   html body input:is([type=date],[type=month],[type=datetime-local],[type=time])::-webkit-date-and-time-value{
-    display:block!important;min-width:0!important;max-width:100%!important;width:auto!important;
-    height:auto!important;min-height:0!important;margin:0!important;padding:0!important;
-    line-height:normal!important;text-align:left!important;
+    display:flex!important;align-items:center!important;justify-content:flex-start!important;
+    min-width:0!important;max-width:100%!important;width:100%!important;
+    height:100%!important;min-height:0!important;margin:0!important;padding:0!important;
+    line-height:1.25!important;text-align:left!important;
   }
   html body input:is([type=date],[type=month],[type=datetime-local],[type=time])::-webkit-datetime-edit{
-    display:inline-block!important;min-width:0!important;max-width:100%!important;width:auto!important;
-    height:auto!important;min-height:0!important;padding:0!important;margin:0!important;
-    text-align:left!important;line-height:normal!important;
+    display:inline-flex!important;align-items:center!important;
+    min-width:0!important;max-width:100%!important;width:auto!important;
+    height:100%!important;min-height:0!important;padding:0!important;margin:0!important;
+    text-align:left!important;line-height:1.25!important;
   }
   html body input:is([type=date],[type=month],[type=datetime-local],[type=time])::-webkit-datetime-edit-fields-wrapper{
-    padding:0!important;
+    padding:0!important;line-height:inherit!important;
+  }
+  /* Mobile Safari uses a native date-value box rather than Chromium's date segments.
+     Give it an explicit content-line height; auto height aligns the text at the top.
+     The 44px border-box leaves 42px for its native content. */
+  @supports (-webkit-touch-callout:none) {
+    html body input:is([type=date],[type=month],[type=datetime-local],[type=time]):not([hidden]){
+      display:flex!important;align-items:center!important;justify-content:flex-start!important;
+      line-height:42px!important;padding-block:0!important;
+    }
+    html body input:is([type=date],[type=month],[type=datetime-local],[type=time])::-webkit-date-and-time-value{
+      display:flex!important;align-items:center!important;justify-content:flex-start!important;
+      height:42px!important;min-height:42px!important;max-height:42px!important;
+      line-height:42px!important;margin:0!important;padding:0!important;
+    }
+    html body input:is([type=date],[type=month],[type=datetime-local],[type=time])::-webkit-datetime-edit{
+      line-height:42px!important;
+    }
+  }
+  /* A date and its neighboring select/text/amount field share the same 44px box.
+     Explicit block-size prevents legacy compact iOS select rules shrinking the Card field. */
+  html body :is(#modal,#billAmountDialog,#billReimbursementDialog,#billDialog)
+    :is(.popup-editor-body,.bill-editor-body) label>:is(select,input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[hidden])){
+    box-sizing:border-box!important;
+    height:44px!important;min-height:44px!important;max-height:44px!important;
+    block-size:44px!important;min-block-size:44px!important;max-block-size:44px!important;
+    font-size:16px!important;margin-block:0!important;
   }
   /* Let the browser reserve its own picker space instead of overlapping the year. */
   html body input:is([type=date],[type=month],[type=datetime-local],[type=time])::-webkit-calendar-picker-indicator{
@@ -1362,7 +1390,7 @@ html body .phone-legacy-statement .statement-print-toolbar{background:#fff!impor
     grid-template-columns:minmax(0,1fr) auto!important;
   }
   html body #modal .minimum-add-row input[type=month]{grid-column:1/-1!important}
-  html body #modal .popup-editor-grid:has(input[type=date]),
+  html body #modal .popup-editor-grid:has(input:is([type=date],[type=month],[type=datetime-local],[type=time])),
   html body #billDialog .bill-editor-schedule{
     grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))!important;
   }
@@ -1389,15 +1417,15 @@ html body .phone-legacy-statement .statement-print-toolbar{background:#fff!impor
   @media(max-width:600px){
     html body #payoff .calculator-grid>div:first-child>label:has(#firstPaymentDate),
     html body #payoff .calculator-grid>div:first-child>label:has(#customPayment){grid-column:1/-1!important}
-    html body #rides .ride-grid>label:has(input:is([type=date],[type=datetime-local],[type=month])){grid-column:1/-1!important}
-    html body #tax .taxGrid:has(input[type=date]){grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important}
+    html body #rides .ride-grid>label:has(input:is([type=date],[type=datetime-local],[type=month],[type=time])){grid-column:1/-1!important}
+    html body #tax .taxGrid:has(input:is([type=date],[type=month],[type=datetime-local],[type=time])){grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important}
   }
   @media(max-width:510px){
     html body #phoneEditor .phone-bill-top,
     html body #phoneEditor :is(.phone-editor-fields,.phone-fields):has(.phone-date-field),
     html body #phoneEditor.phone-payment-dialog .phone-editor-fields{grid-template-columns:minmax(0,1fr)!important}
     html body #billDialog .bill-editor-schedule,
-    html body #modal .popup-editor-grid:has(input[type=date]){grid-template-columns:minmax(0,1fr)!important}
+    html body #modal .popup-editor-grid:has(input:is([type=date],[type=month],[type=datetime-local],[type=time])){grid-template-columns:minmax(0,1fr)!important}
     /* Also cover browsers without container queries. */
     html body #bills .bill-inline-fields,html body #bills .shared .bill-inline-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
     html body #bills .bill-inline-fields>label:has(input[type=date]),html body #bills .bill-inline-fields>button{grid-column:1/-1!important}
@@ -1626,7 +1654,7 @@ html body .phone-legacy-statement .statement-print-toolbar{background:#fff!impor
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
         <div class="settings-card-heading"><svg class="settings-section-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg><h3 id="settingsUpdatesTitle">App updates</h3></div>
         <div class="settings-compact-body">
-          <div class="settings-compact-row"><div class="settings-copy"><strong>Installed build</strong><small id="settingsInstalledBuild">Build 345</small></div><small id="releaseStatus" role="status"></small></div>
+          <div class="settings-compact-row"><div class="settings-copy"><strong>Installed build</strong><small id="settingsInstalledBuild">Build 346</small></div><small id="releaseStatus" role="status"></small></div>
           <div class="settings-compact-row"><strong>Software updates</strong><div class="settings-compact-actions"><button id="settingsCheckUpdates" type="button" class="primary">Check for updates</button><button id="settingsApplyUpdate" type="button" class="primary" hidden>Update now</button></div></div>
           <div class="settings-compact-row"><div class="settings-copy"><strong>Public ride calculator</strong><small>Publish the latest version</small></div><button id="publishRides" class="secondary" type="button" aria-describedby="publishRidesHelp">Publish ↗</button></div>
           <small id="publishRidesHelp">In GitHub, choose Run workflow on main to publish. Your saved rides and settings stay private.</small>
@@ -1794,7 +1822,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=345;
+const installedBuild=346;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
