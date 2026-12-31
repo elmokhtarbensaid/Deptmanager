@@ -59,7 +59,6 @@ function creditCardTile(c){
 let txSelectedYear='',txPreviousFilters='',txSelectedMonths=null,txSelectedCards=null;
 const txMonthOpen=new Map();
 function renderTransactions(){
-  renderBillPaymentTransactions();
   const tf=$('#txTypeFilter').value;let rows=[];
   const cardGroups=creditCardFilterGroups(),cardOptions=cardGroups.flatMap(g=>g.options);
   filterButton($('#txCardFilter'),cardOptions,txSelectedCards,'All cards','cards');
@@ -740,19 +739,6 @@ function openBillHistory(b){
  };
  invalidate();d.showModal();
 }
-// A separate read-only-by-default transaction list uses the same actual cash records as Bills.
-let billPaymentTxMonth=null;
-function renderBillPaymentTransactions(){
- const host=document.getElementById('billPaymentTransactionHost');if(!host)return;
- const wasOpen=host.querySelector('details')?.open===true;
- const rows=(data.bills||[]).flatMap(b=>Object.keys(b.paid||{}).filter(k=>b.paid[k]).map(key=>({b,key,date:billCashDate(b,key),amount:billCashAmount(b,key)}))).filter(r=>billDateValid(r.date)).sort((a,b)=>b.date.localeCompare(a.date));
- const months=[...new Set(rows.map(r=>r.date.slice(0,7)))];
- if(billPaymentTxMonth==null||billPaymentTxMonth!==''&&!months.includes(billPaymentTxMonth))billPaymentTxMonth=months[0]||'';
- const selected=rows.filter(r=>!billPaymentTxMonth||r.date.slice(0,7)===billPaymentTxMonth);
- host.innerHTML='<details class="bill-payment-transactions"'+(wasOpen?' open':'')+'><summary>Bill payment transactions · '+rows.length+'</summary><div class="bill-payment-tx-body"><label>Payment month<select id="billPaymentTxMonth"><option value="">All months</option>'+months.map(m=>'<option value="'+esc(m)+'"'+(m===billPaymentTxMonth?' selected':'')+'>'+esc(billMonthLabel(m))+'</option>').join('')+'</select></label>'+selected.map((r,i)=>'<div class="bill-payment-tx-row"><div><strong>'+esc(billDisplayName(r.b))+'</strong><small>Paid '+esc(r.date)+' · Due '+esc(billScheduledDate(r.b,r.key))+'</small>'+(billPaymentComment(r.b,r.key)?'<small>'+esc(billPaymentComment(r.b,r.key))+'</small>':'')+'</div><strong>'+money(r.amount)+'</strong></div>').join('')+(!selected.length?'<p>No bill payments recorded.</p>':'')+'</div></details>';
- host.querySelector('select').onchange=e=>{billPaymentTxMonth=e.target.value;renderBillPaymentTransactions()};
-}
-
 function renderBills(scheduleOnly=false){
  const host=document.getElementById('billList');if(!host)return;
  const today=billISO(new Date()),m=document.getElementById('billMonth'),filter=$('#billFilter');

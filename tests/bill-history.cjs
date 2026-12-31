@@ -30,7 +30,8 @@ assert.deepEqual(plain(endMonth.map(r=>r.due)),['2026-08-31','2026-09-30','2026-
 context.entries2=plain(endMonth.map(r=>({...r,cashDate:r.due,full:75,own:35})));context.preview2=endMonth;
 const sharedNext=call("billHistoryBuild(shared,preview2,entries2,'2026-12-31')");assert.equal(sharedNext.actual['2026-08-31'],35);assert.equal(sharedNext.cashPaidAmounts['2026-08-31'],75);
 assert(!call("billHistoryAllowed({...b,installment:{}})"));assert(!call("billHistoryAllowed({...b,phoneCreated:true})"));
-for(const id of ['billPastDialog','billPastRows','billPastGenerate','billPastSave','billPaymentTransactionHost'])assert.equal(html.split('id="'+id+'"').length,2,id);
+for(const id of ['billPastDialog','billPastRows','billPastGenerate','billPastSave'])assert.equal(html.split('id="'+id+'"').length,2,id);
+assert(!html.includes('id="billPaymentTransactionHost"'));assert(!app.includes('renderBillPaymentTransactions'));assert(html.includes('id="phoneTransactionHost"'));
 console.log('PASS historical monthly/weekly and shared payments, duplicate skips, shifted dates, statement/tax cash records, unchanged future schedule, undo and validation');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
 if(!chrome){console.log('SKIP past payment browser geometry: no working Chrome executable');return}
