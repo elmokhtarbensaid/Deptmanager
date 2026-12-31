@@ -17,7 +17,7 @@ function selectedMonthLabel(months){
  for(const month of months){if(!start){start=end=month;continue}if(ordinal(month)===ordinal(end)+1)end=month;else{flush();start=end=month}}flush();return runs.join(', ');
 }
 const category=b=>b.category==='business'?'Business':'Personal';
-const billLabel=b=>billDisplayName(b);
+const billLabel=(b,state)=>billDisplayName(b,state);
 const sortDate=(a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name));
 const monthsBetween=(a,z)=>{const arr=[];let y=+a.slice(0,4),m=+a.slice(5,7);while(arr.length<1200){let key=y+'-'+String(m).padStart(2,'0');if(key>z.slice(0,7))break;arr.push(key);if(++m===13){m=1;y++}}if(arr.at(-1)!==z.slice(0,7))throw Error('Choose a date range of 100 years or less.');return arr};
 // Running balances use earlier transactions too, even if a date filter hides them.
@@ -68,7 +68,7 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
  const mark=(b,key)=>{if(!sharedKeys.has(b))sharedKeys.set(b,new Set());sharedKeys.get(b).add(key)};
  const occurrence=(b,key,d,estimated)=>{const own=cents(billAmount(b,key)),full=cents(billFullAmount(b,key)),pd=b.paid?.[key]?billCashDate(b,key):null;
    const paid=!!pd&&billDateValid(pd)&&pd<=cutoff;
-   return {b,key,date:d,name:billLabel(b),category:category(b),own,full,paid,paidDate:paid?pd:'',estimated:!!estimated&&!paid,status:paid?'Paid':d<=cutoff?'Unpaid':'Upcoming'};
+   return {b,key,date:d,name:billLabel(b,state),category:category(b),own,full,paid,paidDate:paid?pd:'',estimated:!!estimated&&!paid,status:paid?'Paid':d<=cutoff?'Unpaid':'Upcoming'};
  };
  if(billsEnabled)for(const x of (selectedMonths?selectedMonths.flatMap(m=>rowsForRange(m+'-01',billISO(new Date(+m.slice(0,4),+m.slice(5),0,12)))):rowsForRange(from,to))){
    if(!chosen.has(x.b)||!inMonths(x.date))continue;const key=billKey(x),row=occurrence(x.b,key,x.date,x.estimated||x.b.amountType==='variable'&&x.b.actual?.[key]==null);
@@ -78,16 +78,16 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
    for(const [key,paid] of Object.entries(b.paid||{})){
      if(!paid)continue;
      const date=billCashDate(b,key);if(!actualDate(date))continue;
-     payments.push({b,key,date,name:billLabel(b),category:category(b),due:billScheduledDate(b,key),amount:cents(billCashAmount(b,key)),legacy:b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null});mark(b,key);
+     payments.push({b,key,date,name:billLabel(b,state),category:category(b),due:billScheduledDate(b,key),amount:cents(billCashAmount(b,key)),legacy:b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null});mark(b,key);
    }
    for(const [key,list] of Object.entries(b.reimbursements||{}))for(const r of (Array.isArray(list)?list:[])){
      if(!actualDate(r.date))continue;
-     receipts.push({b,key,date:r.date,name:billLabel(b),category:category(b),due:billScheduledDate(b,key),amount:cents(r.amount)});mark(b,key);
+     receipts.push({b,key,date:r.date,name:billLabel(b,state),category:category(b),due:billScheduledDate(b,key),amount:cents(r.amount)});mark(b,key);
    }
  }
- const verizonAccount=!!state.phoneLines&&isVerizonPhoneBill({name:(state.phoneLines?.settings?.carrier||'Verizon')+' phone bill'})&&(state.bills||[]).filter(b=>Object.keys(b.phoneMonths||{}).length).every(isVerizonPhoneBill);
- const verizonSelected=verizonAccount&&(billId===VERIZON_BILL_FILTER.slice(5)||billIds?.includes(VERIZON_BILL_FILTER.slice(5)));
- if(billsEnabled&&type!=='business'&&(!billId&&billIds===null||verizonSelected))for(const r of phoneAccountReceipts(state))if(actualDate(r.date))receipts.push({account:true,groupId:verizonAccount?VERIZON_BILL_FILTER:'phone-account',date:r.date,name:verizonAccount?VERIZON_BILL_NAME:'Phone Lines (account payments)',category:'Personal',due:'—',amount:cents(r.amount)});
+ const phoneAccount=!!state.phoneLines;
+ const phoneSelected=phoneAccount&&(billId===VERIZON_BILL_FILTER.slice(5)||billIds?.includes(VERIZON_BILL_FILTER.slice(5)));
+ if(billsEnabled&&type!=='business'&&(!billId&&billIds===null||phoneSelected))for(const r of phoneAccountReceipts(state))if(actualDate(r.date))receipts.push({account:true,groupId:phoneAccount?VERIZON_BILL_FILTER:'phone-account',date:r.date,name:phoneAccount?phoneAccountBillName(state):'Phone Lines (account payments)',category:'Personal',due:'—',amount:cents(r.amount)});
  for(const [b,keys] of sharedKeys)for(const key of keys){
    if(!billIsShared(b,key))continue;
    const row=occurrence(b,key,billScheduledDate(b,key),b.amountType==='variable'&&b.actual?.[key]==null);
@@ -101,19 +101,19 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
  const due=total(schedule,'own'),full=total(schedule,'full'),paidDue=total(schedule.filter(r=>r.paid),'own'),unpaid=due-paidDue,overdue=total(schedule.filter(r=>!r.paid&&r.date<=cutoff),'own'),grossPaid=total(payments),reimbursed=total(receipts);
  const totals={due,full,paidDue,unpaid,overdue,grossPaid,reimbursed,net:grossPaid-reimbursed,debt:total(debt),income:total(income),savings:total(savings)};
  const monthly=months.map(m=>{const match=r=>r.date.slice(0,7)===m,s=schedule.filter(match),p=payments.filter(match),r=receipts.filter(match);return {month:m,due:total(s,'own'),paidDue:total(s.filter(r=>r.paid),'own'),unpaid:total(s.filter(r=>!r.paid),'own'),grossPaid:total(p),received:total(r),net:total(p)-total(r),debt:total(debt.filter(match)),income:total(income.filter(match)),savings:total(savings.filter(match))}});
- // Roll up the Verizon view only; unrelated same-name bills retain their original identities.
+ // Roll up the phone account only; unrelated same-name bills retain their original identities.
  const groupMap=new Map();
  const addGroup=(id,name,cat)=>{
   const existing=groupMap.get(id);
   if(existing)existing.categories.add(cat);else groupMap.set(id,{name,categories:new Set([cat])});
  };
- for(const b of bills)addGroup(billFilterId(b),billLabel(b),category(b));
+ for(const b of bills)addGroup(billFilterId(b),billLabel(b,state),category(b));
  for(const r of receipts.filter(r=>r.account))addGroup(r.groupId,r.name,r.category);
  const groups=[...groupMap].map(([id,g])=>{
   const s=schedule.filter(r=>billFilterId(r.b)===id),p=payments.filter(r=>billFilterId(r.b)===id),r=receipts.filter(r=>r.account?r.groupId===id:billFilterId(r.b)===id);
   return {name:g.name,category:[...g.categories].sort().join(' / '),due:total(s,'own'),unpaid:total(s.filter(x=>!x.paid),'own'),grossPaid:total(p),received:total(r),paymentCount:p.length,hasRecords:!!(s.length||p.length||r.length)};
  }).filter(r=>r.hasRecords).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
- return {type,from,to,cutoff,now,months,selectedMonths,periodLabel,chosenCard:type==='debt'?chosenCard:'',billsEnabled,debtEnabled,incomeEnabled,savingsEnabled,chosenBill:billId||billIds!==null?[...new Set(bills.map(b=>billLabel(b)))].join(', '):'',schedule,payments,receipts,shared,debt,income,savings,totals,monthly,groups};
+ return {type,from,to,cutoff,now,months,selectedMonths,periodLabel,chosenCard:type==='debt'?chosenCard:'',billsEnabled,debtEnabled,incomeEnabled,savingsEnabled,chosenBill:billId||billIds!==null?[...new Set(bills.map(b=>billLabel(b,state)))].join(', '):'',schedule,payments,receipts,shared,debt,income,savings,totals,monthly,groups};
 }
 function buildReport(m,selected=defaults){
  const include=s=>selected.includes(s),f=format, sections=[], summary=[];
@@ -189,7 +189,7 @@ function buildReport(m,selected=defaults){
  if(m.billsEnabled&&include('unpaid'))table('Unpaid and upcoming bills',dueHeads,dueWidths,dueRows(m.schedule.filter(r=>!r.paid)),'Includes unpaid bills scheduled in the selected months or date range, not outstanding bills from earlier periods.',dueRight);
  if(showShared){
    table('Shared bill breakdown',['Bill / date','Full bill','Your share','Others share','Received by cutoff','Outstanding'],[145,75,75,80,90,75],m.shared.map(r=>[r.name+'\n'+r.date,f(r.full),f(r.own),f(r.full-r.own),r.b.phoneMonths?.[r.key]?'—':f(r.received),r.b.phoneMonths?.[r.key]?'—':f(r.outstanding)]),'Phone Lines balances are account-level and shown in the Phone Lines statement. For other shared occurrences relevant to the period. Received by cutoff can include receipts from before the period; outstanding is not an additional bill expense.',[1,2,3,4,5]);
-   table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Only reimbursements with receipt dates in the selected period. Phone account payments are included when viewing all personal bills or the complete Verizon account, not individual monthly bills.',[3]);
+   table('Reimbursement payment history',['Received date','Bill / category','Bill date','Amount'],[95,245,100,100],m.receipts.map(r=>[r.date+(r.legacy?'*':''),r.name+'\n'+r.category,r.due,f(r.amount)+(r.legacy?'*':'')]),'Only reimbursements with receipt dates in the selected period. Phone account payments are included when viewing all personal bills or the complete phone account, not individual monthly bills.',[3]);
  }
  if(m.debtEnabled&&include('payments'))table('Credit card payment history',['Date','Card','Description','Amount','Balance after'],[80,125,150,85,100],m.debt.map(r=>[r.date,r.name,r.note||'-',f(r.amount),f(r.balanceAfter)]),'Credit card payments are transfers to debt, not additional business or personal bill expenses. Balance after includes earlier transactions.',[3,4]);
  if(m.incomeEnabled&&include('incomeDetail')){

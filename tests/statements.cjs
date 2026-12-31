@@ -1087,7 +1087,7 @@ test('Visually identical Verizon names with hidden Unicode formatting are groupe
 // Exercise the exact dialog renderer, not just the filter model.
 test('Rendered Verizon checkbox exists once and applying it selects every matching bill',()=>{
  const old=ctx.data,oldDollar=ctx.$,oldEsc=ctx.esc;
- const names=['Verizon Phone Family Plan','Verizon Phone Family Plan\u200b','Verizon phone bill','Verizon Home Internet'];
+ const names=['Verizon Phone Family Plan','Verizon Phone Familly Plan','Verizon phone bill','Verizon Home Internet'];
  ctx.data={bills:names.map((name,i)=>bill('v'+i,name,i===1?'business':'personal',10,'2026-12-20'))};
  try{
   const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',dataset:{},checked:false,disabled:false,showModal(){},close(){}});return nodes.get(id)};
@@ -1102,4 +1102,34 @@ test('Rendered Verizon checkbox exists once and applying it selects every matchi
   const selected=vm.runInContext("billScheduleRows(['2026-12'],applied)",ctx);
   assert.deepEqual(Array.from(selected,r=>r.b.id),['v0','v1','v2']);
  }finally{ctx.data=old;ctx.$=oldDollar;ctx.esc=oldEsc}
+});
+
+test('Editable common phone bill name covers correct spelling, typo and linked bills; all financial records stay intact',()=>{
+ const old=ctx.data,phone=ctx.window.phoneLines;
+ const state={cards:[],bills:[
+  bill('v1','Verizon Phone Familly Plan','personal',40,'2026-10-20',{paid:{'2026-10-20':true},cashPaidDates:{'2026-10-20':'2026-10-21'},cashPaidAmounts:{'2026-10-20':40}}),
+  bill('v2','Verizon Phone Family Plan','personal',50,'2026-11-20'),
+  bill('v3','Previously selected custom name','personal',60,'2026-12-20',{phoneCreated:true}),
+  bill('internet','Verizon Home Internet','personal',70,'2026-12-20'),
+ ],phoneLines:{people:[{id:'a',name:'Alice'}],lines:[],settings:{carrier:'Verizon',selfName:'Me',dueDay:20},paymentRecords:[{id:'p1',phonePersonId:'a',date:'2026-12-22',amount:20}]}};
+ ctx.data=state;
+ try{
+  const before=JSON.stringify(state.bills),paymentHistory=JSON.stringify(state.phoneLines.paymentRecords);
+  const opts={type:'personal',months:['2026-10','2026-11','2026-12'],billIds:['group:verizon-phone']};
+  const initial=api.collect(state,opts,'2026-12-30');
+  assert.equal(initial.schedule.length,3);assert.equal(initial.groups.length,1);assert.equal(initial.groups[0].name,'Verizon Phone Family Plan');
+  phone.saveBillingSettings(state,{...phone.settings(state),billName:'  My Mobile Account  '});
+  phone.validate(state);
+  const options=vm.runInContext("billFilterGroups().flatMap(g=>g.options)",ctx);
+  assert.equal(options.filter(x=>x.label==='My Mobile Account').length,1);
+  assert.equal(options.find(x=>x.label==='My Mobile Account').id,'bill:group:verizon-phone');
+  assert(options.some(x=>x.label==='Verizon Home Internet'));
+  const result=api.collect(state,opts,'2026-12-30');
+  assert.equal(result.schedule.length,3);assert.equal(result.groups.length,1);assert(result.schedule.every(r=>r.name==='My Mobile Account'));
+  assert.equal(result.payments[0].name,'My Mobile Account');assert.equal(result.receipts[0].name,'My Mobile Account');assert.equal(result.chosenBill,'My Mobile Account');
+  assert.equal(JSON.stringify(result.totals),JSON.stringify(initial.totals));
+  assert.equal(JSON.stringify(state.bills),before);assert.equal(JSON.stringify(state.phoneLines.paymentRecords),paymentHistory);
+  assert.throws(()=>phone.saveBillingSettings(state,{...phone.settings(state),billName:' '}),/valid bill name/);
+  assert.equal(phone.settings(state).billName,'My Mobile Account');
+ } finally {ctx.data=old}
 });

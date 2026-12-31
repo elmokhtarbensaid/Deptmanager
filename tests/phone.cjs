@@ -309,3 +309,18 @@ assert.equal(vm.runInContext('normalize()',ctx),false);
 assert.equal(JSON.stringify(p.members(ctx.data)),beforeBalances);
 assert.equal(JSON.stringify(ctx.window.ledger(ctx.data,'2026-12-30')),beforeLedger);
 console.log('PASS automatic migration during normalization and repeat load');
+
+
+// Changing a shared display name affects existing and future occurrences without changing any payment.
+const named={cards:[],bills:[],phoneLines:{people:[],lines:[line('nn','Own phone','self')],settings:{carrier:'Verizon',selfName:'Me',dueDay:20}}};
+const namedCharges=[{lineId:'nn',lineName:'Own phone',personId:'self',ownerName:'Me',service:50,device:0,insurance:0,taxes:0,adjustment:0}];
+const originalNamed=p.recordMonth(named,'2026-10','','2026-10-20',50,namedCharges);
+ctx.window.saveBillOccurrence(originalNamed.b,originalNamed.key,{amount:50,full:50,paymentDate:'2026-10-20',markPaid:true,cashDate:'2026-10-21'});
+const snapshot=JSON.stringify(named.bills);
+p.saveBillingSettings(named,{...p.settings(named),billName:'My family mobile plan'});
+assert.equal(JSON.stringify(named.bills),snapshot);
+const nextNamed=p.recordMonth(named,'2026-11','','2026-11-20',50,namedCharges);
+assert.equal(nextNamed.b.name,'My family mobile plan');
+p.validate(named);
+assert.equal(originalNamed.b.cashPaidAmounts[originalNamed.key],50);
+console.log('PASS shared custom bill name preserves paid history and names new monthly bills');

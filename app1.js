@@ -464,22 +464,28 @@ function isVerizonPhoneBill(b){
  // Compare names by their visible letters, including old imports with invisible Unicode formatting,
  // nonbreaking spaces, punctuation or compatibility characters. Do not match home internet.
  const key=String(b.name||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
- return /^verizon(?:wireless)?(?:phone(?:bill|familyplan|plan)?|familyplan|mobile(?:bill|plan)?)?$/.test(key);
+ return /^verizon(?:wireless)?(?:phone(?:bill|famil{1,2}yplan|plan)?|famil{1,2}yplan|mobile(?:bill|plan)?)?$/.test(key);
 }
-function billFilterId(b){return isVerizonPhoneBill(b)?VERIZON_BILL_FILTER:'bill:'+b.id}
-function billDisplayName(b){return isVerizonPhoneBill(b)?VERIZON_BILL_NAME:String(b.name||'Unnamed bill')}
+// Keep the existing account filter ID stable even when its display name changes.
+function isPhoneAccountBill(b){return !!b.phoneCreated||Object.keys(b.phoneMonths||{}).length>0||isVerizonPhoneBill(b)}
+function phoneAccountBillName(state=data){
+ const st=state?.phoneLines?.settings,custom=String(st?.billName||'').trim(),carrier=String(st?.carrier||'Verizon').trim();
+ return custom||(isVerizonPhoneBill({name:carrier+' phone bill'})?VERIZON_BILL_NAME:carrier+' phone bill');
+}
+function billFilterId(b){return isPhoneAccountBill(b)?VERIZON_BILL_FILTER:'bill:'+b.id}
+function billDisplayName(b,state=data){return isPhoneAccountBill(b)?phoneAccountBillName(state):String(b.name||'Unnamed bill')}
 function billFilterGroups(scope='all'){
  const bills=[...(data.bills||[])].filter(b=>!['personal','business'].includes(scope)||(b.category||'personal')===scope).sort((a,b)=>billDisplayName(a).localeCompare(billDisplayName(b)));
- const verizon=bills.filter(isVerizonPhoneBill),categories=new Set(verizon.map(b=>b.category||'personal'));
- // Mixed-category Verizon records get their own single account option, without reclassifying any bill.
- const verizonGroup=categories.size>1?'phone':categories.values().next().value;
+ const phoneBills=bills.filter(isPhoneAccountBill),categories=new Set(phoneBills.map(b=>b.category||'personal'));
+ // Mixed-category phone records get their own single account option, without reclassifying any bill.
+ const phoneGroup=categories.size>1?'phone':categories.values().next().value;
  const groups=[['personal','Personal bills'],['business','Business bills'],['phone','Phone bills']].map(([id,label])=>{
-  const members=bills.filter(b=>!isVerizonPhoneBill(b)&&(b.category||'personal')===id);
+  const members=bills.filter(b=>!isPhoneAccountBill(b)&&(b.category||'personal')===id);
   const options=members.map(b=>{
    const duplicates=members.filter(other=>other.name===b.name),sameDate=duplicates.filter(other=>other.start===b.start);
    return {id:'bill:'+b.id,label:b.name+(duplicates.length>1?' · '+b.start+(sameDate.length>1?' ('+(sameDate.indexOf(b)+1)+')':''):'')};
   });
-  if(verizonGroup===id)options.push({id:VERIZON_BILL_FILTER,label:VERIZON_BILL_NAME});
+  if(phoneGroup===id)options.push({id:VERIZON_BILL_FILTER,label:phoneAccountBillName()});
   options.sort((a,b)=>a.label.localeCompare(b.label));
   return {id,label,options};
  }).filter(g=>g.options.length);
@@ -610,7 +616,7 @@ function commitInlineBill(x,values,markPaid=false){
 function deleteBillDefinition(b){
  if(Object.keys(b.phoneMonths||{}).length){alert('Remove linked monthly bills in Phone Lines first.');return}
  const i=data.bills.indexOf(b);if(i<0)return;
- if(!confirm('Delete '+b.name+' and all its payment history?'))return;
+ if(!confirm('Delete '+billDisplayName(b)+' and all its payment history?'))return;
  data.bills.splice(i,1);
  if(!autoSaveDatabase()){data.bills.splice(i,0,b);alert('Could not save. The bill was not deleted.');return}
  render();toast('Bill deleted');
@@ -663,12 +669,14 @@ function renderBills(scheduleOnly=false){
  host.querySelectorAll('[data-payment-form]').forEach(f=>bind(f,true));
 }
 function openBill(i=-1,preset={}){
- if(Object.keys(data.bills?.[i]?.phoneMonths||{}).length){alert('This bill has linked phone months. Manage its monthly amounts in Phone Lines.');return}
+ if(Object.keys(data.bills?.[i]?.phoneMonths||{}).length){alert('This bill has linked phone months. Change its name in Phone Lines → Billing settings, or edit monthly amounts in Phone Lines.');return}
  let b=(data.bills||[])[i],d=document.getElementById('billDialog'),f=d.querySelector('form');
  const rate=b?billCurrentRate(b):null,selection=b?billDefinitionDue(b):null;
  const currentPlan=b?.installment,currentBalance=currentPlan?billPlanBalance(b):null;
  f.elements.planBalance.value=currentBalance??'';f.elements.planInterest.value=currentPlan?.interestType||'none';f.elements.planApr.value=currentPlan?.apr??'';
- f.elements.namedItem('name').value=b?.name||preset.name||'';
+ const accountName=!!b&&isPhoneAccountBill(b),nameField=f.elements.namedItem('name');
+ nameField.value=accountName?billDisplayName(b):b?.name||preset.name||'';nameField.readOnly=accountName;
+ const nameHelp=f.querySelector('[data-bill-name-help]');if(nameHelp)nameHelp.hidden=!accountName;
  f.elements.amount.value=rate?.amount??preset.amount??'';
  f.elements.shared.checked=rate?.shared===true;f.elements.fullAmount.value=rate?.shared?rate.fullAmount??rate.amount:'';
  f.elements.amountType.value=b?.amountType||preset.amountType||'fixed';
@@ -695,7 +703,7 @@ function openBill(i=-1,preset={}){
  const error=message=>{status.textContent=message;status.hidden=false};
  f.onsubmit=e=>{
   e.preventDefault();status.hidden=true;status.textContent='';
-  const v=new FormData(f),name=String(v.get('name')).trim(),amountType=String(v.get('amountType')),raw=String(v.get('amount')??'').trim(),amount=Number(raw),newDue=String(v.get('start')),frequency=String(v.get('frequency'));
+  const v=new FormData(f),name=accountName?b.name:String(v.get('name')).trim(),amountType=String(v.get('amountType')),raw=String(v.get('amount')??'').trim(),amount=Number(raw),newDue=String(v.get('start')),frequency=String(v.get('frequency'));
   if(!name||!Number.isFinite(amount)||amount<0||(!raw&&(amountType!=='variable'||f.elements.shared.checked))||!billDateValid(newDue)){error('Enter a bill name, valid due date and amount. A variable bill estimate may be blank.');return}
   const shared=f.elements.shared.checked,fullAmount=shared?Number(v.get('fullAmount')):amount;
   if(!Number.isFinite(fullAmount)||fullAmount<amount){error('Full bill amount must be at least your share.');return}
