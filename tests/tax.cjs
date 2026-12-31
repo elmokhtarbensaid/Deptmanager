@@ -92,8 +92,8 @@ const html=fs.readFileSync('index.html','utf8');
 assert.match(html,/#tax>\.panel\{width:100%;max-width:none!important/);
 assert.match(html,/grid-template-rows:subgrid/);
 assert.doesNotMatch(html,/#tax \.panel\{max-width:960px/);
-assert.match(html,/tax\.js\?v=311/);
-assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=311/);
+assert.match(html,/tax\.js\?v=343/);
+assert.match(fs.readFileSync('service-worker.js','utf8'),/tax\.js\?v=343/);
 console.log('Full-width tax styling, row alignment and app cache release versions passed');
 
 // Multi-year records must preserve the legacy 2026 settings and use only the chosen tax year.
@@ -520,3 +520,36 @@ const singleAgain=mileageEntry({...multiTrip,dateMode:'single',endDate:''},s27,[
 assert.equal(singleAgain.endDate,undefined);
 assert.throws(()=>validateVehicleAvailability({...s27,ownedAvailableUntil:'2027-08-01'},'owned',[rangeEntry]),/existing mileage/);
 console.log('Mileage ranges, date boundaries, rate changes, month filters and report labels passed');
+
+// Mixed-use expense sources: select one individual number (not the account owner's other lines).
+{
+ const jan='2026-01-20',feb='2026-02-20',mar='2026-03-20',apr='2026-04-20';
+ const line=(lineId,lineName,personId,service,device=0,adjustment=0)=>({lineId,lineName,personId,service,device,insurance:0,taxes:0,adjustment});
+ const phoneCharges=[line('my_phone','My phone','self',60,25),line('second_phone','Second phone','self',70),line('tablet','Tablet','self',20),line('other','Other member','member',100)];
+ const carrier=(id,date,charges,paid=true,total=275,cash=275,own=175)=>({id,name:'Carrier custom name',category:'personal',phoneCreated:true,frequency:'once',start:date,amount:own,fullAmount:total,shared:true,paid:paid?{[date]:true}:{},cashPaidDates:paid?{[date]:date}:{},cashPaidAmounts:paid?{[date]:cash}:{},actual:{[date]:own},fullActual:{[date]:total},phoneMonths:{[date]:{month:date.slice(0,7),total,charges}}});
+ const state={cards:[],phoneLines:{settings:{billName:'Verizon Family'},lines:[{id:'my_phone',label:'404-111-1111',userName:'Me',assignments:[{personId:'self'}]},{id:'second_phone',label:'404-222-2222',assignments:[{personId:'self'}]},{id:'tablet',label:'404-333-3333',assignments:[{personId:'self'}]}],paymentRecords:[{date:jan,amount:100,phonePersonId:'member'},{date:jan,amount:175,phonePersonId:'self'}]},bills:[
+ carrier('j',jan,phoneCharges),carrier('f',feb,phoneCharges),carrier('m',mar,phoneCharges,false),
+ carrier('credit',apr,[line('my_phone','My phone','self',0,0,-10),line('second_phone','Second phone','self',0,0,-20)],true,-30,104.91,0),
+ {id:'internet',category:'personal',name:'Xfinity Home Internet',frequency:'monthly',start:jan,amount:100,paid:{[jan]:true,[feb]:true,[mar]:false},cashPaidDates:{[jan]:jan,[feb]:feb},cashPaidAmounts:{[jan]:100,[feb]:100}},
+ {id:'unrelated',category:'personal',name:'Rent',frequency:'once',start:jan,amount:1200,paid:{[jan]:true}},
+ {id:'business',category:'business',name:'Car wash',frequency:'once',start:jan,amount:40,paid:{[jan]:true}}
+ ]};
+ const before=JSON.stringify(state),source=sources(state,'2026-04-30'),p=source.bills.find(g=>g.mixedUse==='phone'),i=source.bills.find(g=>g.mixedUse==='internet');
+ assert.equal(Object.keys(p.lines).length,4);assert(!Object.hasOwn(p.lines,'other'));assert.equal(i.amount,200);
+ assert.equal(defaults(source).mixed_use_phone_pct,0);assert.equal(defaults(source).mixed_use_internet_pct,0);
+ const opts={status:'single',mixed_use_phone_line:'my_phone',mixed_use_phone_pct:60,mixed_use_internet_pct:30,bill_business:'general',bill_business_pct:100};
+ const settings=defaults(source,opts),result=calculate(source,settings);
+ assert.equal(result.costs,166); // 110 × 60% + 200 × 30% + 40 existing business
+ assert.equal(calculate(source,defaults(source,{...opts,mixed_use_phone_line:''})).costs,100);
+ assert.equal(calculate(source,defaults(source,{...opts,mixed_use_phone_line:'tablet'})).costs,124);
+ assert.equal(calculate(source,defaults(source,{...opts,billsMode:'manual'})).costs,0);
+ assert.equal(calculate(source,defaults(source,{...opts,phone:66,scUtilities:60})).costs,166); // imported utilities blocked until reviewed
+ assert.equal(calculate(source,defaults(source,{...opts,phone:66,scUtilities:60,mixed_use_phone_overlap:'replace',mixed_use_internet_overlap:'replace'})).costs,166);
+ assert.equal(calculate(source,defaults(source,{...opts,scUtilities:12,mixed_use_internet_overlap:'separate'})).costs,178);
+ assert.throws(()=>calculate(source,defaults(source,{...opts,mixed_use_phone_pct:101})),/percentage/);
+ assert.equal(JSON.stringify(state),before);
+ assert(result.rows.some(r=>String(r[0]).includes('404-111-1111')&&String(r[1]).includes('66')));
+ assert(Buffer.from(report(source,settings,result,false)).toString().startsWith('%PDF'));
+ const nextYear=sources(state,'2027-12-31',2027);assert.equal(calculate(nextYear,defaults(nextYear,{status:'single',mixed_use_phone_line:'my_phone',mixed_use_phone_pct:60,mixed_use_internet_pct:30})).costs,0);
+ console.log('PASS selected individual phone only, separate internet usage, paid dates, device exclusion, credit, default 0%, manual overlap protection, year isolation and PDF');
+}

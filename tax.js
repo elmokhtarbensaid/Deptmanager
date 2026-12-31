@@ -326,12 +326,51 @@ const expenses=raw=>Array.isArray(raw?.expenseIds)?[...new Set(raw.expenseIds.fi
 const incomeIds=raw=>Array.isArray(raw?.incomeIds)?[...new Set(raw.incomeIds.filter(k=>typeof k==='string'&&/^i_[a-z0-9]+$/.test(k)))].slice(0,100):[];
 const incomeFields=k=>[[k+'Name','Income description','text',null,'For example: cash ride, cash tip, or other taxable income.'],[k+'Date','Date received','date'],[k+'Amount','Amount received ($)'],[k+'Kind','Tax treatment',{business:'Business income (including cash rides & tips)',ordinary:'Other ordinary taxable income (not work earnings)'},null,'Do not enter vehicle sale proceeds, personal transfers, gifts or income already in Planner. Use W-2 wages in Filing & household.']];
 const expenseFields=(k,raw)=>[[k+'Name','Expense description','text'],[k+'Date','Date paid','date'],[k+'Amount','Deductible business amount ($)',null,null,'Only the business portion, not already in Bills or another deduction.'],[k+'Kind','Tax treatment',{general:'Other business expense',review:'Needs review / excluded',...Object.fromEntries(vehicleIds(raw).map(v=>[v,nameOf(raw,v)+' · operating cost']))},null,'Choose a vehicle for fuel, rental, repairs or insurance. These count only with actual expenses; tolls and parking may be separate business expenses.']];
+// Mixed-use utilities stay personal in Bills. Tax selections are per tax year.
+const phoneMixedId='mixed_use_phone',internetMixedId='mixed_use_internet';
+const internetBill=b=>/\b(internet|broadband|wi[ -]?fi|fiber)\b/i.test(String(b.name||''))&&!/\b(installment|equipment financing|device financing)\b/i.test(String(b.name||''));
+function mixedRows(g,s){return g.mixedUse==='phone'?g.rows.filter(r=>r.lineId===s[phoneMixedId+'_line']):g.rows;}
+function mixedBase(g,s){return Math.max(0,total(mixedRows(g,s)));}
+function mixedUseResult(g,s){
+ const pct=Number(s[g.id+'_pct']||0),base=mixedBase(g,s),manual=g.mixedUse==='phone'?'phone':'scUtilities',overlap=s[g.id+'_overlap'];
+ if(!Number.isFinite(pct)||pct<0||pct>100)throw Error(g.name+': business-use percentage must be between 0 and 100.');
+ const enabled=s.billsMode!=='manual'&&base>0&&pct>0;
+ const blocked=enabled&&s[manual]>0&&overlap!=='replace'&&overlap!=='separate';
+ return {base,pct,manual,blocked,replace:enabled&&!blocked&&s[manual]>0&&overlap==='replace',amount:enabled&&!blocked?round(base*pct/100):0};
+}
+function mixedUtilityGroups(state,paid,to){
+ const lineOptions={'':'Select your own phone number'},phoneRows=[],internetRows=[];
+ for(const l of state.phoneLines?.lines||[])if(l.assignments?.some(a=>a.personId==='self'))lineOptions[l.id]=String(l.label||'Phone line')+(l.userName?' · '+l.userName:'');
+ // Historic snapshots preserve the number even if the line has since been removed.
+ for(const b of state.bills||[])for(const m of Object.values(b.phoneMonths||{}))for(const c of m.charges||[])if(c.personId==='self'&&c.lineId&&!Object.hasOwn(lineOptions,c.lineId))lineOptions[c.lineId]=c.lineName||'Former phone line';
+ for(const p of paid){
+  const b=p.b,key=p.key,cash=p.amount/100,m=b.phoneMonths?.[key];
+  if(m){
+   // Only the chosen individual line, never the entire account, other lines or internal member payments.
+   // Exclude separately identified device installments; retain signed service credits/adjustments.
+   for(const c of m.charges||[])if(c.personId==='self'&&c.lineId){
+    const service=round(['service','insurance','taxes','adjustment'].reduce((n,k)=>n+Number(c[k]||0),0));
+    const amount=service<0?service:m.total<=0?0:Math.min(service,Math.max(0,billAmount(b,key)),Math.max(0,cash));
+    phoneRows.push({...p,name:lineOptions[c.lineId]||c.lineName||'Phone line',lineId:c.lineId,amount:round(amount)});
+   }
+  }else if((b.category||'personal')==='personal'&&internetBill(b)){
+   const reimb=(b.reimbursements?.[key]||[]).filter(r=>r.date<=to).reduce((n,r)=>n+Number(r.amount||0),0);
+   internetRows.push({...p,amount:round(Math.max(0,Math.min(billAmount(b,key),cash-reimb)))});
+  }
+ }
+ const groups=[];
+ if(Object.keys(lineOptions).length>1)groups.push({id:phoneMixedId,name:'My phone line',mixedUse:'phone',lines:lineOptions,rows:phoneRows,amount:0});
+ if((state.bills||[]).some(b=>(b.category||'personal')==='personal'&&internetBill(b)))groups.push({id:internetMixedId,name:'Home internet',mixedUse:'internet',rows:internetRows,amount:total(internetRows)});
+ return groups;
+}
+const billReviewTotal=(src,s)=>round(src.bills.reduce((n,g)=>n+(g.mixedUse?mixedBase(g,s):g.amount),0));
 function sources(state,today,year=2026){
  const from=year+'-01-01',end=year+'-12-31';
  const to=today>end?end:today,taxRule=rulesFor(state,year),mileageLog=record(state,year).mileageLog||[];
  if(to<from)return {year,to,inputTo:from,groups:[],bills:[],rides:[],taxRule,mileageLog};
  const read=type=>window.financeStatements.collect(state,{type,from,to},to,()=>[]);
- const {income}=read('income'),{payments,receipts}=read('business');
+ const {income}=read('income'),allPaid=read('bills'),mixed=mixedUtilityGroups(state,allPaid.payments,to),{payments:businessPayments,receipts:businessReceipts}=read('business');
+ const payments=businessPayments.filter(r=>!r.b.phoneMonths?.[r.key]),receipts=businessReceipts.filter(r=>!r.b.phoneMonths?.[r.key]);
  for(const r of [...income,...payments,...receipts])r.amount/=100; // Statement rows use integer cents.
  const group=(rows,key)=>{
   const map=new Map();
@@ -342,7 +381,7 @@ function sources(state,today,year=2026){
   }
   return [...map.values()].map(g=>({...g,amount:total(g.rows)}));
  };
- const bills=group([...payments,...receipts.map(r=>({...r,refund:true,amount:-r.amount}))].sort((a,b)=>a.date.localeCompare(b.date)),r=>'bill_'+r.b.id);
+ const bills=[...group([...payments,...receipts.map(r=>({...r,refund:true,amount:-r.amount}))].sort((a,b)=>a.date.localeCompare(b.date)),r=>'bill_'+r.b.id),...mixed];
  const rides=[];
  for(const r of state.privateRides||[]){
   const s=r.settlement;
@@ -378,7 +417,11 @@ function fields(src,raw={}){
  ['feeOther','Other platform fees withheld',null,null,'Only fees already withheld from deposits.','feeMode','separate'],
  ['scOtherBusiness','Other Schedule C income (line 6)',null,null,'Enter business income not included in deposits or gross receipts; no double counting.'],...incomeIds(raw).flatMap(incomeFields)]],
  ['Vehicles','Add each car you used in '+r.year+', including owned, financed, rented and replacement cars. Use one record per vehicle and enter its business-use dates; never combine mileage and operating costs for the same car.',vehicleIds(raw).flatMap(k=>vehicleFields(k,raw))],
- ['Paid business bills','Automatically reads paid business bills minus recorded reimbursements, not future bills. Review each category, and enter the deductible percentage. Choose a specific vehicle for its costs, or match by payment date only when that date identifies the correct vehicle. Exclude loan principal, personal costs, tax payments and fees already withheld.',[['billsMode','Business expense source',{import:'Include reviewed paid bills',manual:'Use only manually entered expenses'},null,'Manual mode ignores imported paid bills for this year; it does not delete them.'],...src.bills.flatMap(g=>[[g.id,g.name+' · '+money(g.amount),vehicleKinds(raw),null,'','billsMode','import'],[g.id+'_pct','Business share (%)','percent',g.id,'','billsMode','import']])]],
+ ['Paid business bills','Reads paid business bills and optional mixed-use phone and internet costs; excludes future bills. Review each category, and enter the deductible percentage. Choose a specific vehicle for its costs, or match by payment date only when that date identifies the correct vehicle. Exclude loan principal, personal costs, tax payments and fees already withheld.',[['billsMode','Business expense source',{import:'Include reviewed paid bills',manual:'Use only manually entered expenses'},null,'Manual mode ignores imported paid bills for this year; it does not delete them.'],...src.bills.flatMap(g=>g.mixedUse?[
+ ...(g.mixedUse==='phone'?[[g.id+'_line','Your individual phone number',g.lines,null,'Only this line is used — other phones and tablets are excluded.','billsMode','import']]:[]),
+ [g.id+'_pct','Business use (%)','percent',null,'Enter only the documented business-use percentage.','billsMode','import'],
+ [g.id+'_overlap','Existing manual '+(g.mixedUse==='phone'?'phone':'utilities')+' amount',{review:'Review before importing',replace:'Use linked bill instead (exclude manual amount)',separate:'Keep manual amount (different expenses only)'},null,'Do not deduct the same expense twice.','billsMode','import']
+ ]:[[g.id,g.name+' · '+money(g.amount),vehicleKinds(raw),null,'','billsMode','import'],[g.id+'_pct','Business share (%)','percent',g.id,'','billsMode','import']])]],
  ['Additional business expenses','Enter only costs missing from Bills. Use named, dated entries for other expenses. Business tolls, parking and loan interest may qualify separately from mileage; never enter costs twice.',[
  ['tolls','Business tolls & parking'],['phone','Business phone & data'],['supplies','Supplies & equipment expensed'],['insurance','Business coverage outside vehicles'],['licenses','Deductible business taxes & licenses (Schedule C line 23)'],['misc','Additional deductible business expenses ($)'],
  ['scAdvertising','Advertising (Schedule C line 8)'],['scCommissions','Other commissions and fees (line 10)'],['scContract','Contract labor (line 11)'],['scDepletion','Allowed depletion (line 12)'],['scBenefits','Employee benefit programs (line 14)'],['scPension','Employee pension / profit-sharing plans (line 19)'],['scEnergy','Verified energy-efficient building deduction (line 27b)'],['scDep','Nonvehicle depreciation and Section 179 (line 13)',null,null,'Verified allowed amount from Form 4562; exclude amounts already entered under Vehicles.'],
@@ -472,7 +515,7 @@ function defaults(src,raw={}){
    if(/Type$/.test(key)&&key==='rentalType'&&!raw[key])s[key]='rental';
    // The previous calculator already used mileage if selected; preserve it, but ask for confirmation.
   }else if(type==='text'||type==='date')s[key]=String(raw[key]??'');
-  else s[key]=Number(raw[key]??(type==='percent'?100:0));
+  else s[key]=Number(raw[key]??(type==='percent'&&!key.startsWith('mixed_use_')?100:0));
  }
  return s;
 }
@@ -635,7 +678,7 @@ function calculate(src,s,forecast=false){
  if(!manualBills&&src.bills.some(g=>s[g.id]==='skip'))warnings.push('Some paid business bills are intentionally excluded.');
  for(const k of s.vehicleIds)validateVehicle(src,s,k);
  if(src.groups.some(g=>g.name==='Other'&&s[g.id]==='yes'))warnings.push('Other is counted as work income. Remove any personal transfers or gifts.');
- let deposits=0,bills=0,manualBusiness=0,manualOrdinary=0;
+ let deposits=0,bills=0,manualBusiness=0,manualOrdinary=0;const replacedManual=new Set();
  heading('01   Business income');
  for(const g of src.groups){
   const use=!manualGross&&s[g.id]==='yes';
@@ -665,6 +708,16 @@ function calculate(src,s,forecast=false){
  line('Income after platform fees',receipts);
  heading('02   Business deductions');
  for(const g of src.bills){
+  if(g.mixedUse){
+   const m=mixedUseResult(g,s),label=g.mixedUse==='phone'?(g.lines[s[g.id+'_line']]||'No phone selected'):g.name;
+   line(label+' / mixed-use paid cost '+money(m.base)+' × '+m.pct+'%'+(m.blocked?' (manual amount needs review)':manualBills?' (excluded)':''),m.amount);
+   if(m.replace){replacedManual.add(m.manual);line('Existing manual '+(g.mixedUse==='phone'?'phone':'utilities')+' amount excluded to avoid overlap',0);}
+   if(m.blocked)warnings.push(g.name+': review the existing manual amount before including the linked deduction.');
+   if(g.mixedUse==='phone'&&m.pct&&!s[g.id+'_line']&&!manualBills)warnings.push('Select your individual phone number to include its expenses.');
+   if(m.amount&&s.scHome)warnings.push(g.name+': exclude these costs from any separate business-use-of-home deduction.');
+   for(const r of mixedRows(g,s))ledger.push([r.date+'   '+r.name+' · '+(m.amount?m.pct+'% business use':'excluded'),money(r.amount)]);
+   bills+=m.amount;continue;
+  }
   const kind=manualBills?'skip':s[g.id],pct=s[g.id+'_pct'];
   let amount=0,unmatched=0,excluded=0;
   for(const r of g.rows){
@@ -724,7 +777,7 @@ function calculate(src,s,forecast=false){
    else if(mode!=='none'||s[k+'Type']!=='owned')warnings.push(n+': vehicle sale tax impact is not included. Ask your tax preparer to determine gain/loss, depreciation recapture and any capital gain.');
   }
  }
- for(const [key,label] of fields(src,s)[4][2].filter(([key])=>!key.startsWith('x_')&&!['mealMode','mealPaid','scMeals'].includes(key)))costs+=add(label,key);
+ for(const [key,label] of fields(src,s)[4][2].filter(([key])=>!key.startsWith('x_')&&!['mealMode','mealPaid','scMeals'].includes(key)))if(!replacedManual.has(key))costs+=add(label,key);
  const meals=s.mealMode==='facts'?round(s.mealPaid*.5):s.scMeals;
  if(meals){line(s.mealMode==='facts'?'Qualifying business meals ('+money(s.mealPaid)+' × 50%)':'Verified deductible meals',meals);costs+=meals;}
  for(const k of s.expenseIds){
@@ -973,8 +1026,8 @@ const amountText=v=>v==null?'Not entered':money(v);
 const balanceText=v=>v==null?'Not entered':v<0?money(-v)+' refund':money(v)+' due';
 function imported(state,y,today){
  const source=sources(state,today,Number(y));
- return {to:source.to,income:total(source.groups),expenses:total(source.bills),
-  groups:source.groups.map(g=>[g.name,g.amount]),bills:source.bills.map(g=>[g.name,g.amount])};
+ return {to:source.to,income:total(source.groups),expenses:billReviewTotal(source,settingsFor(state,y)||{}),
+  groups:source.groups.map(g=>[g.name,g.amount]),bills:source.bills.map(g=>[g.name,g.mixedUse?mixedBase(g,settingsFor(state,y)||{}):g.amount])};
 }
 function yearSummary(state,y,today){
  const r=record(state,y);
@@ -1146,7 +1199,7 @@ function legacyManualNotice(r){
 }
 const metric=(l,v)=>'<div class="taxMetric"><span>'+esc(l)+'</span><strong>'+esc(v)+'</strong></div>';
 function importPanel(imports){
- return '<h3>Imported activity</h3><p>Income Planner deposits and net paid business bills for this tax year, through '+esc(imports.to)+'. These are recorded amounts, not verified tax deductions.</p><div class="taxGrid taxMetrics">'+metric('Income Planner deposits',money(imports.income))+metric('Net paid business bills',money(imports.expenses))+'</div>'+
+ return '<h3>Imported activity</h3><p>Income Planner deposits and paid bill amounts available for review for this tax year, through '+esc(imports.to)+'. These are recorded amounts, not verified tax deductions.</p><div class="taxGrid taxMetrics">'+metric('Income Planner deposits',money(imports.income))+metric('Paid bills for review',money(imports.expenses))+'</div>'+
  '<details><summary>Income and bill breakdown</summary>'+[...imports.groups.map(([n,v])=>['Income · '+n,v]),...imports.bills.map(([n,v])=>['Bill · '+n,v])].map(([n,v])=>'<div class="taxLine"><span>'+esc(n)+'</span><b>'+money(v)+'</b></div>').join('')+'</details>';
 }
 function historicalVehicle(v,y){
@@ -1450,7 +1503,7 @@ function mount(resetSections=false){
   const sub=(title,body)=>'<details class="taxSub"><summary>'+esc(title)+'</summary>'+body+'</details>';
   const incomeRows=s.incomeIds.map(k=>item(k,(s[k+'Name']||'New income')+' · '+money(s[k+'Amount']),grid(incomeFields(k)),'removeIncome')).join('');
   const expenseRows=s.expenseIds.map(k=>item(k,(s[k+'Name']||'New expense')+' · '+money(s[k+'Amount']),grid(expenseFields(k,s)),'removeExpense')).join('');
-  const billContent=grid(layout.bills.filter(([k])=>k==='billsMode'))+(src.bills.length?src.bills.map(g=>'<div class="taxBill"><strong>'+esc(g.name)+'</strong><span>'+money(g.amount)+' net paid · '+g.rows.length+' records</span>'+grid(layout.bills.filter(([k])=>k===g.id||k===g.id+'_pct'))+'</div>').join(''):'<p>No paid business bills in this period.</p>');
+  const billContent=grid(layout.bills.filter(([k])=>k==='billsMode'))+(src.bills.length?src.bills.map(g=>'<div class="taxBill"><strong>'+esc(g.name)+'</strong>'+(g.mixedUse?'<small>'+(g.mixedUse==='phone'?'Choose your own number. Only paid charges for that line are included; separated device installments and other lines are excluded.':'Automatically uses your paid home internet bills, not future payments.')+'</small><div id="taxMixedPreview_'+g.id+'" aria-live="polite"></div>':'<span>'+money(g.amount)+' net paid · '+g.rows.length+' records</span>')+grid(layout.bills.filter(([k])=>k===g.id||k===g.id+'_pct'||k===g.id+'_line'||k===g.id+'_overlap'))+'</div>').join(''):'<p>No paid business bills in this period.</p>');
   const pairedKeys=['grossUber','grossLyft','grossOther','feeUber','feeLyft','feeOther'];
   const incomeMain=layout.income.filter(([k])=>!k.startsWith('i_')&&!['grossReturns','remove','scOtherBusiness',...pairedKeys].includes(k));
   const platformRows=['Uber','Lyft','Other'].map(platform=>'<div class="taxPlatformRow" data-tax-platform><strong>'+ (platform==='Other'?'Cash / Other':platform)+'</strong>'+control(layout.income.find(([k])=>k==='gross'+platform))+control(layout.income.find(([k])=>k==='fee'+platform))+'</div>').join('');
@@ -1464,7 +1517,7 @@ function mount(resetSections=false){
   const creditContent='<div class="taxEic"><h4>Earned Income Tax Credit (EITC)</h4><div id="taxEicSummary" class="taxEicSummary" aria-live="polite"></div>'+grid(eitc)+'<details id="taxEicEligibility"><summary>Eligibility checklist</summary><p>Confirm valid Social Security numbers, residency, age, qualifying child rules (if relevant), and other IRS requirements. Separate-filing and special cases may need manual review.</p><p><a href="https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit-eitc/who-qualifies-for-the-earned-income-tax-credit-eitc" target="_blank" rel="noopener">IRS eligibility checklist</a></p></details></div>'+grid(otherCredits.filter(([k])=>k.startsWith('qbi')))+sub('Other business credits',grid(otherCredits.filter(([k])=>!k.startsWith('qbi'))))+grid(layout.payments);
   const guideContent=section('taxGroup0','Personal information','Filing status, household and nonbusiness income.',grid(layout.family))+
    section('taxGroup1','Income','Choose bank deposits from Income Planner or gross earnings before fees. Enter each amount once.',grid(incomeMain)+'<div class="taxPlatformRows">'+platformRows+'</div><div id="taxIncomePreview" class="taxBill" aria-live="polite"></div>'+incomeRows+'<button type="button" class="secondary" data-tax-action="addIncome">+ Add income</button>'+sub('Other income adjustments',grid(incomeOther))+'<p>'+review(src)+'</p>')+
-   section('taxGroup3','Business expenses','Review imported bills and add costs not already recorded.',sub('Paid bills · '+money(total(src.bills)),billContent)+grid(layout.expenses.filter(([k])=>!k.startsWith('x_')))+expenseRows+'<button type="button" class="secondary" data-tax-action="addExpense">+ Add expense</button>'+sub('Other expense categories',grid(layout.specialCosts)))+
+   section('taxGroup3','Business expenses','Review imported bills and add costs not already recorded.',sub('Paid bills & mixed-use expenses',billContent)+grid(layout.expenses.filter(([k])=>!k.startsWith('x_')))+expenseRows+'<button type="button" class="secondary" data-tax-action="addExpense">+ Add expense</button>'+sub('Other expense categories',grid(layout.specialCosts)))+
    section('taxGroup2','Vehicles','Add each vehicle and its actual dates. Keep rental and purchase records separate.',vehicles+'<div class="taxActions"><button type="button" class="secondary" data-tax-action="addVehicle">+ Add vehicle</button><button type="button" class="secondary" id="taxMileageLink">Open mileage log</button></div>')+
    section('taxQuestion_ptc','Health insurance','Marketplace premiums and assistance from Form 1095-A; other health deductions where applicable.',grid(layout.health))+
    section('taxQuestion_eitc','Tax credits & payments','Eligibility, tax withheld and estimated payments for this year.',creditContent)+
@@ -1516,6 +1569,10 @@ function mount(resetSections=false){
  }catch(e){root.textContent='Tax estimate unavailable. '+e.message}
 }
 function applyGuide(s){
+ for(const g of src.bills.filter(g=>g.mixedUse)){
+  const el=get('taxMixedPreview_'+g.id);if(!el)continue;
+  try{const m=mixedUseResult(g,s);el.innerHTML='<div class="taxLine"><span>Eligible paid cost</span><b>'+money(m.base)+'</b></div><div class="taxLine"><span>Business expense</span><b>'+money(m.amount)+'</b></div>'+(m.blocked?'<small>Review the existing manual expense below to avoid counting it twice.</small>':'');}catch(e){el.textContent=e.message;}
+ }
  for(const row of form.querySelectorAll('[data-tax-platform]'))row.hidden=!(s.incomeSource==='gross'&&s.grossEntry==='platforms')&&s.feeMode!=='separate';
  const preview=get('taxIncomePreview');if(preview){
   const manual=s.incomeSource==='gross',gross=s.grossEntry==='platforms'?s.grossUber+s.grossLyft+s.grossOther:s.grossReceipts;
@@ -1544,7 +1601,7 @@ function update(save=false){
  for(const [,,items] of fields(src,s))for(const [key,label,type,parent,,condition,expected] of items){
   const input=form.elements.namedItem(key);
   if(type==='miles')input.parentElement.querySelector('span').textContent=label;
-  input.parentElement.hidden=hidden(s,type,parent,condition,expected)||factHidden(s,key)||eicFieldHidden(s,key)||(key==='spouse'&&s.status!=='joint')||
+  input.parentElement.hidden=(key.endsWith('_overlap')&&key.startsWith('mixed_use_')&&(!s[key.replace('_overlap','_pct')]||!s[key.startsWith(phoneMixedId)?'phone':'scUtilities']))||hidden(s,type,parent,condition,expected)||factHidden(s,key)||eicFieldHidden(s,key)||(key==='spouse'&&s.status!=='joint')||
    s.vehicleIds.some(k=>s[k+'MileageSource']==='log'&&['H1','H2','ActualH1','ActualMiles'].some(h=>key===k+h)||key===k+'Dep'&&s[k+'Type']==='rental'||key===k+'Sale'&&s[k+'Type']==='rental'&&s[k+'Sale']!=='yes'||key===k+'SaleOrdinary'&&s[k+'Sale']!=='yes'||['H1','H2'].some(h=>key===k+h&&!s[key]&&!mileageRange(s,k,h,src.inputTo||src.to||datesOf(src).end)));
   if(!input.parentElement.hidden&&!input.validity.valid&&key!=='status'){
    summary.textContent='Check the amount for '+input.parentElement.textContent;return;
@@ -1553,7 +1610,7 @@ function update(save=false){
  if(save&&!saveSettings(s))return;
  for(const k of s.vehicleIds){const d=get('taxItem_'+k);if(d)d.querySelector('summary').textContent=nameOf(s,k)+' · '+methods[s[k]]+(s[k+'Start']?' · '+s[k+'Start']+' to '+(s[k+'End']||'ongoing'):'')}
  for(const k of [...s.expenseIds,...s.incomeIds]){const d=get('taxItem_'+k);if(d)d.querySelector('summary').textContent=(s[k+'Name']||'New entry')+' · '+money(s[k+'Amount'])}
- if(!s.status){get('taxCompareLive').innerHTML='';if(get('taxEicSummary'))get('taxEicSummary').textContent='Choose your filing status first.';summary.textContent='Imported '+money(total(src.groups))+' in income and '+money(total(src.bills))+' in net business bills. Select your filing status to calculate an estimate.';return}
+ if(!s.status){get('taxCompareLive').innerHTML='';if(get('taxEicSummary'))get('taxEicSummary').textContent='Choose your filing status first.';summary.textContent='Imported '+money(total(src.groups))+' in income and '+money(billReviewTotal(src,s))+' in paid bill costs for review. Select your filing status to calculate an estimate.';return}
  try{
   const result=calculate(src,s,scenario);
   if(get('taxEicSummary')){

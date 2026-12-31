@@ -954,7 +954,7 @@ test('Every main tab has the matching accessible, theme-aware page-title icon',(
  assert.match(html,/\.page-title-icon\{[^}]*color:inherit!important/);
  assert(!html.includes(".panel-head h2','cards'"));
  assert(!html.includes('.panel-head h2 .ui-icon{width:23px'));
- assert(fs.readFileSync('service-worker.js','utf8').includes('tax.js?v=311'));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('tax.js?v=343'));
 });
 
 test('Overlay navigation replaces push layout and closes on selection, outside click, Escape and lock',()=>{
