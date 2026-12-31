@@ -461,7 +461,10 @@ function billMonths(months){return [...new Set(months.filter(m=>/^\d{4}-\d{2}$/.
 let billSelectedIds=null;
 const VERIZON_BILL_NAME='Verizon Phone Family Plan', VERIZON_BILL_FILTER='bill:group:verizon-phone';
 function isVerizonPhoneBill(b){
- return /^verizon(?: wireless)?(?: (?:phone(?: bill| family plan| plan)?|family plan|mobile(?: bill| plan)?))?$/i.test(String(b.name||'').trim().replace(/\s+/g,' '));
+ // Compare names by their visible letters, including old imports with invisible Unicode formatting,
+ // nonbreaking spaces, punctuation or compatibility characters. Do not match home internet.
+ const key=String(b.name||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
+ return /^verizon(?:wireless)?(?:phone(?:bill|familyplan|plan)?|familyplan|mobile(?:bill|plan)?)?$/.test(key);
 }
 function billFilterId(b){return isVerizonPhoneBill(b)?VERIZON_BILL_FILTER:'bill:'+b.id}
 function billDisplayName(b){return isVerizonPhoneBill(b)?VERIZON_BILL_NAME:String(b.name||'Unnamed bill')}

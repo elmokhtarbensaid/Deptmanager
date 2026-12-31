@@ -1065,3 +1065,41 @@ test('Verizon phone accounts spanning personal and business appear only once in 
   assert.equal(JSON.stringify(state),original);
  }finally{ctx.data=old}
 });
+
+test('Visually identical Verizon names with hidden Unicode formatting are grouped, not hidden',()=>{
+ const old=ctx.data;
+ const variants=['Verizon Phone Family Plan','Verizon Phone Family Plan\u200b','Verizon\u200B Phone Family Plan','Verizon\u00a0Phone Family Plan','Verizon Phone Family Plan\u2060','Ｖｅｒｉｚｏｎ Phone Family Plan','VERIZON—PHONE BILL','Verizon Home Internet'];
+ const state={cards:[],bills:variants.map((name,i)=>bill('v'+i,name,i%2?'business':'personal',10+i,'2026-12-20'))};
+ ctx.data=state;
+ try{
+  const original=JSON.stringify(state);
+  const options=vm.runInContext("billFilterGroups().flatMap(g=>g.options)",ctx);
+  assert.equal(options.filter(x=>x.label==='Verizon Phone Family Plan').length,1);
+  assert.equal(options.length,3); // Verizon phone, separate home internet, debt.
+  const rows=vm.runInContext("billScheduleRows(['2026-12'],new Set(['bill:group:verizon-phone']))",ctx);
+  assert.equal(rows.length,7);
+  const m=api.collect(state,{type:'all',months:['2026-12'],billIds:['group:verizon-phone']},'2026-12-30');
+  assert.equal(m.schedule.length,7);assert.equal(m.groups.length,1);assert.equal(m.totals.due,9100);
+  assert.equal(JSON.stringify(state),original);
+ }finally{ctx.data=old}
+});
+
+// Exercise the exact dialog renderer, not just the filter model.
+test('Rendered Verizon checkbox exists once and applying it selects every matching bill',()=>{
+ const old=ctx.data,oldDollar=ctx.$,oldEsc=ctx.esc;
+ const names=['Verizon Phone Family Plan','Verizon Phone Family Plan\u200b','Verizon phone bill','Verizon Home Internet'];
+ ctx.data={bills:names.map((name,i)=>bill('v'+i,name,i===1?'business':'personal',10,'2026-12-20'))};
+ try{
+  const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',dataset:{},checked:false,disabled:false,showModal(){},close(){}});return nodes.get(id)};
+  const host=get('#billFilterGroups');
+  host.querySelectorAll=selector=>Array.from(host.innerHTML.matchAll(selector.includes('group')?/data-bill-group="([^"]+)"/g:/data-bill-option="([^"]+)"/g),m=>({checked:false,dataset:{[selector.includes('group')?'billGroup':'billOption']:m[1]}}));
+  let renderedOptions=[];const query=host.querySelectorAll;host.querySelectorAll=selector=>{const list=query(selector);if(selector.includes('option'))renderedOptions=list;return list};
+  ctx.$=get;ctx.esc=String;ctx.applied=null;
+  vm.runInContext("openBillFilter({selection:new Set(),onApply:s=>{applied=s}})",ctx);
+  assert.equal((host.innerHTML.match(/>Verizon Phone Family Plan<\//g)||[]).length,1);
+  const checkbox=renderedOptions.find(el=>el.dataset.billOption==='bill:group:verizon-phone');
+  assert(checkbox);checkbox.checked=true;checkbox.onchange();get('#billFilterApply').onclick();
+  const selected=vm.runInContext("billScheduleRows(['2026-12'],applied)",ctx);
+  assert.deepEqual(Array.from(selected,r=>r.b.id),['v0','v1','v2']);
+ }finally{ctx.data=old;ctx.$=oldDollar;ctx.esc=oldEsc}
+});
