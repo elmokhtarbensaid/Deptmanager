@@ -344,7 +344,14 @@ const expanded=disclosureCtx.responsibilityRows(breakdown,'2026-12',new Set(['b'
 assert.match(expanded,/data-phone-payer="b" data-phone-payer-month="2026-12" open>/);
 assert.match(expanded,/data-phone-payer="a" data-phone-payer-month="2026-12">/);
 assert.match(responsibilitySource,/filter\(d=>d\.dataset\.phonePayerMonth===month\)/);
-assert.match(responsibilitySource,/section\('bill-details','Bill details'/);
+const phonePageRenderer=responsibilitySource.slice(responsibilitySource.indexOf('function renderPhone()'),responsibilitySource.indexOf('function renderTx()'));
+assert(!phonePageRenderer.includes("section('bill-details'"));
+assert(!phonePageRenderer.includes('x.m.detail.shared'));
+assert.match(phonePageRenderer,/Net credit month\. Record the actual carrier statement payment/);
+assert.match(phonePageRenderer,/Unlock responsibilities/);
+const monthlyEditor=responsibilitySource.slice(responsibilitySource.indexOf('function editBill()'),responsibilitySource.indexOf('function editPayment('));
+assert.match(monthlyEditor,/billDetailDraft/);
+assert.match(monthlyEditor,/Account-wide charges &amp; credits|Account-wide charges & credits/);
 console.log('PASS compact monthly payer disclosures, unchanged line breakdown, totals and month-scoped expansion');
 
 
