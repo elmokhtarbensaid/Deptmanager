@@ -48,7 +48,7 @@ test('Date-range validation and empty ranges',()=>{
  const m=model('business','2025-01-01','2025-12-31');assert.equal(m.totals.due,0);assert.equal(m.monthly.length,12);
 });
 test('All categories are reportable and report section filters work',()=>{
- for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['business','personal'].includes(type)?0:type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
+ for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['business','personal','bills'].includes(type)?0:type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
 });
 test('Shared details are conditional in all statement sections and PDF text',()=>{
  const noShared=report=>{const text=JSON.stringify(report);assert(!/your share|own bills|own due|unpaid own|full amount|full paid|reimburse|net outflow|net bill outflow|shared bill/i.test(text));};
@@ -158,7 +158,7 @@ test('All statement entry points are centralized and all inline scripts compile'
  for(const obsolete of ['statementDialog','id="statementPreview"','report-print','window.print'])assert(!html.includes(obsolete),obsolete);
  for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(match[2].trim())new vm.Script(match[2]);
  assert.equal((html.match(/id="settings-account-controls-v189"/g)||[]).length,1);
- for(const kind of Object.keys(api.types))assert(html.includes('<option value="'+kind+'">'+api.types[kind]+'</option>'));
+ const statementMenu=html.split('id="financeStatementType"')[1].split('</select>')[0];for(const kind of Object.keys(api.visibleTypes))assert(statementMenu.includes('<option value="'+kind+'">'+api.visibleTypes[kind]+'</option>'));assert(!statementMenu.includes('Business bills'));assert(!statementMenu.includes('Personal bills'));assert(!statementMenu.includes('All bills'));
  assert(html.includes('id="financeStatementCard"'));assert(html.includes('id="billMonthsEvery"'));assert(fs.readFileSync('app6.js','utf8').includes("allLabel:'All recorded dates'"));assert(!html.includes('id="financeStatementPeriod"'));assert(!html.includes('id="financeStatementMonthsSummary"'));assert.match(html,/id="financeStatementType" class="secondary multi-filter-button"/);
 });
 test('Settings cards preserve all controls, theme persistence and account actions',()=>{
@@ -1174,5 +1174,28 @@ test('Personal bills use the same compact sections, with accurate shared bill an
  if(process.env.PERSONAL_TEST_PDF)fs.writeFileSync(process.env.PERSONAL_TEST_PDF,api.buildPdf(pages));
  const onlyHome=api.buildReport(model('personal','2026-12-01','2026-12-31','home'));
  assert(!JSON.stringify(onlyHome).includes('your share'));assert(!JSON.stringify(onlyHome).includes('Reimbursements'));
+ assert.equal(JSON.stringify(ctx.data),baseline);
+});
+
+test('Merged Bills statement selects all, a category, or individual bills without including card payments',()=>{
+ const all=model('bills'),business=model('business'),personal=model('personal'),r=api.buildReport(all);
+ assert.equal(r.title,'Bills Statement');assert.equal(all.totals.due,business.totals.due+personal.totals.due);assert.equal(all.totals.grossPaid,business.totals.grossPaid+personal.totals.grossPaid);assert.equal(all.totals.debt,0);
+ assert.equal(r.sections.find(s=>s.title==='Bill summary').headers[1],'Category');
+ assert(r.sections.find(s=>s.title==='Bill summary').rows.some(row=>row[1]==='Business'));
+ assert(r.sections.find(s=>s.title==='Bill summary').rows.some(row=>row[1]==='Personal'));
+ assert.deepEqual(Array.from(r.sections,s=>s.title),['Statement summary','Bill summary','Monthly breakdown','Detailed bill and payment history']);
+ const groups=vm.runInContext("billFilterGroups('bills').filter(g=>g.id!=='debt')",ctx);
+ for(const [kind,expected] of [['business',business],['personal',personal]]){
+  const ids=groups.find(g=>g.id===kind).options.map(o=>o.id.slice(5));
+  assert.equal(api.billSelectionLabel(groups,new Set(ids.map(id=>'bill:'+id))),kind==='business'?'Business bills':'Personal bills');
+  const m=api.collect(ctx.data,{type:'bills',from:'2026-12-01',to:'2026-12-31',billIds:ids},now);
+  assert.equal(JSON.stringify(m.totals),JSON.stringify(expected.totals));
+  assert.equal(api.buildReport(m).title,kind==='business'?'Business Bills Statement':'Personal Bills Statement');
+ }
+ const individual=api.collect(ctx.data,{type:'bills',from:'2026-12-01',to:'2026-12-31',billIds:['home']},now);
+ assert.equal(individual.totals.due,120000);assert.equal(individual.totals.grossPaid,120000);assert.equal(individual.totals.reimbursed,0);assert.equal(individual.groups.length,1);
+ assert.equal(api.buildReport(individual).title,'Personal Bills Statement');
+ const pages=api.paginate(r);assert(api.buildPdf(pages).length>1000);
+ if(process.env.MERGED_TEST_PDF)fs.writeFileSync(process.env.MERGED_TEST_PDF,api.buildPdf(pages));
  assert.equal(JSON.stringify(ctx.data),baseline);
 });
