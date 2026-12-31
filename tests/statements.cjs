@@ -48,7 +48,7 @@ test('Date-range validation and empty ranges',()=>{
  const m=model('business','2025-01-01','2025-12-31');assert.equal(m.totals.due,0);assert.equal(m.monthly.length,12);
 });
 test('All categories are reportable and report section filters work',()=>{
- for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
+ for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,type==='business'?0:type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
 });
 test('Shared details are conditional in all statement sections and PDF text',()=>{
  const noShared=report=>{const text=JSON.stringify(report);assert(!/your share|own bills|own due|unpaid own|full amount|full paid|reimburse|net outflow|net bill outflow|shared bill/i.test(text));};
@@ -59,8 +59,8 @@ test('Shared details are conditional in all statement sections and PDF text',()=
  const shared=api.buildReport(model('personal'));
  assert(shared.sections.some(s=>s.title==='Shared bill breakdown'));
  assert(shared.sections.some(s=>s.title==='Reimbursement payment history'));
- const simple=api.buildReport(model('business'),options);
- assert.deepEqual(Array.from(simple.sections[0].rows.slice(0,6),r=>r[0]),['Total bills','Scheduled bills paid','Payments made in period','Total unpaid','Unpaid bills already due','Upcoming bills']);
+ const simple=api.buildReport(model('business'));
+ assert.deepEqual(Array.from(simple.sections[0].cards,r=>r[0]),['Total billed','Total payments','Outstanding','Monthly average']);
  const pdf=Buffer.from(api.buildPdf(api.paginate(api.buildReport(model('all'),options)))).toString();
  assert(!/Your share|Reimbursement|Original |Full paid/.test(pdf));
 });
@@ -69,13 +69,12 @@ test('Rescheduled paid bill retains actual payment date and hides original date'
  const old=ctx.data;ctx.data=state;
  try{
  const m=api.collect(state,{type:'business',from:'2026-12-01',to:'2026-12-31',billId:'rental'},now);
- const r=api.buildReport(m),schedule=r.sections.find(s=>s.title==='Detailed bill schedule'),payments=r.sections.find(s=>s.title==='Bill payment history');
- const row=schedule.rows.find(r=>r[1]==='2026-12-19');
- assert.equal(row[0],'Limousine Car Rental\nBusiness');assert.equal(row[3],'2026-12-16');
- assert.equal(payments.rows.find(r=>r[0]==='2026-12-16')[2],'2026-12-19');
+ const r=api.buildReport(m),history=r.sections.find(s=>s.title==='Detailed bill and payment history');
+ const row=history.rows.find(r=>r[1]==='2026-12-19');
+ assert.equal(row[0],'Limousine Car Rental');assert.equal(row[2],'2026-12-16');
+ assert.equal(row[4],'$425.00');
  assert(!JSON.stringify(r).includes('Original '));
- assert.equal(schedule.rows.filter(r=>r[1]==='2026-12-19').length,1);
- assert(!payments.headers.includes('Record'));
+ assert.equal(history.rows.filter(r=>r[1]==='2026-12-19').length,1);
  }finally{ctx.data=old}
 });
 test('Paid chart distributes May to December bills by due month even when recorded together',()=>{
@@ -84,7 +83,7 @@ test('Paid chart distributes May to December bills by due month even when record
  ctx.data=state;
  try{
  const m=api.collect(state,{type:'business',from:'2026-01-01',to:'2026-12-31'},'2026-12-19');
- const r=api.buildReport(m),chart=r.sections.find(s=>s.kind==='chart');
+ const r=api.buildReport(m,['charts']),chart=r.sections.find(s=>s.kind==='chart');
  assert.equal(chart.title,'Paid bills by due month');
  assert.deepEqual(Array.from(chart.data,p=>p[1]),[0,0,0,0,42500,42500,42500,42500,42500,42500,42500,42500]);
  assert.equal(m.monthly[11].grossPaid,340000);
@@ -226,9 +225,9 @@ test('Multi-card history and complete reports exclude unselected months without 
 test('Selected months are compact in the header, not a dedicated section or page',()=>{
  const months=Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
  const r=api.buildReport(api.collect(ctx.data,{type:'business',months},now),[]);
- assert.equal(r.subtitle,'Jan - Dec 2026');assert.equal(r.sections.length,1);assert.equal(api.paginate(r).length,1);
+ assert.equal(r.subtitle,'Jan - Dec 2026');assert.equal(r.sections.length,0);assert.equal(api.paginate(r).length,1);
  const nonconsecutive=api.buildReport(api.collect(ctx.data,{type:'business',months:['2026-01','2026-02','2026-04','2026-05','2026-12','2027-01']},now),[]);
- assert.equal(nonconsecutive.subtitle,'Jan - Feb 2026, Apr - May 2026, Dec 2026 - Jan 2027');assert.equal(nonconsecutive.sections.length,1);
+ assert.equal(nonconsecutive.subtitle,'Jan - Feb 2026, Apr - May 2026, Dec 2026 - Jan 2027');assert.equal(nonconsecutive.sections.length,0);
  const many=Array.from({length:50},(_,i)=>(2020+Math.floor(i/6))+'-'+String((i%6)*2+1).padStart(2,'0'));
  const long=api.buildReport(api.collect(ctx.data,{type:'transactions',months:many},now));assert(long.periodDetail.includes('Jan 2020'));assert.match(long.subtitle,/50 selected months/);
  assert(!long.sections.some(s=>s.title==='Selected months'));const pages=api.paginate(long);assert(pages[0].some(o=>o.s?.startsWith('Included months:')));assert(pages.every(p=>p.every(o=>o.top<792)));
@@ -1132,4 +1131,26 @@ test('Editable common phone bill name covers correct spelling, typo and linked b
   assert.throws(()=>phone.saveBillingSettings(state,{...phone.settings(state),billName:' '}),/valid bill name/);
   assert.equal(phone.settings(state).billName,'My Mobile Account');
  } finally {ctx.data=old}
+});
+
+test('Business statement defaults, combined cash history, optional comments and compact pagination',()=>{
+ assert.deepEqual(Array.from(api.businessDefaults),['summary','billSummary','monthly','history','comments']);
+ const state=JSON.parse(baseline),old=ctx.data;
+ state.bills[0].paymentComments={'2026-12-01':'Recorded rental note'};ctx.data=state;
+ try{
+  const m=model('business'),r=api.buildReport(m),h=r.sections.find(s=>s.title==='Detailed bill and payment history');
+  assert.equal(h.rows.length,8);assert(h.rows.some(row=>row[0].includes('Recorded rental note')));
+  assert.equal(h.rows.find(row=>row[0]==='Prior month payment')[4],'$100.00');
+  assert.equal(h.rows.find(row=>row[0]==='Paid in January')[4],'—');
+  assert(!r.sections.some(s=>s.kind==='chart'||s.title==='Unpaid and upcoming bills'));
+  assert.equal(r.sections.find(s=>s.title==='Bill summary').rows.at(-1)[3],'$1,375.00');
+  assert(!JSON.stringify(api.buildReport(m,['history'])).includes('Recorded rental note'));
+  assert(JSON.stringify(api.buildReport(m,['comments'])).includes('Recorded rental note'));
+  assert(api.buildReport(m,['unpaid']).sections.some(s=>s.title==='Unpaid and upcoming bills'));
+  const fixture={bills:Array.from({length:36},(_,i)=>{const date='2026-'+String(5+Math.floor(i/5)).padStart(2,'0')+'-'+String(1+i%5*5).padStart(2,'0');return bill('fixture-'+i,['Car Rental','Vehicle Gas','Carwash','Oil Change','Airport Fee'][i%5],'business',100+i,date,{paid:{[date]:true},cashPaidDates:{[date]:date},cashPaidAmounts:{[date]:100+i}})})};ctx.data=fixture;
+  const full=api.buildReport(api.collect(fixture,{type:'business',from:'2026-01-01',to:'2026-12-31'},now)),pages=api.paginate(full);
+  assert(pages.length<=3);assert(pages.every(p=>p.some(o=>o.type==='text'&&o.top>110&&o.top<730)));
+  assert.equal(full.sections.find(s=>s.title==='Detailed bill and payment history').rows.length,36);
+  if(process.env.BUSINESS_TEST_PDF)fs.writeFileSync(process.env.BUSINESS_TEST_PDF,api.buildPdf(pages));
+ }finally{ctx.data=old}
 });
