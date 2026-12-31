@@ -1590,46 +1590,44 @@ html body .phone-legacy-statement .statement-print-toolbar{background:#fff!impor
     <div class="panel-head"><h2><span class="page-title-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="15" cy="6" r="2.5" fill="var(--pfm-icon-surface, #eef4fd)"/><circle cx="8" cy="12" r="2.5" fill="var(--pfm-icon-surface, #eef4fd)"/><circle cx="17" cy="18" r="2.5" fill="var(--pfm-icon-surface, #eef4fd)"/></svg></span>Settings</h2></div>
     <div class="settings-card-grid">
       <section id="appLockSettings" class="settings-card settings-security" aria-labelledby="settingsSecurityTitle">
-        <div class="settings-card-heading"><h3 id="settingsSecurityTitle">App lock</h3><small id="appLockStatus">Not enabled for this account</small></div>
-        <div id="appLockDelayWrap" class="settings-field" hidden>
-          <label for="appLockDelay">Auto-lock delay</label>
-          <div class="settings-delay"><input id="appLockDelay" type="number" inputmode="numeric" min="0" max="120" step="1" value="5" aria-describedby="appLockDelayStatus"><span>min</span></div>
-          <small id="appLockDelayStatus" role="status"></small>
+        <div class="settings-card-heading"><svg class="settings-section-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg><h3 id="settingsSecurityTitle">App lock</h3></div>
+        <div class="settings-compact-body">
+          <div class="settings-compact-row"><div class="settings-copy"><strong>App protection</strong><small id="appLockStatus">Not enabled for this account</small></div></div>
+          <div id="appLockDelayWrap" class="settings-compact-row settings-field" hidden>
+            <label for="appLockDelay">Auto-lock delay</label>
+            <div class="settings-delay"><input id="appLockDelay" type="number" inputmode="numeric" min="0" max="120" step="1" value="5" aria-describedby="appLockDelayStatus"><span>min</span></div>
+            <small id="appLockDelayStatus" role="status"></small>
+          </div>
+          <div id="appBiometricWrap" class="settings-compact-row settings-bio" hidden>
+            <div class="settings-copy"><strong>Biometric unlock</strong><small id="appBiometricStatus" role="status"></small></div>
+            <button type="button" class="secondary" id="appBiometricSetup">Enable biometric unlock</button>
+          </div>
+          <div class="settings-compact-row settings-compact-actions">
+            <button type="button" class="secondary" id="appLockSettingsBtn" disabled>Set code</button>
+            <button type="button" class="secondary" id="appLockNowBtn" hidden>Lock now</button>
+          </div>
         </div>
-        <div id="appBiometricWrap" class="settings-bio" hidden>
-          <button type="button" class="secondary" id="appBiometricSetup">Enable biometric unlock</button>
-          <small id="appBiometricStatus" role="status"></small>
-        </div>
-        <div class="settings-button-grid">
-          <button type="button" class="secondary" id="appLockSettingsBtn" disabled>Set code</button>
-          <button type="button" class="secondary" id="appLockNowBtn" hidden>Lock now</button>
+      </section>
+      <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
+        <div class="settings-card-heading"><svg class="settings-section-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg><h3 id="settingsUpdatesTitle">App updates</h3></div>
+        <div class="settings-compact-body">
+          <div class="settings-compact-row"><div class="settings-copy"><strong>Installed build</strong><small id="settingsInstalledBuild">Build 341</small></div><small id="releaseStatus" role="status"></small></div>
+          <div class="settings-compact-row"><strong>Software updates</strong><div class="settings-compact-actions"><button id="settingsCheckUpdates" type="button" class="primary">Check for updates</button><button id="settingsApplyUpdate" type="button" class="primary" hidden>Update now</button></div></div>
+          <div class="settings-compact-row"><div class="settings-copy"><strong>Public ride calculator</strong><small>Publish the latest version</small></div><button id="publishRides" class="secondary" type="button" aria-describedby="publishRidesHelp">Publish ↗</button></div>
+          <small id="publishRidesHelp">In GitHub, choose Run workflow on main to publish. Your saved rides and settings stay private.</small>
         </div>
       </section>
       <section class="settings-card settings-appearance" aria-labelledby="settingsAppearanceTitle">
-        <div class="settings-card-heading"><h3 id="settingsAppearanceTitle">Appearance</h3></div>
-        <button class="secondary" id="debtTheme" type="button" aria-haspopup="dialog" aria-controls="themePicker">Theme</button>
-      </section>
-      <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 340</small></div>
-        <small id="releaseStatus" role="status"></small>
-        <div class="settings-button-grid">
-          <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
-          <button id="settingsApplyUpdate" type="button" class="primary" hidden>Update now</button>
+        <div class="settings-card-heading"><svg class="settings-section-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 0 0 0 20c3 0 3-3 2-4.5S14 15 16 15h2a4 4 0 0 0 4-4C22 6 17 2 12 2Z"/><circle cx="7" cy="11" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="8" r="1"/></svg><h3 id="settingsAppearanceTitle">Appearance</h3></div>
+        <div class="settings-compact-body">
+          <div class="settings-compact-row"><strong>Color theme</strong><button class="secondary" id="debtTheme" type="button" aria-haspopup="dialog" aria-controls="themePicker">Theme</button></div>
         </div>
-        <div class="settings-button-grid" style="margin-top:10px">
-          <button id="publishRides" class="secondary" type="button" aria-describedby="publishRidesHelp">Publish Private Rides ↗</button>
-        </div>
-        <small id="publishRidesHelp">In GitHub, choose Run workflow on main to publish the latest ride calculator. Your saved rides and settings stay private.</small>
       </section>
       <section class="settings-card settings-account" aria-labelledby="settingsAccountTitle">
-        <div class="settings-card-heading"><h3 id="settingsAccountTitle">Data backups</h3></div>
-        <div class="settings-account-grid">
-          <div class="settings-account-group settings-backups">
-            <div class="settings-button-grid">
-              <button id="importJsonBtn" class="secondary" type="button">Import JSON</button>
-              <button id="downloadBtn" class="secondary" type="button">Export JSON</button>
-            </div>
-          </div>
+        <div class="settings-card-heading"><svg class="settings-section-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg><h3 id="settingsAccountTitle">Data backups</h3></div>
+        <div class="settings-compact-body">
+          <div class="settings-compact-row"><strong>Restore from backup</strong><button id="importJsonBtn" class="secondary" type="button">Import JSON</button></div>
+          <div class="settings-compact-row"><strong>Save a backup</strong><button id="downloadBtn" class="secondary" type="button">Export JSON</button></div>
         </div>
       </section>
     </div>
@@ -1766,7 +1764,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=340;
+const installedBuild=341;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
@@ -2879,45 +2877,42 @@ html body #rides #rideRateForm .ride-rate-tabs button[aria-selected="true"]{colo
 
 
 <style id="settings-layout-v241">
-html body #settings .settings-panel{container-type:inline-size;padding:14px!important}
-html body #settings .settings-panel>.panel-head{margin:0 0 12px!important;padding:0!important;min-height:0}
+@layer accountMenu {
+@media screen{
+html body #settings .settings-panel{container-type:inline-size;width:100%!important;max-width:860px!important;margin:0 auto!important;padding:12px 0!important;box-sizing:border-box!important;background:transparent!important;border:0!important;box-shadow:none!important}
+html body #settings .settings-panel>.panel-head{margin:0 0 16px!important;padding:0!important;min-height:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
 html body #settings .settings-panel>.panel-head h2{margin:0!important;font-size:21px!important}
-html body #settings .settings-card-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
-html body #settings .settings-card{display:flex;flex-direction:column;gap:9px;min-width:0;margin:0;padding:12px;border:1px solid var(--dm-edge,#424c59);border-radius:12px;background:var(--dm-panel2,var(--dm-panel,#282e37));box-sizing:border-box}
-html body #settings .settings-card-heading{position:static!important;display:flex;flex-direction:column;gap:3px;margin:0;padding:0;background:none!important;box-shadow:none!important;border:0!important;min-width:0;min-height:0}
-html body #settings .settings-card h3{font:700 15px/1.3 system-ui,-apple-system,sans-serif!important;color:var(--dm-text,#f4f6f8)!important;margin:0!important}
-html body #settings .settings-card h4{font:600 13px/1.3 system-ui,-apple-system,sans-serif!important;color:var(--dm-text,#f4f6f8)!important;margin:0!important}
-html body #settings .settings-card small,html body #settings .settings-cloud-status>div{display:block;font-size:12px!important;line-height:1.4!important;color:var(--dm-muted,#bdc6d1)!important;text-align:left!important;overflow-wrap:anywhere}
-html body #settings .settings-card small:empty,html body #settings .settings-cloud-status>div:empty{display:none!important}
-html body #settings .settings-field{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:9px 0;border-top:1px solid var(--dm-edge,#424c59);border-bottom:1px solid var(--dm-edge,#424c59)}
-html body #settings .settings-field label{font-size:13px!important;margin:0;min-width:0}
-html body #settings .settings-delay{display:flex;align-items:center;gap:6px;color:var(--dm-muted);font-size:12px;min-width:0}
-html body #settings #appLockDelay{margin:0!important;width:70px!important;max-width:100%!important;min-height:40px!important;height:40px!important;text-align:center;padding:5px!important}
-html body #settings #appLockDelayStatus{grid-column:1/-1}
-html body #settings .settings-bio{display:grid;gap:4px;min-width:0}
-html body #settings .settings-button-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
-html body #settings .settings-button-grid:has(>button:not([hidden]):only-of-type),html body #settings .settings-button-grid:not(:has(>button:not([hidden])~button:not([hidden]))){grid-template-columns:minmax(0,1fr)}
-html body #settings .settings-card button{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:100%!important;max-width:100%!important;min-width:0!important;min-height:44px!important;height:auto!important;padding:8px!important;margin:0!important;font:600 13px/1.3 system-ui,-apple-system,sans-serif!important;white-space:normal!important;text-align:center!important;overflow-wrap:anywhere}
-html body #settings .settings-card button[hidden],html body #settings [hidden]{display:none!important}
-html body #settings #debtTheme{width:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;margin:0!important;font-size:16px!important;padding:8px 10px!important;text-align:left!important}
-html body #settings #releaseStatus{max-width:100%!important;margin:0!important}
-html body #settings .settings-account-grid,html body #settings .settings-account-group{display:grid;gap:8px;min-width:0}
-html body #settings .settings-cloud-status{display:grid;gap:3px;min-width:0}
-html body #settings .settings-cloud-status>div{position:static!important;width:100%!important;max-width:100%!important;min-height:0!important;box-sizing:border-box;margin:0!important;padding:0!important;background:transparent!important;color:var(--dm-muted)!important;border:0!important;box-shadow:none!important;border-radius:0!important;white-space:normal!important}
-html body #settings .settings-cloud-status>div:before{display:none!important}
-html body #settings .settings-backups{padding-top:9px;border-top:1px solid var(--dm-edge,#424c59)}
-html body #settings .settings-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-html body #settings #settingsSignOutBtn{color:#ef9b9b!important;background:transparent!important;border:1px solid #ef9b9b55!important;box-shadow:none!important}
-@container (min-width:680px){
- html body #settings .settings-card-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"security appearance" "security updates" "account account";align-items:stretch}
- html body #settings .settings-security{grid-area:security}
- html body #settings .settings-appearance{grid-area:appearance}
- html body #settings .settings-updates{grid-area:updates}
- html body #settings .settings-account{grid-area:account}
- html body #settings .settings-account-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
- html body #settings .settings-backups{padding:0 0 0 14px;border:0;border-left:1px solid var(--dm-edge,#424c59)}
+html body #settings .settings-card-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-areas:none!important;gap:14px!important;align-items:start!important;min-width:0!important}
+html body #settings .settings-card{display:block!important;min-width:0!important;margin:0!important;padding:0!important;border:1px solid var(--dm-edge)!important;border-radius:12px!important;background:var(--dm-panel)!important;box-sizing:border-box!important;box-shadow:0 3px 8px #182e4b0d!important}
+html body #settings .settings-card-heading{position:static!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:10px!important;margin:0!important;padding:14px 16px 12px!important;background:none!important;box-shadow:none!important;border:0!important;border-bottom:1px solid var(--dm-edge)!important;min-width:0!important;min-height:0!important}
+html body #settings .settings-card-heading h3{font:700 15px/1.3 system-ui,-apple-system,sans-serif!important;color:var(--dm-text)!important;margin:0!important}
+html body #settings .settings-section-icon{width:19px!important;height:19px!important;flex:none!important;color:var(--dm-accent)!important}
+html body #settings .settings-compact-body{padding:0 16px!important;min-width:0!important}
+html body #settings .settings-compact-row{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:8px 12px!important;padding:11px 0!important;min-height:54px!important;min-width:0!important;box-sizing:border-box!important;border:0!important}
+html body #settings .settings-compact-row+.settings-compact-row{border-top:1px solid var(--dm-edge)!important}
+html body #settings .settings-copy{flex:1 1 115px!important;min-width:0!important}
+html body #settings .settings-compact-row :is(strong,label){font:600 13px/1.4 system-ui,-apple-system,sans-serif!important;color:var(--dm-text)!important;margin:0!important;min-width:0!important}
+html body #settings .settings-card small{display:block!important;font:400 12px/1.4 system-ui,-apple-system,sans-serif!important;color:var(--dm-muted)!important;text-align:left!important;overflow-wrap:anywhere!important;margin:3px 0 0!important}
+html body #settings .settings-card small:empty,html body #settings .settings-card [hidden],html body #settings #settingsToolbar[hidden]{display:none!important}
+html body #settings .settings-compact-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;justify-content:flex-end!important;min-width:0!important;max-width:100%!important}
+html body #settings .settings-compact-row.settings-compact-actions{justify-content:flex-start!important}
+html body #settings .settings-card button{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;max-width:100%!important;min-width:0!important;min-height:36px!important;height:auto!important;padding:8px 11px!important;margin:0!important;font:600 12px/1.4 system-ui,-apple-system,sans-serif!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important;flex:0 1 auto!important}
+html body #settings #debtTheme{width:auto!important;height:auto!important;min-height:36px!important;font-size:12px!important;gap:6px!important}
+html body #settings #debtTheme span{min-width:0!important;overflow-wrap:anywhere!important}
+html body #settings .settings-delay{display:flex!important;align-items:center!important;gap:6px!important;color:var(--dm-muted)!important;font-size:12px!important}
+html body #settings #appLockDelay{margin:0!important;width:58px!important;min-width:0!important;max-width:100%!important;min-height:36px!important;height:36px!important;text-align:center!important;padding:5px!important}
+html body #settings #appLockDelayStatus{flex:1 0 100%!important}
+html body #settings #releaseStatus{max-width:100%!important;flex:0 1 auto!important}
+html body #settings #publishRidesHelp{padding:0 0 13px!important}
+@container (min-width:670px){html body #settings .settings-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:600px),(pointer:coarse){
+ html body #settings .settings-panel{padding:4px 2px!important}
+ html body #settings .settings-card button,html body #settings #appLockDelay,html body #settings #debtTheme{min-height:44px!important}
+ html body #settings .settings-compact-body{padding:0 12px!important}
+ html body #settings .settings-card-heading{padding:12px!important}
 }
-@container (max-width:250px){html body #settings .settings-button-grid{grid-template-columns:minmax(0,1fr)}}
+}
+}
 </style>
 <style>@media print{#themePicker{display:none!important}}</style><style id="overlay-navigation">
 /* One responsive overlay, with a fixed header and no menu-dependent content offsets. */

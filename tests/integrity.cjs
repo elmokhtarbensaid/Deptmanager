@@ -149,3 +149,5 @@ test('Rideshare discount-only rule preserves legacy surges but rejects new rides
 require("./date-layout.cjs");
 
 require("./header-account.cjs");
+
+require("./settings-layout.cjs");
