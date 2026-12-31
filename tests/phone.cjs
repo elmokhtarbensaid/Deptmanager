@@ -346,3 +346,20 @@ assert.match(expanded,/data-phone-payer="a" data-phone-payer-month="2026-12">/);
 assert.match(responsibilitySource,/filter\(d=>d\.dataset\.phonePayerMonth===month\)/);
 assert.match(responsibilitySource,/section\('bill-details','Bill details'/);
 console.log('PASS compact monthly payer disclosures, unchanged line breakdown, totals and month-scoped expansion');
+
+
+// The layered important shared control rule must not constrain a multiline payment note.
+const paymentLayout=fs.readFileSync('index.html','utf8');
+const sharedLabelRule=paymentLayout.indexOf('/* Align label rows and size all shared Phone Lines editor controls consistently. */');
+const layerEnd=paymentLayout.indexOf('\n}\n.phone-actions',sharedLabelRule);
+assert(sharedLabelRule>=0&&layerEnd>sharedLabelRule);
+const sameLayer=paymentLayout.slice(sharedLabelRule,layerEnd);
+assert.match(sameLayer,/grid-template-rows:minmax\(0,1fr\) 44px!important/);
+assert.match(sameLayer,/html body #phoneEditor\.phone-payment-dialog \.phone-editor-fields>label\.phone-payment-note\{grid-template-rows:auto auto!important/);
+assert.match(sameLayer,/\.phone-payment-note>textarea\{[^}]*min-height:80px!important;resize:vertical/);
+assert.match(sameLayer,/phone-payment-dialog>form\{display:grid!important;[^}]*gap:12px/);
+assert.match(sameLayer,/phone-payment-dialog>form>\.phone-actions\{position:static!important/);
+assert.match(sameLayer,/@media\(max-width:370px\)\{html body #phoneEditor\.phone-payment-dialog \.phone-editor-fields\{grid-template-columns:minmax\(0,1fr\)!important/);
+assert.equal((paymentLayout.match(/label\.phone-payment-note\{grid-template-rows:auto auto!important/g)||[]).length,1);
+assert.match(paymentLayout,/<dialog id="phoneEditor">[^]*?<form><div class="phone-editor-fields"><\/div><p class="phone-error" role="alert"><\/p><div class="phone-actions">/);
+console.log('PASS payment note grows in the correct CSS layer and footer remains in normal form flow');

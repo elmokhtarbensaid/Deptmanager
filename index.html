@@ -1173,6 +1173,19 @@ html body #tax input[type=date]::-webkit-calendar-picker-indicator{position:abso
  html body #phoneEditor>.phone-between{flex-wrap:nowrap!important;margin-bottom:12px}
  html body #phoneEditor>.phone-between>h3{margin:0!important;min-width:0}
  html body #phoneEditor>.phone-between>button{flex:0 0 40px!important;min-width:0!important;width:40px!important;max-width:40px!important;height:40px!important;padding:0!important}
+ /* Payment notes need a content-sized row, not the common 44px input track.
+    Keep these overrides in the same legibility layer as the shared labels. */
+ html body #phoneEditor.phone-payment-dialog{width:min(560px,94vw)!important}
+ html body #phoneEditor.phone-payment-dialog>form{display:grid!important;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;min-width:0;margin:0!important}
+ html body #phoneEditor.phone-payment-dialog .phone-editor-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:auto}
+ html body #phoneEditor.phone-payment-dialog .phone-editor-fields>label:first-child,html body #phoneEditor.phone-payment-dialog .phone-editor-fields>label.phone-payment-note{grid-column:1/-1!important}
+ html body #phoneEditor.phone-payment-dialog .phone-editor-fields>label.phone-payment-note{grid-template-rows:auto auto!important;align-self:start!important;min-height:0!important}
+ html body #phoneEditor.phone-payment-dialog .phone-payment-note>textarea{display:block!important;width:100%!important;min-width:0;max-width:100%;box-sizing:border-box!important;height:auto;min-height:80px!important;resize:vertical;margin:0!important;padding:9px 10px!important;border-radius:8px;font:inherit!important;font-size:16px!important;line-height:1.4!important}
+ html body #phoneEditor.phone-payment-dialog>form>.phone-error{margin:0!important}
+ html body #phoneEditor.phone-payment-dialog>form>.phone-error:empty{display:none!important}
+ html body #phoneEditor.phone-payment-dialog>form>.phone-actions{position:static!important;margin:0!important;align-self:start}
+ @media(max-width:370px){html body #phoneEditor.phone-payment-dialog .phone-editor-fields{grid-template-columns:minmax(0,1fr)!important}}
+
  @media(max-width:700px){
   html body #phone .phone-head{grid-template-columns:minmax(0,1fr)!important}
  }
@@ -1208,12 +1221,6 @@ html body #tax input[type=date]::-webkit-calendar-picker-indicator{position:abso
 #phoneEditor{background:var(--dm-panel);color:var(--dm-text);border:1px solid var(--dm-edge);border-radius:12px;width:min(760px,94vw);max-width:94vw!important;max-height:88dvh;overflow:auto;box-sizing:border-box}
 .phone-editor-fields,.phone-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
 .phone-editor-fields>p,.phone-editor-fields>#phoneChargeRows,.phone-calculated{grid-column:1/-1}
-html body #phoneEditor.phone-payment-dialog{width:min(560px,94vw)!important}
-html body #phoneEditor.phone-payment-dialog .phone-editor-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-html body #phoneEditor.phone-payment-dialog .phone-editor-fields>label:first-child,html body #phoneEditor.phone-payment-dialog .phone-payment-note{grid-column:1/-1!important}
-html body #phoneEditor.phone-payment-dialog .phone-editor-fields>label.phone-payment-note{grid-template-rows:auto auto!important}
-html body #phoneEditor.phone-payment-dialog .phone-payment-note textarea{width:100%;min-width:0;box-sizing:border-box;resize:vertical;min-height:80px;font-size:16px}
-@media(max-width:360px){html body #phoneEditor.phone-payment-dialog .phone-editor-fields{grid-template-columns:minmax(0,1fr)!important}}
 .phone-editor-fields label,.phone-fields label{display:grid;gap:5px;min-width:0}
 .phone-editor-fields input,.phone-editor-fields select,#phoneStatementPerson,#phoneStatementLine{width:100%;min-width:0;box-sizing:border-box}
 #phoneChargeRows{display:grid;gap:10px}.phone-error{color:var(--rd-rd,#d96363);white-space:pre-line}
@@ -1449,7 +1456,7 @@ html body #phoneEditor.phone-payment-dialog .phone-payment-note textarea{width:1
         <button class="secondary" id="debtTheme" type="button" aria-haspopup="dialog" aria-controls="themePicker">Theme</button>
       </section>
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
-        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 329</small></div>
+        <div class="settings-card-heading"><h3 id="settingsUpdatesTitle">App updates</h3><small id="settingsInstalledBuild">Build 330</small></div>
         <small id="releaseStatus" role="status"></small>
         <div class="settings-button-grid">
           <button id="settingsCheckUpdates" type="button" class="secondary">Check for updates</button>
@@ -1614,7 +1621,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=329;
+const installedBuild=330;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
