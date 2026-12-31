@@ -930,7 +930,7 @@ test('Every main tab has the matching accessible, theme-aware page-title icon',(
  const html=fs.readFileSync('index.html','utf8'),tax=fs.readFileSync('tax.js','utf8');
  const nav=html.slice(html.indexOf('<nav id="mainNav"'),html.indexOf('</nav>',html.indexOf('<nav id="mainNav"')));
  const icons=[...nav.matchAll(/data-tab="([^"]+)"><span class="nav-icon" aria-hidden="true">(<svg.*?<\/svg>)<\/span>/g)];
- assert.equal(icons.length,11);
+ assert.equal(icons.length,12);
  for(const [,id,svg] of icons){
   const expected='<span class="page-title-icon" aria-hidden="true">'+svg+'</span>';
   const start=html.indexOf('<section id="'+id+'" class="tab-panel');
@@ -939,7 +939,7 @@ test('Every main tab has the matching accessible, theme-aware page-title icon',(
   assert(title?.includes(expected),id+' title must use the same icon as navigation');
  }
  // Verify the supplied icon geometry and color adaptation, not merely that both copies match.
- const shapes={dashboard:'M3 18a9 9 0 1 1 18 0z',bills:'M5 3h14v18',cards:'M7 6V5a2 2',transactions:'r="9.5"',payoff:'M6 4c5-2.500',planner:'M3 21v-6h4v6z',rides:'M2 16v-4l3-1',statements:'M8 5V3h9',tax:'M3 9l9-6 9 6z',settings:'M3 6h18M3 12h18M3 18h18',phone:'<rect x="6" y="2" width="12" height="20"'};
+ const shapes={dashboard:'M3 18a9 9 0 1 1 18 0z',bills:'M5 3h14v18',cards:'M7 6V5a2 2',transactions:'r="9.5"',payoff:'M6 4c5-2.500',planner:'M3 21v-6h4v6z',rides:'M2 16v-4l3-1',statements:'M8 5V3h9',tax:'M3 9l9-6 9 6z',settings:'M3 6h18M3 12h18M3 18h18',grocery:'M3 3h2l2.4 12h12.2',phone:'<rect x="6" y="2" width="12" height="20"'};
  for(const [,id,svg] of icons){
   assert(svg.includes(shapes[id]),id+' supplied shape');
   assert(svg.includes('stroke="currentColor"'),id+' theme stroke');
@@ -981,7 +981,7 @@ test('Overlay navigation replaces push layout and closes on selection, outside c
  toggle.listeners.click();doc.listeners.keydown({key:'Escape',preventDefault(){}});state(false);
  toggle.listeners.click();root.dataset.appAccess='lock';onMutation();state(false);
  assert(fs.readFileSync('app3.js','utf8').includes("'#navBackdrop'"));
- assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=324'));
+ assert(fs.readFileSync('service-worker.js','utf8').includes('app3.js?v=347'));
 });
 
 {

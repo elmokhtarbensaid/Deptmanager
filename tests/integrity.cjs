@@ -155,3 +155,4 @@ require("./settings-layout.cjs");
 require("./account-profile.cjs");
 
 require("./bill-history.cjs");
+require("./grocery.cjs");

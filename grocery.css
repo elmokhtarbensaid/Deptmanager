@@ -1,0 +1,69 @@
+/* Shared grocery presentation, scoped away from the finance UI. */
+#groceryApp {--grocery-border:var(--dm-edge,#b5c9df);--grocery-bg:var(--dm-panel2,#e4edfa);--grocery-text:var(--dm-text,#172b3d);--grocery-muted:var(--dm-muted,#40566d);max-width:1160px;margin-inline:auto;color:var(--grocery-text);min-width:0}
+#groceryApp *{box-sizing:border-box}
+#groceryApp [hidden]{display:none!important}
+#groceryApp .grocery-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+#groceryApp .grocery-heading h2{display:flex;align-items:center;gap:8px;margin:0;font-size:21px}
+#groceryApp .page-title-icon{width:24px;height:24px;display:inline-flex;flex:none;color:var(--dm-accent,#195bb6)}
+#groceryApp .page-title-icon svg{width:100%;height:100%}
+#groceryApp .grocery-sync{font-size:12px;color:var(--grocery-muted)}
+#groceryApp .grocery-error{color:var(--rd-rd,#a3262c)!important}
+#groceryApp .grocery-share,.grocery-setup{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--grocery-border);border-radius:10px;padding:14px;background:var(--grocery-bg);margin-bottom:16px}
+#groceryApp .grocery-share small{display:block;color:var(--grocery-muted);font-size:12px;margin-top:4px}
+#groceryApp .grocery-share-actions,.grocery-item-actions{display:flex;gap:8px;flex-wrap:wrap}
+#groceryApp button{width:auto!important;min-height:42px!important;padding:9px 14px!important;border-radius:9px!important;cursor:pointer;font-size:14px!important;line-height:1.2!important}
+#groceryApp button:disabled{opacity:.55!important;cursor:default}
+#groceryApp .grocery-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+#groceryApp .grocery-counts>div{background:var(--grocery-bg);border:1px solid var(--grocery-border);padding:12px;border-radius:10px;min-width:0}
+#groceryApp .grocery-counts small{display:block;color:var(--grocery-muted);font-size:12px}
+#groceryApp .grocery-counts strong{display:block;font-size:23px;margin-top:4px}
+#groceryApp .grocery-add{border:1px solid var(--grocery-border);border-radius:12px;padding:14px;margin:0 0 20px;background:var(--dm-panel,var(--grocery-bg))}
+#groceryApp h3{font-size:16px;margin:0 0 12px}
+#groceryApp .grocery-fields{display:grid;grid-template-columns:minmax(160px,2fr) minmax(100px,1fr) minmax(140px,1.4fr) auto auto;gap:10px;align-items:end}
+#groceryApp label{min-width:0;display:grid;gap:5px;font-size:13px;margin:0!important}
+#groceryApp input:not([type=checkbox]),#groceryApp select{display:block;width:100%!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:44px!important;font-size:16px!important;border:1px solid var(--grocery-border)!important;border-radius:8px!important;background:var(--grocery-bg)!important;color:var(--grocery-text)!important;padding:8px 10px!important;margin:0!important}
+#groceryApp label.grocery-urgent{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;min-height:44px;white-space:nowrap}
+#groceryApp .grocery-urgent input{width:18px!important;height:18px!important;min-height:18px!important;min-width:18px!important;margin:0!important;accent-color:var(--dm-accent,#195bb6);appearance:auto!important}
+#groceryApp .grocery-list-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:10px}
+#groceryApp .grocery-list-head h3{margin:0}
+#groceryApp .grocery-store-filter{width:min(42%,210px)}
+#groceryApp .grocery-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+#groceryApp .grocery-filters button[aria-pressed=true]{background:var(--dm-accent,#195bb6)!important;color:var(--grocery-selected-text,#fff)!important;border-color:transparent!important}
+html[data-debt-theme=obsidian] #groceryApp,html[data-debt-theme=navy] #groceryApp,html[data-debt-theme=slate] #groceryApp,html[data-debt-theme=graphite] #groceryApp{--grocery-selected-text:#162331}
+#groceryApp .grocery-store-group{border:1px solid var(--grocery-border);border-radius:12px;overflow:hidden;margin-bottom:12px}
+#groceryApp .grocery-store-heading{display:flex;justify-content:space-between;align-items:center;background:var(--grocery-bg);padding:11px 14px;border-bottom:1px solid var(--grocery-border)}
+#groceryApp .grocery-store-heading h4{font-size:14px;margin:0;overflow-wrap:anywhere}
+#groceryApp .grocery-store-heading span{font-size:12px;color:var(--grocery-muted)}
+#groceryApp .grocery-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;min-width:0}
+#groceryApp .grocery-item+.grocery-item{border-top:1px solid var(--grocery-border)}
+#groceryApp .grocery-item-info{min-width:0;flex:1}
+#groceryApp .grocery-item-title,#groceryApp .grocery-item-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
+#groceryApp .grocery-item-meta{margin-top:5px;font-size:13px;color:var(--grocery-muted)}
+#groceryApp .grocery-item-actions{display:flex;justify-content:end;gap:6px;flex-wrap:wrap;flex:none}
+#groceryApp .grocery-badge{font-size:11px;padding:3px 7px;border-radius:5px;background:var(--grocery-bg);border:1px solid var(--grocery-border);white-space:nowrap}
+#groceryApp .grocery-badge.urgent{background:#fce2dc;color:#973521;border-color:#f3bfb2;font-weight:700}
+#groceryApp .grocery-badge.done,#groceryApp .grocery-item-actions .done{color:#176449!important;background:#d9eee4!important;border:1px solid #b0d5c4!important}
+#groceryApp .grocery-badge.not_found,#groceryApp .grocery-item-actions .not_found{color:#8f4a13!important;background:#fcebd7!important;border:1px solid #e8cdad!important}
+#groceryApp .grocery-item[data-status=done] .grocery-item-title strong{text-decoration:line-through;opacity:.8}
+#groceryApp .grocery-empty{text-align:center;color:var(--grocery-muted);padding:18px;margin:0}
+#groceryApp .grocery-message{font-size:13px;color:var(--grocery-muted);margin:12px 0 0;overflow-wrap:anywhere}
+#groceryApp .grocery-message:empty{display:none}
+@media(max-width:850px){#groceryApp .grocery-fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.5fr)}#groceryApp .grocery-fields button{grid-column:2/-1}}
+@media(max-width:520px){#groceryApp .grocery-counts{grid-template-columns:repeat(2,minmax(0,1fr))}#groceryApp .grocery-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#groceryApp .grocery-fields label:first-child{grid-column:1/-1}#groceryApp .grocery-fields button{grid-column:2}#groceryApp .grocery-item{align-items:flex-start;flex-direction:column}#groceryApp .grocery-item-actions{width:100%}#groceryApp .grocery-item-actions button{flex:1}#groceryApp .grocery-store-filter{width:min(50%,190px)}#groceryApp .grocery-share-actions{width:100%}#groceryApp .grocery-share-actions button{flex:1}}
+/* Standalone page deliberately loads no finance scripts or local finance storage. */
+body.grocery-guest{margin:0;background:#e7effa;color:#172b3d;font:16px/1.45 system-ui,-apple-system,BlinkMacSystemFont,sans-serif;min-height:100vh;padding:max(16px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.grocery-guest #groceryApp{--dm-panel:#f4f8fd;--dm-panel2:#e4edfa;--dm-edge:#b5c9df;--dm-text:#172b3d;--dm-muted:#40566d;--dm-accent:#195bb6;max-width:760px;background:var(--dm-panel);border:1px solid var(--dm-edge);border-radius:16px;padding:20px}
+.grocery-guest #groceryApp .primary{color:white;background:#195bb6;border:1px solid #195bb6;font-weight:700}
+.grocery-guest #groceryApp .secondary{background:#e4edfa;color:#172b3d;border:1px solid #b5c9df}
+.grocery-guest #groceryApp input,.grocery-guest #groceryApp select{font-family:inherit}
+.grocery-guest #groceryApp .grocery-fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.4fr)}
+@media(max-width:520px){.grocery-guest #groceryApp{padding:14px}.grocery-guest #groceryApp .grocery-fields{grid-template-columns:1fr 1fr}}
+
+#mainNav [data-tab="grocery"] .nav-icon{background:none!important;mask:none!important;-webkit-mask:none!important}
+#mainNav [data-tab="grocery"] .nav-icon svg{display:block;width:100%;height:100%}
+.grocery-install-tools{max-width:760px;margin:12px auto 0;font-size:13px;color:#40566d}
+.grocery-install-tools button{font:600 14px system-ui;padding:10px 14px;background:#e4edfa;color:#172b3d;border:1px solid #b5c9df;border-radius:8px;min-height:42px}
+.grocery-install-tools form{margin-top:12px;display:grid;gap:8px;background:#f4f8fd;border:1px solid #b5c9df;border-radius:10px;padding:12px}
+.grocery-install-tools label{display:grid;gap:5px}
+.grocery-install-tools input{font:16px system-ui;width:100%;box-sizing:border-box;padding:9px;border:1px solid #b5c9df;border-radius:8px;min-height:44px}
+.grocery-install-tools [hidden]{display:none!important}

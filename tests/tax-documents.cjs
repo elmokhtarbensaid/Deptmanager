@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
-const {doc,collection,getDoc,getDocs,setDoc,deleteDoc,writeBatch,serverTimestamp,Bytes}=require('firebase/firestore');
+const {doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,writeBatch,serverTimestamp,Bytes}=require('firebase/firestore');
 (async()=>{
  const env=await initializeTestEnvironment({projectId:'demo-tax-manager',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
  try{
@@ -24,5 +24,46 @@ const {doc,collection,getDoc,getDocs,setDoc,deleteDoc,writeBatch,serverTimestamp
   await assertFails(getDoc(doc(other,finance)));
   await assertFails(getDoc(doc(anon,finance)));
   console.log('Document storage denied for all users; finance sync permissions preserved');
+  const token='a'.repeat(64),unshared='b'.repeat(64),share='groceryShares/'+token,ptr='users/alice/grocery/access',item=share+'/items/milk';
+  const shareMeta={owner:'alice',enabled:true,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  const groceryItem={name:'Milk',quantity:'2 bottles',store:'Costco',urgent:true,status:'pending',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  // The access pointer and share are created atomically by the signed-in owner.
+  await assertFails(setDoc(doc(anon,share),shareMeta));
+  await assertFails(setDoc(doc(owner,'groceryShares/short'),shareMeta));
+  await assertFails(setDoc(doc(other,share),shareMeta));
+  const batch=writeBatch(owner);batch.set(doc(owner,share),shareMeta);batch.set(doc(owner,ptr),{shareId:token,createdAt:serverTimestamp()});await assertSucceeds(batch.commit());
+  assert.equal((await assertSucceeds(getDoc(doc(owner,ptr)))).data().shareId,token);
+  for(const guest of [anon,other]){
+    await assertFails(getDoc(doc(guest,ptr)));
+    await assertFails(getDoc(doc(guest,share)));
+    await assertFails(getDocs(collection(guest,'groceryShares')));
+    await assertFails(getDoc(doc(guest,finance)));
+    await assertFails(getDocs(collection(guest,'groceryShares/'+unshared+'/items')));
+    await assertFails(setDoc(doc(guest,'groceryShares/'+unshared+'/items/milk'),groceryItem));
+    await assertFails(setDoc(doc(guest,share+'/items/bad'),{...groceryItem,status:'done'}));
+    await assertFails(setDoc(doc(guest,share+'/items/bad'),{...groceryItem,name:'x'.repeat(101)}));
+    await assertFails(setDoc(doc(guest,share+'/items/bad'),{...groceryItem,owner:'fake'}));
+  }
+  await assertSucceeds(setDoc(doc(anon,item),groceryItem));
+  assert.equal((await assertSucceeds(getDoc(doc(owner,item)))).data().quantity,'2 bottles');
+  assert.equal((await assertSucceeds(getDocs(collection(anon,share+'/items')))).size,1);
+  await assertFails(updateDoc(doc(anon,item),{status:'done',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(other,item),{status:'done',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(owner,item),{quantity:'3',updatedAt:serverTimestamp()}));
+  await assertFails(deleteDoc(doc(anon,item)));
+  await assertFails(updateDoc(doc(other,share),{enabled:false,updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(owner,item),{status:'done',updatedAt:serverTimestamp()}));
+  assert.equal((await assertSucceeds(getDoc(doc(anon,item)))).data().status,'done');
+  await assertSucceeds(updateDoc(doc(owner,item),{status:'not_found',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(owner,item),{status:'pending',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(owner,share),{enabled:false,updatedAt:serverTimestamp()}));
+  await assertFails(getDoc(doc(anon,item)));
+  await assertFails(getDocs(collection(anon,share+'/items')));
+  await assertFails(setDoc(doc(anon,share+'/items/blocked'),groceryItem));
+  await assertSucceeds(getDoc(doc(owner,item)));
+  await assertSucceeds(updateDoc(doc(owner,share),{enabled:true,updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(doc(anon,item)));
+  console.log('PASS Grocery List: owner setup, guest capability, status sync, validation, pause/resume, no finance access, no share discovery');
  }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});
+

@@ -1,0 +1,54 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
+const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('grocery.js','utf8'),guest=fs.readFileSync('grocery/index.html','utf8'),rules=fs.readFileSync('firestore.rules','utf8'),sw=fs.readFileSync('service-worker.js','utf8');
+assert(html.includes('data-tab="grocery"')&&html.includes('id="groceryApp"')&&html.includes('grocery.js?v=347'));
+assert(guest.includes('data-mode="guest"')&&!/app[1-6]\.js|tax\.js|phone\.js|finance\/state/.test(guest));
+assert(!/localStorage|autoSaveDatabase|finance\/state|window\.data/.test(js));
+assert(rules.includes('match /groceryShares/{shareId}')&&rules.includes('allow list, delete: if false')&&rules.includes("d.status == 'pending'"));
+assert(js.includes('crypto.getRandomValues(new Uint8Array(32))')&&js.includes("'/grocery/#'"));
+assert(sw.includes('grocery.js?v=347')&&sw.includes('grocery.css?v=347'));
+console.log('PASS grocery tab and standalone page, random capability, no finance state dependency');
+const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
+if(!chrome){console.log('SKIP local browser grocery test: no working Chrome');return}
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pfm-grocery-'));
+try{
+ fs.copyFileSync('grocery.js',path.join(dir,'grocery.js'));fs.copyFileSync('grocery.css',path.join(dir,'grocery.css'));
+ for(const mode of ['owner','guest']){
+ const fixture=`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="grocery.css"></head><body class="grocery-guest"><main id="groceryApp" data-mode="${mode}"></main><pre id="result">PENDING</pre><script src="grocery.js"></script><script>
+ const token='a'.repeat(64),data=[{id:'milk',name:'Milk',quantity:'2 bottles',store:'Costco',urgent:true,status:'pending'}],listeners=[],writes=[];
+ const p='groceryShares/'+token;
+ function snapshot(ref){if(ref.endsWith('/access'))return{exists:()=>true,data:()=>({shareId:token}),metadata:{fromCache:false}};if(ref===p)return{exists:()=>true,data:()=>({enabled:true}),metadata:{fromCache:false}};return{docs:data.map(i=>({id:i.id,data:()=>i})),metadata:{fromCache:false}}}
+ function emit(){for(const l of listeners)l.cb(snapshot(l.ref))}
+ const sdk={doc:(_, ...args)=>args.join('/'),collection:(_, ...args)=>args.join('/'),onSnapshot:(ref,opt,cb)=>{const l={ref,cb};listeners.push(l);queueMicrotask(()=>cb(snapshot(ref)));return()=>{const i=listeners.indexOf(l);if(i>=0)listeners.splice(i,1)}},serverTimestamp:()=>1,updateDoc:async(ref,value)=>{writes.push({ref,value});Object.assign(data.find(i=>ref.endsWith('/'+i.id)),value);emit()},addDoc:async(ref,value)=>{writes.push({ref,value});data.push({id:'new',...value});emit()}};
+ const q=s=>document.querySelector(s);const errors=[];
+ const check=(condition,msg)=>{if(!condition)errors.push(msg)};
+ if('${mode}'==='guest'){location.hash=token;groceryList.connectGuest(sdk,{})}else groceryList.connect({uid:'test'},sdk,{});
+ setTimeout(async()=>{try{
+ check(!q('[data-grocery-content]').hidden,'list not visible');
+ check(q('[data-count="pending"]').textContent==='1','pending count');
+ check(q('[data-count="urgent"]').textContent==='1','urgent count');
+ check(q('[data-grocery-items]').textContent.includes('Costco'),'store group');
+ if('${mode}'==='guest'){
+ check(!q('[data-item-action]'),'guest status button exposed');
+ check(!q('[data-grocery-copy]'),'guest share controls exposed');
+ const f=q('[data-grocery-form]');f.elements.name.value='Bread';f.elements.quantity.value='3 loaves';f.elements.store.value='Publix';f.elements.urgent.checked=true;f.requestSubmit();
+ await new Promise(r=>setTimeout(r,80));
+ check(writes[0]?.value.name==='Bread'&&writes[0]?.value.quantity==='3 loaves'&&writes[0]?.value.store==='Publix'&&writes[0]?.value.urgent===true,'guest form fields not submitted');
+ check(q('[data-count="pending"]').textContent==='2','guest live update');
+ }else{
+ q('[data-item-action="done"]').click();await new Promise(r=>setTimeout(r,80));
+ check(writes[0]?.value.status==='done','owner status update');
+ check(q('[data-count="done"]').textContent==='1','done count');
+ q('[data-filter="done"]').click();q('[data-item-action="pending"]').click();await new Promise(r=>setTimeout(r,80));
+ check(writes[1]?.value.status==='pending','undo status');
+ }
+ check(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'horizontal overflow');
+ document.getElementById('result').textContent=errors.length?JSON.stringify(errors):'PASS';
+ }catch(e){document.getElementById('result').textContent='ERROR '+e.message}},100);
+ </script></body></html>`;
+ fs.writeFileSync(path.join(dir,mode+'.html'),fixture);
+ for(const width of [390,1280]){
+ const result=spawnSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--allow-file-access-from-files','--window-size='+width+',900','--virtual-time-budget=3000','--dump-dom','--user-data-dir='+path.join(dir,'profile-'+mode+'-'+width),'file://'+path.join(dir,mode+'.html')],{encoding:'utf8',timeout:45000,maxBuffer:2*1024*1024});
+ assert.equal(result.status,0,result.stderr?.slice(-1200));assert.match(result.stdout,/<pre id="result">PASS<\/pre>/,result.stdout.match(/<pre id="result">[^<]+/)?.[0]||result.stdout.slice(-1000));console.log('PASS grocery '+mode+' '+width+'px UI and mocked sync');
+ }
+ }
+}finally{fs.rmSync(dir,{recursive:true,force:true})}

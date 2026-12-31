@@ -817,7 +817,7 @@ async function startCloudClient(){
     fb.onAuthStateChanged(auth,async next=>{
       clearTimeout(fallback);
       clearTimeout(saveTimer);if(channel){channel();channel=null}
-      user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged(next);$("#syncNowBtn").style.display=user?"inline-flex":"none";
+      user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged(next);try{window.groceryList?.connect(next,fb,db)}catch(error){console.warn("Grocery connection failed",error)}$("#syncNowBtn").style.display=user?"inline-flex":"none";
       if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}
       else{$("#accountBtn").textContent="Sign In / Create Account";$("#accountStatus").textContent="Cloud sync: not signed in";setStatus("Cloud sync: not signed in",false)}
     },()=>{clearTimeout(fallback);showLocal()});
