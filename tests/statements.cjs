@@ -1034,3 +1034,34 @@ test('Verizon monthly bills and original family plan use one filter and one repo
   assert.equal(JSON.stringify(state),before);
  }finally{ctx.data=old}
 });
+
+test('Verizon phone accounts spanning personal and business appear only once in every filter',()=>{
+ const old=ctx.data;
+ const state={cards:[],bills:[
+  bill('v1','Verizon phone bill','personal',40,'2026-11-20'),
+  bill('v2','Verizon Phone Family Plan','business',50,'2026-12-20',{paid:{'2026-12-20':true},cashPaidDates:{'2026-12-20':'2026-12-21'},cashPaidAmounts:{'2026-12-20':50}}),
+  bill('v3','Verizon Phone Family Plan','business',60,'2027-01-20'),
+  bill('internet','Verizon Home Internet','business',70,'2026-12-20'),
+ ],phoneLines:{settings:{carrier:'Verizon'},paymentRecords:[{id:'p1',phonePersonId:'a',date:'2026-12-22',amount:20}]}};
+ ctx.data=state;
+ try{
+  const original=JSON.stringify(state);
+  for(const scope of ['all','bills','personal','business']){
+   ctx.testScope=scope;
+   const options=vm.runInContext("billFilterGroups(testScope).flatMap(g=>g.options)",ctx);
+   assert.equal(options.filter(x=>x.label==='Verizon Phone Family Plan').length,1);
+   const key=options.find(x=>x.label==='Verizon Phone Family Plan').id;
+   assert.equal(key,'bill:group:verizon-phone');
+  }
+  const rows=vm.runInContext("billScheduleRows(['2026-11','2026-12','2027-01'],new Set(['bill:group:verizon-phone']))",ctx);
+  assert.deepEqual(Array.from(rows,r=>r.b.id),['v1','v2','v3']);
+  const opts={months:['2026-11','2026-12','2027-01'],billIds:['group:verizon-phone']};
+  const all=api.collect(state,{...opts,type:'all'},'2027-01-31');
+  assert.equal(all.groups.length,1);assert.equal(all.groups[0].category,'Business / Personal');assert.equal(all.groups[0].due,15000);assert.equal(all.groups[0].received,2000);
+  const business=api.collect(state,{...opts,type:'business'},'2027-01-31');
+  assert.equal(business.schedule.length,2);assert.equal(business.totals.due,11000);assert.equal(business.totals.grossPaid,5000);assert.equal(business.totals.reimbursed,0);
+  const personal=api.collect(state,{...opts,type:'personal'},'2027-01-31');
+  assert.equal(personal.schedule.length,1);assert.equal(personal.totals.due,4000);assert.equal(personal.totals.reimbursed,2000);
+  assert.equal(JSON.stringify(state),original);
+ }finally{ctx.data=old}
+});

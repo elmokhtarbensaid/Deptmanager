@@ -461,22 +461,26 @@ function billMonths(months){return [...new Set(months.filter(m=>/^\d{4}-\d{2}$/.
 let billSelectedIds=null;
 const VERIZON_BILL_NAME='Verizon Phone Family Plan', VERIZON_BILL_FILTER='bill:group:verizon-phone';
 function isVerizonPhoneBill(b){
- return b.category!=='business'&&/^verizon(?: wireless)?(?: (?:phone(?: bill| family plan| plan)?|family plan|mobile(?: bill| plan)?))?$/i.test(String(b.name||'').trim().replace(/\s+/g,' '));
+ return /^verizon(?: wireless)?(?: (?:phone(?: bill| family plan| plan)?|family plan|mobile(?: bill| plan)?))?$/i.test(String(b.name||'').trim().replace(/\s+/g,' '));
 }
 function billFilterId(b){return isVerizonPhoneBill(b)?VERIZON_BILL_FILTER:'bill:'+b.id}
 function billDisplayName(b){return isVerizonPhoneBill(b)?VERIZON_BILL_NAME:String(b.name||'Unnamed bill')}
-function billFilterGroups(){
- const bills=[...(data.bills||[])].sort((a,b)=>billDisplayName(a).localeCompare(billDisplayName(b)));
- const groups=[['personal','Personal bills'],['business','Business bills']].map(([id,label])=>{
-  const members=bills.filter(b=>(b.category||'personal')===id);
-  const seen=new Set();
-  return {id,label,options:members.flatMap(b=>{
-   if(isVerizonPhoneBill(b)){if(seen.has(VERIZON_BILL_FILTER))return [];seen.add(VERIZON_BILL_FILTER);return [{id:VERIZON_BILL_FILTER,label:VERIZON_BILL_NAME}]}
+function billFilterGroups(scope='all'){
+ const bills=[...(data.bills||[])].filter(b=>!['personal','business'].includes(scope)||(b.category||'personal')===scope).sort((a,b)=>billDisplayName(a).localeCompare(billDisplayName(b)));
+ const verizon=bills.filter(isVerizonPhoneBill),categories=new Set(verizon.map(b=>b.category||'personal'));
+ // Mixed-category Verizon records get their own single account option, without reclassifying any bill.
+ const verizonGroup=categories.size>1?'phone':categories.values().next().value;
+ const groups=[['personal','Personal bills'],['business','Business bills'],['phone','Phone bills']].map(([id,label])=>{
+  const members=bills.filter(b=>!isVerizonPhoneBill(b)&&(b.category||'personal')===id);
+  const options=members.map(b=>{
    const duplicates=members.filter(other=>other.name===b.name),sameDate=duplicates.filter(other=>other.start===b.start);
    return {id:'bill:'+b.id,label:b.name+(duplicates.length>1?' · '+b.start+(sameDate.length>1?' ('+(sameDate.indexOf(b)+1)+')':''):'')};
-  })};
+  });
+  if(verizonGroup===id)options.push({id:VERIZON_BILL_FILTER,label:VERIZON_BILL_NAME});
+  options.sort((a,b)=>a.label.localeCompare(b.label));
+  return {id,label,options};
  }).filter(g=>g.options.length);
- groups.push({id:'debt',label:'Credit card payments',options:[{id:'debt',label:'Credit card payments'}]});
+ if(!['personal','business'].includes(scope))groups.push({id:'debt',label:'Credit card payments',options:[{id:'debt',label:'Credit card payments'}]});
  return groups;
 }
 function billScheduleRows(months,selection=null){

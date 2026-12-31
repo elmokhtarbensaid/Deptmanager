@@ -102,11 +102,16 @@ function collect(state,options,now=billISO(new Date()),rowsForRange=billRows){
  const totals={due,full,paidDue,unpaid,overdue,grossPaid,reimbursed,net:grossPaid-reimbursed,debt:total(debt),income:total(income),savings:total(savings)};
  const monthly=months.map(m=>{const match=r=>r.date.slice(0,7)===m,s=schedule.filter(match),p=payments.filter(match),r=receipts.filter(match);return {month:m,due:total(s,'own'),paidDue:total(s.filter(r=>r.paid),'own'),unpaid:total(s.filter(r=>!r.paid),'own'),grossPaid:total(p),received:total(r),net:total(p)-total(r),debt:total(debt.filter(match)),income:total(income.filter(match)),savings:total(savings.filter(match))}});
  // Roll up the Verizon view only; unrelated same-name bills retain their original identities.
- const groupMap=new Map(bills.map(b=>[billFilterId(b),{name:billLabel(b),category:category(b)}]));
- for(const r of receipts.filter(r=>r.account))if(!groupMap.has(r.groupId))groupMap.set(r.groupId,{name:r.name,category:r.category});
+ const groupMap=new Map();
+ const addGroup=(id,name,cat)=>{
+  const existing=groupMap.get(id);
+  if(existing)existing.categories.add(cat);else groupMap.set(id,{name,categories:new Set([cat])});
+ };
+ for(const b of bills)addGroup(billFilterId(b),billLabel(b),category(b));
+ for(const r of receipts.filter(r=>r.account))addGroup(r.groupId,r.name,r.category);
  const groups=[...groupMap].map(([id,g])=>{
   const s=schedule.filter(r=>billFilterId(r.b)===id),p=payments.filter(r=>billFilterId(r.b)===id),r=receipts.filter(r=>r.account?r.groupId===id:billFilterId(r.b)===id);
-  return {...g,due:total(s,'own'),unpaid:total(s.filter(x=>!x.paid),'own'),grossPaid:total(p),received:total(r),paymentCount:p.length,hasRecords:!!(s.length||p.length||r.length)};
+  return {name:g.name,category:[...g.categories].sort().join(' / '),due:total(s,'own'),unpaid:total(s.filter(x=>!x.paid),'own'),grossPaid:total(p),received:total(r),paymentCount:p.length,hasRecords:!!(s.length||p.length||r.length)};
  }).filter(r=>r.hasRecords).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
  return {type,from,to,cutoff,now,months,selectedMonths,periodLabel,chosenCard:type==='debt'?chosenCard:'',billsEnabled,debtEnabled,incomeEnabled,savingsEnabled,chosenBill:billId||billIds!==null?[...new Set(bills.map(b=>billLabel(b)))].join(', '):'',schedule,payments,receipts,shared,debt,income,savings,totals,monthly,groups};
 }
@@ -293,7 +298,7 @@ function init(){
  let snapshot=null,request=0,logoPromise;
  const open=()=>document.documentElement.dataset.appAccess==='open';
  function invalidate(){request++;snapshot=null;preview.replaceChildren();preview.classList.remove('statement-actual-size');$('financeStatementZoom').textContent='Actual size';preview.hidden=true;actions.hidden=true;status.textContent='';generate.disabled=false}
- function billGroups(){return billFilterGroups().filter(g=>g.id!=='debt'&&(type.value==='bills'||type.value==='all'||g.id===type.value))}
+ function billGroups(){return billFilterGroups(type.value).filter(g=>g.id!=='debt')}
  function selectionFor(map){return map.get(type.value)??null}
  function updateBills(){
   const enabled=['business','personal','bills','all'].includes(type.value);$('financeStatementBillWrap').hidden=!enabled;
