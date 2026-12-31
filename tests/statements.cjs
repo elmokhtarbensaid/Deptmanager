@@ -163,9 +163,11 @@ test('All statement entry points are centralized and all inline scripts compile'
 });
 test('Settings cards preserve all controls, theme persistence and account actions',()=>{
  const html=fs.readFileSync('index.html','utf8'), markup=html.split('<section id="settings"')[1].split('</section></main>')[0];
- for(const id of ['appLockSettings','appLockDelay','appLockDelayWrap','appLockDelayStatus','appBiometricWrap','appBiometricSetup','appBiometricStatus','appLockSettingsBtn','appLockNowBtn','debtTheme','settingsCheckUpdates','settingsApplyUpdate','releaseStatus','settingsInstalledBuild','syncNowBtn','accountBtn','settingsSignOutBtn','importJsonBtn','downloadBtn','jsonFileInput','openBtn','saveBtn','status','syncAccountInline']){
+ for(const id of ['appLockSettings','appLockDelay','appLockDelayWrap','appLockDelayStatus','appBiometricWrap','appBiometricSetup','appBiometricStatus','appLockSettingsBtn','appLockNowBtn','debtTheme','settingsCheckUpdates','settingsApplyUpdate','releaseStatus','settingsInstalledBuild','importJsonBtn','downloadBtn','jsonFileInput','openBtn','saveBtn']){
   assert.equal(markup.split('id="'+id+'"').length,2,id);
  }
+ const header=html.split('<header class="topbar">')[1].split('</header>')[0];
+ for(const id of ['syncNowBtn','accountBtn','settingsSignOutBtn','status','syncAccountInline','headerAccountToggle','headerAccountMenu']){assert.equal(header.split('id="'+id+'"').length,2,id);assert(!markup.includes('id="'+id+'"'),id)}
  for(const cls of ['settings-security','settings-appearance','settings-updates','settings-account'])assert(markup.includes(cls));
  assert(!markup.includes('class="settings-row"'));assert(!markup.includes('settings-json-select'));
  assert.match(markup,/id="settingsApplyUpdate"[^>]*hidden/);

@@ -147,3 +147,5 @@ test('Rideshare discount-only rule preserves legacy surges but rejects new rides
 
 // Native date field regression audit; also renders in Chrome when available.
 require("./date-layout.cjs");
+
+require("./header-account.cjs");
