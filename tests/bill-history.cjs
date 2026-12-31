@@ -1,0 +1,52 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
+const app=fs.readFileSync('app1.js','utf8'),html=fs.readFileSync('index.html','utf8'),code=app.slice(app.indexOf('function billISO('),app.indexOf('function renderBills('));
+const context={window:{},structuredClone,Date,console,data:{cards:[],bills:[]}};
+vm.createContext(context);vm.runInContext(code+'\n'+fs.readFileSync('app6.js','utf8'),context);vm.runInContext(fs.readFileSync('tax.js','utf8'),context);
+const b={id:'rent',name:'Home Rent',category:'personal',amount:1200,start:'2026-12-05',frequency:'monthly',paid:{'2026-12-05':true},cashPaidDates:{'2026-12-05':'2026-12-04'},cashPaidAmounts:{'2026-12-05':1200},actual:{'2026-12-05':1200},paymentComments:{'2026-12-05':'December original'}};
+context.b=b;context.data.bills=[b];
+const call=code=>vm.runInContext(code,context),plain=v=>JSON.parse(JSON.stringify(v)),before=JSON.stringify(b);
+const preview=call("billHistoryPreview(b,'2025-01-05','2026-12-05',true,'2026-12-31')");
+assert.equal(preview.length,24);assert.equal(preview.filter(r=>r.skip).length,1);assert.equal(preview.at(-1).skip,'Already recorded');
+context.preview=preview;context.entries=plain(preview.filter(r=>!r.skip).map(r=>({...r,cashDate:r.due,full:1200,own:1200,comment:'Paid from bank'})));context.entries[0].cashDate='2025-01-04';context.entries[0].full=context.entries[0].own=1100;
+const next=call("billHistoryBuild(b,preview,entries,'2026-12-31')");assert.equal(JSON.stringify(b),before);assert.equal(next.start,b.start);assert.equal(next.frequency,b.frequency);assert.equal(next.paymentComments['2026-12-05'],'December original');assert.equal(next.cashPaidDates['2026-12-05'],'2026-12-04');assert.equal(next.cashPaidAmounts['2025-01-05'],1100);
+context.next=next;context.data.bills=[next];
+assert.equal(call("billDefinitionDue(next,'2026-12-31').date"),'2027-01-05');
+assert.equal(call("billRows('2025-01-01','2026-11-30',[next]).length"),23);assert.equal(call("billRows('2025-01-01','2026-11-30',[next]).filter(x=>!x.paid).length"),0);
+assert.equal(call("billHistoryPreview(next,'2025-01-05','2026-12-05',true,'2026-12-31').filter(x=>!x.skip).length"),0);
+const stmt=context.window.financeStatements.collect(context.data,{type:'bills',from:'2025-01-01',to:'2025-12-31'},'2026-12-31',()=>[]);
+assert.equal(stmt.payments.length,12);assert.equal(stmt.payments.reduce((sum,r)=>sum+r.amount,0),1430000);
+context.next.category='business';const src=context.window.taxTest.sources(context.data,'2026-12-31',2025);assert.equal(src.bills[0].amount,14300);
+context.next.category='personal';call("billSetPaid(next,'2025-01-05',false)");assert.equal(call("billRows('2025-01-01','2025-01-31',[next]).length"),0);
+assert.equal(call("billDefinitionDue(next,'2026-12-31').date"),'2027-01-05');
+assert.throws(()=>call("billHistoryBuild(b,preview,[{...entries[0],cashDate:'2027-01-01'}],'2026-12-31')"),/actual payment date/);
+assert.throws(()=>call("billHistoryBuild(b,preview,[entries[0],entries[0]],'2026-12-31')"),/already recorded/);
+assert.throws(()=>call("billHistoryPreview(b,'2025-01-01','2027-01-01',true,'2026-12-31')"),/past due dates/);
+context.shifted={id:'weekly',name:'Car rental',category:'business',start:'2026-12-07',frequency:'weekly',amount:425,paid:{'2026-12-07':true},paidDates:{'2026-12-07':'2026-12-08'},cashPaidDates:{'2026-12-07':'2026-12-08'},cashPaidAmounts:{'2026-12-07':425},recurringDates:{'2026-12-14':'2026-12-15'}};
+const weekly=call("billHistoryPreview(shifted,'2026-11-23','2026-12-21',true,'2026-12-31')");assert.equal(weekly.length,5);assert.equal(weekly[2].skip,'Already recorded');assert(weekly[3].skip);assert(weekly[4].skip);
+assert.equal(call("billHistoryPreview(shifted,'2026-12-15','2026-12-15',false,'2026-12-31')[0].key"),'2026-12-14');
+context.shared={id:'shared',name:'Shared internet',category:'personal',start:'2026-12-31',frequency:'monthly',amount:35,shared:true,fullAmount:75};
+const endMonth=call("billHistoryPreview(shared,'2026-08-31','2026-11-30',true,'2026-12-31')");
+assert.deepEqual(plain(endMonth.map(r=>r.due)),['2026-08-31','2026-09-30','2026-10-31','2026-11-30']);
+context.entries2=plain(endMonth.map(r=>({...r,cashDate:r.due,full:75,own:35})));context.preview2=endMonth;
+const sharedNext=call("billHistoryBuild(shared,preview2,entries2,'2026-12-31')");assert.equal(sharedNext.actual['2026-08-31'],35);assert.equal(sharedNext.cashPaidAmounts['2026-08-31'],75);
+assert(!call("billHistoryAllowed({...b,installment:{}})"));assert(!call("billHistoryAllowed({...b,phoneCreated:true})"));
+for(const id of ['billPastDialog','billPastRows','billPastGenerate','billPastSave','billPaymentTransactionHost'])assert.equal(html.split('id="'+id+'"').length,2,id);
+console.log('PASS historical monthly/weekly and shared payments, duplicate skips, shifted dates, statement/tax cash records, unchanged future schedule, undo and validation');
+const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
+if(!chrome){console.log('SKIP past payment browser geometry: no working Chrome executable');return}
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pfm-bill-history-'));
+try {
+ const styles=['style1.css','style2.css','themes.css'].map(p=>fs.readFileSync(p,'utf8')).join('\n')+'\n'+[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
+ fs.writeFileSync(path.join(dir,'app.css'),styles);
+ const markup=html.match(/<dialog id="billPastDialog"[\s\S]*?<\/dialog>/)[0];
+ const esc=s=>s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const fixture='const $=id=>document.querySelector(id),money=n=>Number(n).toFixed(2),esc=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");let data={bills:['+JSON.stringify(b)+']};function autoSaveDatabase(){return true}function render(){}function toast(){}';
+ const frames=['azure','ivory','obsidian','navy','slate','graphite'].flatMap(theme=>[320,390,1280].map(width=>{
+ const page='<!doctype html><html data-debt-theme="'+theme+'" data-app-access="open"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="app.css"></head><body>'+markup+'<script>'+fixture+'\n'+code+'\nopenBillHistory(data.bills[0]);<\/script></body></html>';
+ return '<iframe width="'+width+'" height="720" data-theme="'+theme+'" srcdoc="'+esc(page)+'"></iframe>';
+ })).join('');
+ fs.writeFileSync(path.join(dir,'test.html'),`<!doctype html><html><body><pre id="result">PENDING</pre>${frames}<script>window.addEventListener('load',()=>{const errors=[],summary=[];for(const frame of document.querySelectorAll('iframe')){const d=frame.contentDocument,w=frame.contentWindow,g=id=>d.getElementById(id),dialog=g('billPastDialog'),f=dialog.querySelector('form'),label=frame.dataset.theme+' '+w.innerWidth;const check=(v,m)=>{if(!v)errors.push(label+': '+m)};check(dialog.open,'dialog open');f.elements.from.value='2025-01-05';f.elements.to.value='2025-03-05';g('billPastGenerate').click();check(g('billPastRows').querySelectorAll('[data-past-index]').length===3,'preview three payments');check(!g('billPastSave').disabled,'save enabled');check(dialog.scrollWidth<=dialog.clientWidth+2,'dialog horizontal overflow');for(const e of dialog.querySelectorAll('input,textarea,select,button')){const r=e.getBoundingClientRect(),p=dialog.getBoundingClientRect();if(r.width)check(r.left>=p.left-1&&r.right<=p.right+1,'control overflow '+(e.name||e.id))}g('billPastRows').querySelector('[data-past-full]').value='1000';f.requestSubmit();check(!dialog.open,'saved and closed');check(w.eval("data.bills[0].cashPaidAmounts['2025-01-05']")===1000,'edited amount saved');check(w.eval("data.bills[0].start")==='2026-12-05','schedule unchanged');summary.push(label)}document.getElementById('result').textContent=JSON.stringify({errors,summary})});</script></body></html>`);
+ const result=spawnSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--allow-file-access-from-files','--dump-dom','--virtual-time-budget=6000','--user-data-dir='+path.join(dir,'profile'),'file://'+path.join(dir,'test.html')],{encoding:'utf8',timeout:90000,maxBuffer:16*1024*1024});
+ assert.equal(result.status,0,result.stderr?.slice(-1200));const raw=result.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];assert(raw&&raw!=='PENDING','Browser past payment audit did not complete');
+ const audit=JSON.parse(raw.replace(/&quot;/g,'"').replace(/&amp;/g,'&'));assert.equal(audit.summary.length,18);assert.deepEqual(audit.errors,[],JSON.stringify(audit.errors,null,2));console.log('PASS Chrome historical payment editor at 18 theme / viewport combinations');
+}finally{fs.rmSync(dir,{recursive:true,force:true})}

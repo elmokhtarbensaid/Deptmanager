@@ -153,3 +153,5 @@ require("./header-account.cjs");
 require("./settings-layout.cjs");
 
 require("./account-profile.cjs");
+
+require("./bill-history.cjs");
