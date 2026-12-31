@@ -151,3 +151,5 @@ require("./date-layout.cjs");
 require("./header-account.cjs");
 
 require("./settings-layout.cjs");
+
+require("./account-profile.cjs");
