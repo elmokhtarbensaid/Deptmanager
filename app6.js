@@ -310,9 +310,11 @@ function init(){
  }
  function updateControls(){
    const balanceOnly=type.value==='cards',cardHistoryType=['debt','transactions','phone'].includes(type.value);
-   const isPhone=type.value==='phone';for(const [id,rows] of [['phoneStatementPerson',window.phoneLines?.people(data).map(p=>[p.id,p.name])||[]],['phoneStatementLine',window.phoneLines?.config(data).lines.map(l=>[l.id,l.label])||[]]]){const el=$(id),wrap=$(id+'Wrap');if(!el||!wrap)continue;wrap.hidden=!isPhone;if(isPhone){const value=el.value;el.replaceChildren();const all=document.createElement('option');all.value='';all.textContent=id==='phoneStatementPerson'?'All people':'All lines';el.append(all);for(const [id,label] of rows){const o=document.createElement('option');o.value=id;o.textContent=label;el.append(o)}el.value=rows.some(([k])=>k===value)?value:'';}}
+   const isPhone=type.value==='phone';
+   $('phoneStatementPersonWrap').hidden=true;$('phoneStatementLineWrap').hidden=true;
+   generate.textContent=isPhone?'Configure statement':'Generate statement';
    if(!cardHistoryType&&(periodMode==='all'||periodMode==='custom'&&(!dateRange.from||!dateRange.to)))periodMode='months';
-   $('financeStatementPeriodWrap').hidden=balanceOnly;updateBills();updateCards();
+   $('financeStatementPeriodWrap').hidden=balanceOnly||isPhone;updateBills();updateCards();
    if(periodMode==='custom'){monthButton.textContent=(dateRange.from||'First recorded date')+' – '+(dateRange.to||'Today');monthButton.title=monthButton.textContent}
    else if(periodMode==='all'){monthButton.textContent='All recorded dates';monthButton.title=monthButton.textContent}
    else monthFilterButton(monthButton,selectedMonths);
@@ -360,7 +362,7 @@ function init(){
  card.onclick=()=>openBillFilter({groups:creditCardFilterGroups,selection:selectionFor(cardSelections),noun:'cards',onApply:selection=>{cardSelections.set(type.value,selection);invalidate();updateControls()}});
  document.querySelector('[data-tab=statements]')?.addEventListener('click',updateControls);
  async function generateStatement(e){
-   e.preventDefault();if(!open()){status.textContent='Unlock the app before generating a statement.';return}if(generate.disabled)return;invalidate();const id=request;generate.disabled=true;status.textContent='Preparing statement...';
+   e.preventDefault();if(!open()){status.textContent='Unlock the app before generating a statement.';return}if(generate.disabled)return;if(type.value==='phone'){invalidate();window.phoneStatement.chooseStatement();return}invalidate();const id=request;generate.disabled=true;status.textContent='Preparing statement...';
    try{
      const o=options(),chosen=[...form.querySelectorAll('[data-statement-option] input:checked:not(:disabled)')].map(x=>x.value);
      const model=collect(data,o),report=buildReport(model,chosen),logo=await loadLogo();if(request!==id||!open())return;
