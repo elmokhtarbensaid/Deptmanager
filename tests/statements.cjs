@@ -48,7 +48,7 @@ test('Date-range validation and empty ranges',()=>{
  const m=model('business','2025-01-01','2025-12-31');assert.equal(m.totals.due,0);assert.equal(m.monthly.length,12);
 });
 test('All categories are reportable and report section filters work',()=>{
- for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,type==='business'?0:type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
+ for(const type of Object.keys(api.types)){const m=model(type),r=api.buildReport(m,[]);assert.equal(r.sections.length,['business','personal'].includes(type)?0:type==='phone'?4:['all','bills','cards','transactions'].includes(type)?2:1);const pages=api.paginate(api.buildReport(m));assert(pages.length>=1);assert(api.buildPdf(pages).length>1000)}
 });
 test('Shared details are conditional in all statement sections and PDF text',()=>{
  const noShared=report=>{const text=JSON.stringify(report);assert(!/your share|own bills|own due|unpaid own|full amount|full paid|reimburse|net outflow|net bill outflow|shared bill/i.test(text));};
@@ -56,7 +56,7 @@ test('Shared details are conditional in all statement sections and PDF text',()=
  noShared(api.buildReport(model('all'),options));
  noShared(api.buildReport(model('business')));
  noShared(api.buildReport(model('personal','2026-12-01','2026-12-31','home')));
- const shared=api.buildReport(model('personal'));
+ const shared=api.buildReport(model('personal'),[...api.billStatementDefaults,'shared']);
  assert(shared.sections.some(s=>s.title==='Shared bill breakdown'));
  assert(shared.sections.some(s=>s.title==='Reimbursement payment history'));
  const simple=api.buildReport(model('business'));
@@ -113,7 +113,7 @@ test('Save unchanged historical actual date and amount removes asterisk only for
  const old=ctx.data;ctx.data={cards:[],bills:[bill('rent','Home Rent','personal',1200,'2026-12-01',{paid:{'2026-12-01':true},paidDates:{'2026-12-01':'2026-12-01'}}),bill('old','Other','personal',390,'2026-12-02',{paid:{'2026-12-02':true},paidDates:{'2026-12-02':'2026-12-02'},cashPaidSources:{'2026-12-02':'inferred'},cashPaidDates:{'2026-12-02':'2026-12-02'},cashPaidAmounts:{'2026-12-02':390}})]};
  try{
   const report=id=>api.buildReport(api.collect(ctx.data,{type:'personal',from:'2026-12-01',to:'2026-12-31',billId:id},'2026-12-19'));
-  const rows=r=>r.sections.filter(s=>['Detailed bill schedule','Bill payment history'].includes(s.title));
+  const rows=r=>r.sections.filter(s=>s.title==='Detailed bill and payment history');
   assert(rows(report('rent')).every(s=>JSON.stringify(s.rows).includes('*')));
   vm.runInContext("saveBillOccurrence(data.bills[0],'2026-12-01',{amount:1200,full:1200,paymentDate:'2026-12-01',actualPaymentDate:'2026-12-01'})",ctx);
   assert.equal(ctx.data.bills[0].cashPaidSources['2026-12-01'],'explicit');assert.equal(ctx.data.bills[0].cashPaidAmounts['2026-12-01'],1200);
@@ -1136,7 +1136,7 @@ test('Editable common phone bill name covers correct spelling, typo and linked b
 });
 
 test('Business statement defaults, combined cash history, optional comments and compact pagination',()=>{
- assert.deepEqual(Array.from(api.businessDefaults),['summary','billSummary','monthly','history','comments']);
+ assert.deepEqual(Array.from(api.billStatementDefaults),['summary','billSummary','monthly','history','comments']);
  const state=JSON.parse(baseline),old=ctx.data;
  state.bills[0].paymentComments={'2026-12-01':'Recorded rental note'};ctx.data=state;
  try{
@@ -1155,4 +1155,24 @@ test('Business statement defaults, combined cash history, optional comments and 
   assert.equal(full.sections.find(s=>s.title==='Detailed bill and payment history').rows.length,36);
   if(process.env.BUSINESS_TEST_PDF)fs.writeFileSync(process.env.BUSINESS_TEST_PDF,api.buildPdf(pages));
  }finally{ctx.data=old}
+});
+
+test('Personal bills use the same compact sections, with accurate shared bill and reimbursement accounting',()=>{
+ const m=model('personal'),r=api.buildReport(m),s=r.sections.find(s=>s.kind==='cards'),h=r.sections.find(s=>s.title==='Detailed bill and payment history');
+ assert.equal(r.title,'Personal Bills Statement');assert(r.compact);
+ assert.deepEqual(Array.from(r.sections,v=>v.title),['Statement summary','Bill summary','Monthly breakdown','Detailed bill and payment history']);
+ assert.equal(s.cards[0][1],'$1,403.86');assert.equal(s.cards[1][1],'$1,688.92');assert.equal(s.cards[2][1],'$0.00');
+ assert(s.note.includes('Reimbursements received: $185.06. Net cash outflow: $1,503.86.'));
+ assert(h.note.includes('your share'));assert.equal(h.rows.length,3);
+ const phone=h.rows.find(row=>row[0]==='Verizon Phone Family Plan');assert.equal(phone[3],'$153.86');assert.equal(phone[4],'$438.92');
+ assert(!r.sections.some(v=>v.title==='Reimbursement payment history'));
+ const full=api.buildReport(m,[...api.billStatementDefaults,'shared']);assert.equal(full.sections.find(v=>v.title==='Reimbursement payment history').rows.length,1);
+ const shared=full.sections.find(v=>v.title==='Shared bill breakdown');assert.equal(shared.rows[0][4],'$285.06');assert.equal(shared.rows[0][5],'$0.00');
+ const linked={...m,shared:m.shared.map(x=>({...x,b:{...x.b,phoneMonths:{[x.key]:'2026-12'}}}))};
+ const linkedRows=api.buildReport(linked,['shared']).sections.find(v=>v.title==='Shared bill breakdown').rows;assert.equal(linkedRows[0][4],'—');assert.equal(linkedRows[0][5],'—');
+ const pages=api.paginate(r);assert(pages.length<=2);assert(api.buildPdf(pages).length>1000);
+ if(process.env.PERSONAL_TEST_PDF)fs.writeFileSync(process.env.PERSONAL_TEST_PDF,api.buildPdf(pages));
+ const onlyHome=api.buildReport(model('personal','2026-12-01','2026-12-31','home'));
+ assert(!JSON.stringify(onlyHome).includes('your share'));assert(!JSON.stringify(onlyHome).includes('Reimbursements'));
+ assert.equal(JSON.stringify(ctx.data),baseline);
 });
