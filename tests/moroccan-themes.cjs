@@ -19,7 +19,7 @@ for(const name of ['zellige']){
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
 for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-frieze.webp','moroccan-menu-lattice.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=364"')&&sw.includes('moroccan.css?v=364'));
+assert(html.includes('href="moroccan.css?v=365"')&&sw.includes('moroccan.css?v=365'));
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
@@ -59,7 +59,7 @@ try{
     const ornament=w.getComputedStyle(nav,'::after');
     if(!ornament.maskImage.includes('linear-gradient')||!ornament.maskImage.includes('32px'))errors.push(theme+' '+label+' menu frieze must fade below the last button');
     if(!hs.backgroundSize.includes(w.innerWidth>=850?'540px 360px':'360px 240px'))errors.push(theme+' '+label+' header frieze scale is too small');
-    if(!['100%','100% auto'].includes(ornament.backgroundSize))errors.push(theme+' '+label+' menu lattice must keep full image width: '+ornament.backgroundSize);
+    if(!['360px','360px auto'].includes(ornament.backgroundSize))errors.push(theme+' '+label+' menu lattice must maintain the calibrated fixed motif size: '+ornament.backgroundSize);
     if(!ornament.backgroundImage.includes('moroccan-menu-lattice.webp')||ornament.backgroundPosition!=='50% 100%')errors.push(theme+' '+label+' sidebar ornament missing');
     if(label==='navigation'){
       const navRect=nav.getBoundingClientRect(),last=nav.querySelector('.tab:last-of-type').getBoundingClientRect();
