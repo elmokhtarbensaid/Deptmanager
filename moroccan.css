@@ -36,7 +36,8 @@ html[data-debt-theme=navy][data-theme=zellige-dark]{
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body{
- background:linear-gradient(#091b1eee,#091b1eee),url("moroccan-ivory.webp") 0 0/420px 420px repeat!important;
+ /* Silver Teal: dedicated high-resolution relief, gently balanced for readable headings. */
+ background:linear-gradient(#0b1e215c,#0b1e215c),url("moroccan-silver-teal.webp") 0 0/420px 420px repeat!important;
  color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero,.dash-panel,.dash-util-card,.dash-alert-panel){
