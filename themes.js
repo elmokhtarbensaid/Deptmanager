@@ -1,30 +1,37 @@
 // Only the appearance preference is shared. Ride and finance data remain separate.
 const appThemes=(()=>{
  const choices={
-  slate:['Executive Slate','#101923','#243648','#94ccff'],
   navy:['Midnight Gold','#0c111b','#273a56','#ebc77e'],
-  graphite:['Graphite','#181c22','#39383f','#9ad4d8'],
-  obsidian:['Obsidian Amber','#0f1317','#333e46','#f2b84b'],
   ivory:['Graphite & Pearl','#243345','#e5edf4','#46637f'],
   azure:['Azure Pulse','#1555ab','#f1f6ff','#2875df']
  };
+ // The finance app alone has the Moroccan skins. Public rides falls back to its
+ // compatible light theme without rewriting the shared preference.
+ const financePage=typeof document!=='undefined'&&document.documentElement?.dataset?.appAccess!==undefined;
+ const financeChoices={
+  atlas:['Atlas Ivory','#f6f1e8','#fffcf7','#1745a0'],
+  zellige:['Moroccan Zellige','#063e43','#fcf7eb','#bd9344']
+ };
+ if(financePage)Object.assign(choices,financeChoices);
+ const retired=new Set(['slate','graphite','obsidian']);
+ const compatible=name=>retired.has(name)?(financePage?'atlas':'ivory'):!financePage&&Object.hasOwn(financeChoices,name)?'ivory':name;
  const key='appearance.theme.v1';
  const valid=name=>Object.hasOwn(choices,name);
  function load(legacy,fallback){
   try{
    for(const k of [key,legacy]){
-    const name=localStorage.getItem(k);
+    const name=compatible(localStorage.getItem(k));
     if(valid(name))return name;
    }
   }catch{}
-  return fallback;
+  return valid(compatible(fallback))?compatible(fallback):financePage?'atlas':'navy';
  }
  function save(name){
   if(!valid(name))return false;
   try{localStorage.setItem(key,name);return true}catch{return false}
  }
  function listen(apply){
-  window.addEventListener('storage',e=>{if(e.key===key&&valid(e.newValue))apply(e.newValue)});
+  window.addEventListener('storage',e=>{if(e.key===key&&valid(compatible(e.newValue)))apply(compatible(e.newValue))});
  }
  function paint(name){
   document.documentElement.dataset.theme=name;
