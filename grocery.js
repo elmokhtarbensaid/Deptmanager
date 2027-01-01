@@ -49,7 +49,7 @@ ${guest?'':'<section class="grocery-list-manager" data-list-manager hidden><div 
   ${guest?'':'<div class="grocery-archive-tools" data-not-found-tools hidden><button class="secondary" type="button" data-return-not-found>Return all shown to To buy</button></div>'}
   <div data-grocery-items class="grocery-items"></div>
   <details class="grocery-archive" data-archive><summary>Archive <span data-archive-count></span></summary><div data-archive-lists></div></details>
-  ${guest?'':'<details class="grocery-archive grocery-merge"><summary>Manage store names <span data-store-count></span></summary><form data-store-add><label>New store name<input name="name" required maxlength="100" placeholder="e.g. Costco"></label><button class="primary" type="submit">+ Add store</button></form><div data-store-directory></div><form data-merge-form><label>Keep store name<select name="to" required></select></label><button type="submit" class="primary" data-merge-submit>Merge selected</button><small>Select stores above, then choose the name to keep.</small></form><div data-alias-list></div><p data-store-message role="status" aria-live="polite"></p></details>'}
+  ${guest?'':'<details class="grocery-archive grocery-merge"><summary>Manage store names <span data-store-count></span></summary><form data-store-add><label>New store name<input name="name" required maxlength="100" placeholder="e.g. Costco"></label><button class="primary" type="submit">+ Add store</button></form><div data-store-directory></div><form data-merge-form><label>Keep store name<select name="to" required></select></label><button type="submit" class="primary" data-merge-submit>Merge selected</button><small>Select stores above, then choose the name to keep.</small></form><p data-store-message role="status" aria-live="polite"></p></details>'}
 </div><p class="grocery-message" role="status" aria-live="polite" data-grocery-message></p><button type="button" class="secondary" data-grocery-retry hidden>Retry connection</button>`;
 const form=select('[data-grocery-form]');
 function toggleControls(){select('[data-grocery-content]').hidden=!ready;const enabled=ready&&online&&!pending;
@@ -118,8 +118,7 @@ function renderStoreDirectory(names){
   }host.append(row);
  }
  f.elements.to.replaceChildren(new Option('Select correct name',''),...names.map(n=>new Option(n,n)));if(names.includes(target))f.elements.to.value=target;
- const list=select('[data-alias-list]');list.replaceChildren();
- for(const alias of aliases){const row=elem('div',undefined,'grocery-alias-row');row.append(elem('span',alias.from+' → '+alias.to));const undo=elem('button','Undo name change','secondary');undo.type='button';undo.dataset.mergeAction='undo';undo.onclick=()=>undoMerge(alias);row.append(undo);list.append(row)}
+
  updateMergeControls();
 }
 const cleanStore=value=>String(value||'').trim().replace(/\s+/g,' ');
@@ -378,11 +377,7 @@ async function mergeStores(event){
  try{const batch=api.writeBatch(db);for(const name of from)batch.set(api.doc(db,'groceryShares',token,'storeAliases',storeDocId(name)),{from:name,to,updatedAt:api.serverTimestamp()});await batch.commit();if(stamp===generation){selectedStores.clear();f.reset();render();storeMessage('Stores merged into '+to+' in all lists, including archives.')}}
  catch(error){if(stamp===generation)storeMessage(featureError(error),true)}finally{if(stamp===generation)setBusy(false)}
 }
-async function undoMerge(alias){
- if(guest||!uid||!ready||!online||pending||!confirm('Undo the store name merge?'))return;const stamp=generation;setBusy(true);
- try{await api.deleteDoc(api.doc(db,'groceryShares',token,'storeAliases',alias.id));if(stamp===generation)message('Store name merge undone.')}
- catch(error){if(stamp===generation)message(featureError(error),true)}finally{if(stamp===generation)setBusy(false)}
-}
+
 form.addEventListener('submit',addItem);
 root.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{if(filter!==b.dataset.filter)selectedDone.clear();filter=b.dataset.filter;render()});
 select('[data-grocery-store]').onchange=e=>{storeFilter=e.target.value;selectedDone.clear();render()};

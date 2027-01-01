@@ -4,7 +4,7 @@ const planner=fs.readFileSync('app5.js','utf8').replace('window.renderPlanner=pl
 let now='2026-12-18';
 class MockDate extends Date{constructor(...args){super(...(args.length?args:[now+'T12:00:00']))}}
 const vals={'#payoffFrequency':'weekly','#customPayment':'200','#firstPaymentDate':'2026-12-18','#plannerPeriod':'weekly'},nodes=new Map();
-const context={Date:MockDate,console,document:{readyState:'loading',addEventListener(){},querySelector(s){if(!nodes.has(s))nodes.set(s,{value:vals[s]||'',innerHTML:'',addEventListener(){}});return nodes.get(s)}},window:{addEventListener(){}},setInterval(){},setTimeout(){},clearTimeout(){},balance:c=>c.balance,cardMinimum:()=>25,payoffCurrentCycle:c=>c.cycle||null,payoffBudget:(f,n,b)=>b,dashboardPlanKey:()=>'key',money:x=>'$'+Number(x).toFixed(2),esc:x=>String(x??''),data:{}};
+const context={structuredClone,Date:MockDate,console,document:{readyState:'loading',addEventListener(){},querySelector(s){if(!nodes.has(s))nodes.set(s,{value:vals[s]||'',innerHTML:'',addEventListener(){}});return nodes.get(s)}},window:{addEventListener(){}},setInterval(){},setTimeout(){},clearTimeout(){},balance:c=>c.balance,cardMinimum:()=>25,payoffCurrentCycle:c=>c.cycle||null,payoffBudget:(f,n,b)=>b,dashboardPlanKey:()=>'key',money:x=>'$'+Number(x).toFixed(2),esc:x=>String(x??''),data:{}};
 vm.createContext(context);vm.runInContext(billCode+'\n'+planner,context);
 const api=context.window.test;
 const bill=(name,amount,start,extras={})=>({id:name,name,amount,start,frequency:'once',category:'personal',paid:{},...extras});
@@ -713,6 +713,31 @@ test('Daily target info identifies the weekly average when deadline needs are lo
  assert(h.includes('$1000.00 ÷ 5 workdays = $200.00'));
  assert(h.includes('$100.00 ÷ 2 workdays = $50.00'));
  assert(h.includes('Daily target: $200.00'));
+});
+test('Recurring gas occurrence deletion preserves May payment and all subsequent scheduling',()=>{
+ const dates=['2026-01-31','2026-02-28','2026-03-31','2026-04-30','2026-05-31'];
+ const b=bill('Business Vehicle Gas',0,dates[0],{category:'business',frequency:'monthly',amountType:'variable',paid:Object.fromEntries(dates.map(d=>[d,true])),actual:Object.fromEntries(dates.map((d,i)=>[d,i===4?303.89:0])),cashPaidAmounts:Object.fromEntries(dates.map((d,i)=>[d,i===4?303.89:0])),cashPaidDates:Object.fromEntries(dates.map(d=>[d,d]))});
+ const before=JSON.stringify(b),preview=context.billOccurrenceDeletionPreview(b,'2026-01-01','2026-04-30');
+ assert.equal(preview.length,4);assert(preview.every(r=>r.paid&&r.amount===0));
+ const next=context.billOccurrenceDeletionBuild(b,'2026-01-01','2026-04-30');
+ assert.equal(JSON.stringify(b),before);
+ assert.deepEqual(Object.keys(next.deletedOccurrences),dates.slice(0,4));
+ assert.deepEqual(Object.keys(next.paid),[dates[4]]);
+ assert.equal(context.billCashAmount(next,dates[4]),303.89);
+ assert.equal(context.billCashDate(next,dates[4]),dates[4]);
+ assert.equal(next.start,b.start);assert.equal(next.frequency,b.frequency);
+ assert.deepEqual(Array.from(api.billRows('2026-01-01','2026-07-31',[JSON.parse(JSON.stringify(next))]),r=>r.date),['2026-05-31','2026-06-30','2026-07-31']);
+ assert.equal(context.billOccurrenceDeletionPreview(next,'2026-01-01','2026-04-30').length,0);
+ assert.throws(()=>context.billSetPaid(next,dates[0],true),/deleted/);
+ assert.throws(()=>context.billValidateDefinitionEdit(next,{...next,start:'2026-05-31'}),/deleted occurrences/);
+ assert.throws(()=>context.billOccurrenceDeletionBuild(b,'2026-05-01','2026-04-30'),/valid start/);
+ const linked={...b,reimbursements:{[dates[1]]:[{amount:10,date:dates[1]}]}};
+ assert.throws(()=>context.billOccurrenceDeletionBuild(linked,'2026-01-01','2026-04-30'),/linked reimbursements/);
+ assert.equal(linked.paid[dates[1]],true);
+ assert.throws(()=>context.billOccurrenceDeletionBuild({...b,frequency:'once'},dates[0],dates[0]),/not recurring/);
+ const shifted={...b,paymentDates:{[dates[0]]:'2026-02-01'}};
+ assert.equal(context.billOccurrenceDeletionPreview(shifted,'2026-01-01','2026-01-31').length,0);
+ assert.equal(context.billOccurrenceDeletionPreview(shifted,'2026-02-01','2026-02-01')[0].key,dates[0]);
 });
 console.log(tests+' finance calculation tests passed.');
 
