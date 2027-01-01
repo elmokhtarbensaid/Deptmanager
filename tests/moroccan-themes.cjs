@@ -18,8 +18,8 @@ for(const name of ['zellige']){
  let actual;ride.api.listen(v=>actual=v);ride.emit(name);assert.equal(actual,'ivory');
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
-for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-frieze.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=363"')&&sw.includes('moroccan.css?v=363'));
+for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-frieze.webp','moroccan-menu-lattice.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
+assert(html.includes('href="moroccan.css?v=364"')&&sw.includes('moroccan.css?v=364'));
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
@@ -37,7 +37,7 @@ try{
  // visible controls across all panels against the existing light-theme baseline.
  const style='@layer accountMenu;@layer dateControls,legibility;\n'+fs.readFileSync('style1.css','utf8')+'\n'+fs.readFileSync('style2.css','utf8')+'\n'+fs.readFileSync('themes.css','utf8')+'\n'+fs.readFileSync('grocery.css','utf8')+'\n'+css+'\n'+[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join('\n');
  fs.writeFileSync(path.join(dir,'app.css'),style);
- for(const f of ['moroccan-ivory.webp','moroccan-frieze.webp'])fs.copyFileSync(f,path.join(dir,f));
+ for(const f of ['moroccan-ivory.webp','moroccan-frieze.webp','moroccan-menu-lattice.webp'])fs.copyFileSync(f,path.join(dir,f));
  const body=html.split('<body>')[1].split('</body>')[0].replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
  fs.writeFileSync(path.join(dir,'app.html'),'<!doctype html><html data-debt-theme="ivory" data-theme="ivory" data-app-access="open"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="app.css"></head><body>'+body+'</body></html>');
  for(const width of [390,1440]){
@@ -59,8 +59,8 @@ try{
     const ornament=w.getComputedStyle(nav,'::after');
     if(!ornament.maskImage.includes('linear-gradient')||!ornament.maskImage.includes('32px'))errors.push(theme+' '+label+' menu frieze must fade below the last button');
     if(!hs.backgroundSize.includes(w.innerWidth>=850?'540px 360px':'360px 240px'))errors.push(theme+' '+label+' header frieze scale is too small');
-    if(!ornament.backgroundSize.includes('240%'))errors.push(theme+' '+label+' menu frieze should scale to free space');
-    if(!ornament.backgroundImage.includes('moroccan-frieze.webp')||ornament.backgroundPosition!=='50% 100%')errors.push(theme+' '+label+' sidebar ornament missing');
+    if(!['100%','100% auto'].includes(ornament.backgroundSize))errors.push(theme+' '+label+' menu lattice must keep full image width: '+ornament.backgroundSize);
+    if(!ornament.backgroundImage.includes('moroccan-menu-lattice.webp')||ornament.backgroundPosition!=='50% 100%')errors.push(theme+' '+label+' sidebar ornament missing');
     if(label==='navigation'){
       const navRect=nav.getBoundingClientRect(),last=nav.querySelector('.tab:last-of-type').getBoundingClientRect();
       if(last.bottom>navRect.bottom+1)errors.push(theme+' navigation last action not in viewport');
