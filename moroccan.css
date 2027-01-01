@@ -52,11 +52,11 @@ html[data-debt-theme=ivory][data-theme=zellige] body #mainNav::after{
  content:"";flex:1 1 0;min-height:0;
  /* Decorative pixels extend through the safe-area padding, not buttons. */
  margin:0 -8px calc(-8px - var(--zellige-nav-bottom-inset));
- background:url("moroccan-frieze.webp") center bottom/auto 410px no-repeat;
- /* Fade into the lowest portion of any unused menu space. Keep at least
-    140px of clear space after the buttons, or hide the artwork entirely. */
- -webkit-mask-image:linear-gradient(to bottom,transparent 0 max(140px,64%),#000 100%);
- mask-image:linear-gradient(to bottom,transparent 0 max(140px,64%),#000 100%);
+ background:url("moroccan-frieze.webp") center bottom/auto clamp(410px,240%,850px) no-repeat;
+ /* Scale with the unused space, keeping a quiet transition after Settings.
+    The art still vanishes on very short screens and reaches the bottom edge. */
+ -webkit-mask-image:linear-gradient(to bottom,transparent 0 max(32px,9%),#000 78%);
+ mask-image:linear-gradient(to bottom,transparent 0 max(32px,9%),#000 78%);
 }
 html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child :is(h1,p),
 html[data-debt-theme=ivory][data-theme=zellige] body .topbar h1{
