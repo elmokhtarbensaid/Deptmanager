@@ -30,8 +30,7 @@ html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topba
     title, menu control and account control. No overlay or interactive layer. */
  background:
   linear-gradient(90deg,#063e43 0 max(410px,27%),transparent max(530px,40%),transparent calc(100% - 145px),#063e43 calc(100% - 75px)),
-  linear-gradient(#063e4380,#063e4320),
-  url("moroccan-frieze.webp") center bottom/246px 164px repeat-x,
+  url("moroccan-frieze.webp") center bottom/540px 360px repeat-x,
   var(--morocco-nav)!important;
  color:var(--morocco-nav-ink)!important;
  border-bottom:2px solid var(--morocco-trim)!important;
@@ -40,8 +39,8 @@ html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topba
  html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
   background:
    linear-gradient(to left,#063e43 0 70px,transparent 116px),
-   linear-gradient(to bottom,#063e43 0 57%,#063e4370 82%,#063e4320),
-   url("moroccan-frieze.webp") center bottom/180px 120px repeat-x,
+   linear-gradient(to bottom,#063e43 0 40%,#063e4360 62%,transparent),
+   url("moroccan-frieze.webp") center bottom/360px 240px repeat-x,
    var(--morocco-nav)!important;
  }
 }
@@ -51,6 +50,10 @@ html[data-debt-theme=ivory][data-theme=zellige] body #mainNav::after{
  content:"";flex:1 1 0;min-height:0;
  margin:0 -8px -8px;
  background:url("moroccan-frieze.webp") center bottom/auto 410px no-repeat;
+ /* Fade into the lowest portion of any unused menu space. Keep at least
+    140px of clear space after the buttons, or hide the artwork entirely. */
+ -webkit-mask-image:linear-gradient(to bottom,transparent 0 max(140px,64%),#000 100%);
+ mask-image:linear-gradient(to bottom,transparent 0 max(140px,64%),#000 100%);
 }
 html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child :is(h1,p),
 html[data-debt-theme=ivory][data-theme=zellige] body .topbar h1{

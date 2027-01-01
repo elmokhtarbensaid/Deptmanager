@@ -19,7 +19,7 @@ for(const name of ['zellige']){
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
 for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-frieze.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=360"')&&sw.includes('moroccan.css?v=360'));
+assert(html.includes('href="moroccan.css?v=361"')&&sw.includes('moroccan.css?v=361'));
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
@@ -57,6 +57,8 @@ try{
     if(w.getComputedStyle(d.getElementById('headerAccountToggle')).backgroundColor!=='rgb(255, 250, 241)')errors.push(theme+' '+label+' account surface must remain opaque ivory');
     if(hs.borderBottomWidth!=='2px'||hs.borderBottomColor!=='rgb(206, 171, 93)')errors.push(theme+' '+label+' gold line missing');
     const ornament=w.getComputedStyle(nav,'::after');
+    if(!ornament.maskImage.includes('linear-gradient')||!ornament.maskImage.includes('140px'))errors.push(theme+' '+label+' menu frieze must fade well below the last button');
+    if(!hs.backgroundSize.includes(w.innerWidth>=850?'540px 360px':'360px 240px'))errors.push(theme+' '+label+' header frieze scale is too small');
     if(!ornament.backgroundImage.includes('moroccan-frieze.webp')||ornament.backgroundPosition!=='50% 100%')errors.push(theme+' '+label+' sidebar ornament missing');
     if(label==='navigation'){
       const navRect=nav.getBoundingClientRect(),last=nav.querySelector('.tab:last-of-type').getBoundingClientRect();

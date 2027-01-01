@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const guest=fs.readFileSync('grocery/index.html','utf8'),sw=fs.readFileSync('grocery/sw.js','utf8'),src=fs.readFileSync('grocery/updates.js','utf8'),version=JSON.parse(fs.readFileSync('grocery/version.json','utf8')),main=JSON.parse(fs.readFileSync('version.json','utf8')),hosting=JSON.parse(fs.readFileSync('firebase.json','utf8'));
-assert.equal(version.build,355);assert.equal(main.build,360);
+assert.equal(version.build,355);assert.equal(main.build,361);
 assert(guest.includes('data-installed-build="355"')&&guest.includes('Installed build: 355')&&guest.includes('updates.js?v=355'));
 assert(sw.includes('pfm-grocery-v355')&&sw.includes('updates.js?v=355')&&sw.includes("e.data?.type==='SKIP_WAITING'"));
 assert(hosting.hosting.headers.some(h=>h.source==='/grocery/version.json'&&h.headers.some(x=>x.key==='Cache-Control'&&x.value==='no-store')));
