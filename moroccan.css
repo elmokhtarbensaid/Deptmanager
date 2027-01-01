@@ -36,8 +36,8 @@ html[data-debt-theme=navy][data-theme=zellige-dark]{
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body{
- /* Silver Teal: dedicated high-resolution relief, gently balanced for readable headings. */
- background:linear-gradient(#0b1e217a,#0b1e217a),url("moroccan-silver-teal.webp") 0 0/300px 300px repeat!important;
+ /* Soft Teal: low-contrast architectural texture behind the app’s foreground controls. */
+ background:linear-gradient(#0b1e2126,#0b1e2126),url("moroccan-soft-teal.webp") 0 0/300px 300px repeat!important;
  color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero,.dash-panel,.dash-util-card,.dash-alert-panel){
