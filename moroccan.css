@@ -18,7 +18,7 @@ html[data-debt-theme=ivory][data-theme=zellige]{
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body{
- background:linear-gradient(#f6f0e5e0,#f6f0e5e0),url("moroccan-fine-lattice.webp") 0 0/300px 300px repeat,var(--dm-bg)!important;
+ background:linear-gradient(#f8f3eaa0,#f8f3eaa0),url("moroccan-ivory.webp") 0 0/300px 300px repeat,var(--dm-bg)!important;
  color:var(--dm-text)!important;
 }
 /* Moroccan Zellige Dark: independent selection using the accessible dark component skin. */
@@ -36,8 +36,8 @@ html[data-debt-theme=navy][data-theme=zellige-dark]{
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body{
- /* Fine, faint geometry keeps the financial controls in the foreground. */
- background:linear-gradient(#0b1e21d9,#0b1e21d9),url("moroccan-fine-lattice.webp") 0 0/300px 300px repeat,var(--dm-bg)!important;
+ /* Restore the original embossed line weight with a modest softening overlay. */
+ background:linear-gradient(#0b1e2140,#0b1e2140),url("moroccan-soft-teal.webp") 0 0/300px 300px repeat,var(--dm-bg)!important;
  color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero,.dash-panel,.dash-util-card,.dash-alert-panel){
@@ -69,7 +69,7 @@ html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-
 }
 html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body :is(#mainNav,.topbar).topbar{
  /* Uniform, non-geometric stone finish across the complete header. */
- background:linear-gradient(#063e43e6,#063e43e6),url("moroccan-stone.webp") center/640px 640px repeat,var(--morocco-nav)!important;
+ background:linear-gradient(#063e4320,#063e4320),url("moroccan-teal-stone.webp") center/320px 320px repeat,var(--morocco-nav)!important;
  color:var(--morocco-nav-ink)!important;
  border-bottom:2px solid var(--morocco-trim)!important;
 }
