@@ -19,7 +19,7 @@ for(const name of ['zellige']){
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
 for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-frieze.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=361"')&&sw.includes('moroccan.css?v=361'));
+assert(html.includes('href="moroccan.css?v=362"')&&sw.includes('moroccan.css?v=362'));
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
@@ -64,6 +64,15 @@ try{
       const navRect=nav.getBoundingClientRect(),last=nav.querySelector('.tab:last-of-type').getBoundingClientRect();
       if(last.bottom>navRect.bottom+1)errors.push(theme+' navigation last action not in viewport');
       if(parseFloat(ornament.height)<=0)errors.push(theme+' navigation ornament has no free space');
+      const normalHeight=parseFloat(ornament.height);
+      // Simulate an iPhone's 34px home-indicator safe area. Decoration should
+      // cancel the entire bottom padding without changing the button positions.
+      nav.style.setProperty('--zellige-nav-bottom-inset','34px');
+      const insetNav=w.getComputedStyle(nav),insetArt=w.getComputedStyle(nav,'::after');
+      if(insetNav.paddingBottom!=='42px'||insetArt.marginBottom!=='-42px')errors.push(theme+' safe-area ornament does not reach bottom');
+      if(Math.abs(parseFloat(insetArt.height)-normalHeight)>1)errors.push(theme+' safe-area ornament changed height');
+      if(Math.abs(nav.querySelector('.tab:last-of-type').getBoundingClientRect().bottom-last.bottom)>1)errors.push(theme+' safe-area altered the menu buttons');
+      nav.style.removeProperty('--zellige-nav-bottom-inset');
     }
     const next=capture();if(base.some((v,i)=>v!==next[i]))errors.push(theme+' '+label+' changed control visibility');
     for(const id of ['railToggle','headerAccountToggle']){const e=d.getElementById(id),r=e.getBoundingClientRect();if(!visible(e)||r.left<0||r.right>w.innerWidth+1)errors.push(theme+' '+label+' '+id+' unavailable')}
