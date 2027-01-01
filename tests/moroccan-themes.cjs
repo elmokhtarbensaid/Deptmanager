@@ -18,8 +18,8 @@ for(const name of ['zellige']){
  let actual;ride.api.listen(v=>actual=v);ride.emit(name);assert.equal(actual,'ivory');
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
-for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-zellige.webp','moroccan-ornament.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=358"'));
+for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-menu-ornament.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
+assert(html.includes('href="moroccan.css?v=359"'));
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
@@ -37,7 +37,7 @@ try{
  // visible controls across all panels against the existing light-theme baseline.
  const style=fs.readFileSync('style1.css','utf8')+'\n'+fs.readFileSync('style2.css','utf8')+'\n'+fs.readFileSync('themes.css','utf8')+'\n'+fs.readFileSync('grocery.css','utf8')+'\n'+css+'\n'+[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join('\n');
  fs.writeFileSync(path.join(dir,'app.css'),style);
- for(const f of ['moroccan-ivory.webp','moroccan-zellige.webp','moroccan-ornament.webp'])fs.copyFileSync(f,path.join(dir,f));
+ for(const f of ['moroccan-ivory.webp','moroccan-menu-ornament.webp'])fs.copyFileSync(f,path.join(dir,f));
  const body=html.split('<body>')[1].split('</body>')[0].replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
  fs.writeFileSync(path.join(dir,'app.html'),'<!doctype html><html data-debt-theme="ivory" data-theme="ivory" data-app-access="open"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="app.css"></head><body>'+body+'</body></html>');
  for(const width of [390,1440]){
@@ -52,7 +52,16 @@ try{
    for(const theme of ['zellige']){
     html.dataset.theme=theme;
     const header=d.querySelector('.topbar'),bg=w.getComputedStyle(header).backgroundImage;
-    if(!bg.includes('moroccan-ornament.webp')||!bg.includes('moroccan-zellige.webp'))errors.push(theme+' '+label+' artwork missing: '+bg);
+    if(bg!=='none'||w.getComputedStyle(header).backgroundColor!=='rgb(6, 62, 67)')errors.push(theme+' '+label+' header must be solid teal: '+bg);
+    const hs=w.getComputedStyle(header);
+    if(hs.borderBottomWidth!=='2px'||hs.borderBottomColor!=='rgb(206, 171, 93)')errors.push(theme+' '+label+' gold line missing');
+    const ornament=w.getComputedStyle(nav,'::after');
+    if(!ornament.backgroundImage.includes('moroccan-menu-ornament.webp')||ornament.backgroundPosition!=='0% 100%')errors.push(theme+' '+label+' sidebar ornament missing');
+    if(label==='navigation'){
+      const navRect=nav.getBoundingClientRect(),last=nav.querySelector('.tab:last-of-type').getBoundingClientRect();
+      if(last.bottom>navRect.bottom+1)errors.push(theme+' navigation last action not in viewport');
+      if(parseFloat(ornament.height)<=0)errors.push(theme+' navigation ornament has no free space');
+    }
     const next=capture();if(base.some((v,i)=>v!==next[i]))errors.push(theme+' '+label+' changed control visibility');
     for(const id of ['railToggle','headerAccountToggle']){const e=d.getElementById(id),r=e.getBoundingClientRect();if(!visible(e)||r.left<0||r.right>w.innerWidth+1)errors.push(theme+' '+label+' '+id+' unavailable')}
    }

@@ -1,5 +1,5 @@
 /* Moroccan Zellige reuses Graphite & Pearl's accessible light-component styling.
-   Backgrounds, color tokens and decorative borders; header height follows the existing layout token. */
+   Purely decorative styling; the navigation ornament uses only unused menu space. */
 @layer legibility {
 @media screen {
 html[data-debt-theme=ivory][data-theme=zellige]{
@@ -22,18 +22,19 @@ html[data-debt-theme=ivory][data-theme=zellige] body{
  color:var(--dm-text)!important;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body #mainNav{
- background:var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;border-color:var(--morocco-trim)!important;
+ background:var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;
+ border-right:1px solid var(--morocco-trim)!important;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
- /* Clear decorative artwork and a real tile band, painted behind all controls. */
- background:
-   url("moroccan-ornament.webp") right top/280px auto no-repeat,
-   linear-gradient(#063e43,#063e43) left top/100% calc(100% - 7px) no-repeat,
-   url("moroccan-zellige.webp") left bottom/48px 48px repeat!important;
- color:var(--morocco-nav-ink)!important;border-color:var(--morocco-trim)!important;
+ background:var(--morocco-nav)!important;
+ color:var(--morocco-nav-ink)!important;
+ border-bottom:2px solid var(--morocco-trim)!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav{
- background:linear-gradient(to right,#063e43 calc(100% - 9px),transparent calc(100% - 9px)),url("moroccan-zellige.webp") right top/96px 96px repeat!important;
+/* A decorative flex item follows all navigation buttons. It shrinks to the
+   available free space on shorter screens rather than covering actions. */
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav::after{
+ content:"";flex:1 1 0;min-height:0;
+ background:url("moroccan-menu-ornament.webp") left bottom/contain no-repeat;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child :is(h1,p),
 html[data-debt-theme=ivory][data-theme=zellige] body .topbar h1{
@@ -84,29 +85,6 @@ html[data-debt-theme=ivory][data-theme=zellige] body #payoff #amortizationTable{
  --payoff-partial-base:#fff0d8;--payoff-partial-bg:#fff0d8;--payoff-caption:var(--dm-muted);--payoff-ink:var(--dm-text);
 }
 html[data-debt-theme=ivory][data-theme=zellige] body :is(.topbar h1,.finance-dash-heading){font-family:Georgia,"Iowan Old Style",serif!important}
-/* Use the existing header-height token so the content and overlay menu stay aligned. */
-@media(min-width:850px){
- html[data-debt-theme=ivory][data-theme=zellige]{--app-header-height:calc(94px + env(safe-area-inset-top,0px))}
-}
-@media(max-width:849px){
- html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
-  background:
-   url("moroccan-ornament.webp") right top/150px auto no-repeat,
-   linear-gradient(#063e43,#063e43) left top/100% calc(100% - 7px) no-repeat,
-   url("moroccan-zellige.webp") left bottom/48px 48px repeat!important;
- }
- /* Keep text readable on tablets too. */
- html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child{background:var(--morocco-nav)!important}
-}
-@media(max-width:600px){
- html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
-  background-size:94px auto,100% calc(100% - 7px),48px 48px!important;
- }
- /* The heading must remain readable even if it wraps on a small phone. */
- html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child{
-  background:var(--morocco-nav)!important;
- }
-}
 }
 }
 /* The account menu is in the app's earlier (higher-priority important) layer.
