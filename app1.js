@@ -215,6 +215,10 @@ function billShiftDays(d,n){const t=new Date(d+'T12:00:00');t.setDate(t.getDate(
 function billNthDate(start,frequency,n){const a=new Date(start+'T12:00:00');if(frequency==='daily'||frequency==='weekly')return billShiftDays(start,n*(frequency==='weekly'?7:1));if(frequency==='once')return start;const d=new Date(a.getFullYear(),a.getMonth()+n*(frequency==='yearly'?12:1),1,12);d.setDate(Math.min(a.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return billISO(d)}
 function billOccurrenceIndex(b,d){if(!billDateValid(d)||!billDateValid(b.start)||d<b.start)return -1;const f=b.frequency;let n;if(f==='once')n=0;else if(f==='daily'||f==='weekly')n=billDayDiff(b.start,d)/(f==='weekly'?7:1);else n=((+d.slice(0,4)-+b.start.slice(0,4))*12+(+d.slice(5,7)-+b.start.slice(5,7)))/(f==='yearly'?12:1);return Number.isInteger(n)&&n>=0&&billNthDate(b.start,f,n)===d?n:-1}
 function billKey(x){return x.occurrenceDate||x.date}
+function billIsExtra(b,key){return b.extraPayments?.[key]===true}
+function billExtraAllowed(b){return !!b&&['daily','weekly','monthly','yearly'].includes(b.frequency)&&b.category!=='debt'&&!isPhoneAccountBill(b)&&!Object.keys(b.phoneMonths||{}).length}
+function billExtraKeyValid(b,key){return billIsExtra(b,key)&&/^\d{4}-\d{2}-\d{2}~extra-[1-9]\d*$/.test(key)&&billDateValid(key.slice(0,10))&&b.historyOnly?.[key]===true&&billDateValid(b.paidDates?.[key])&&billDateValid(b.cashPaidDates?.[key])}
+
 function billScheduledDate(b,key){
  const explicit=b.paymentDates?.[key],storedPaid=b.paidDates?.[key];
  // A paid occurrence must keep its saved payment date. Older builds
@@ -333,6 +337,11 @@ function billSetPaid(b,key,paid,cashDate){
  if(b.deletedOccurrences?.[key])throw Error('This occurrence was deleted. Refresh the bill list.');
  b.paid??={};
  if(b.phoneMonths?.[key])b.phoneMonths[key].unlocked=false;
+ if(!paid&&billIsExtra(b,key)){
+  if(b.reimbursements?.[key]?.length)throw Error('Remove linked reimbursements before removing this extra payment.');
+  for(const field of ['paid','actual','fullActual','paymentDates','paidDates','cashPaidDates','cashPaidAmounts','cashPaidSources','paymentComments','historyOnly','extraPayments','reimbursements'])if(b[field])delete b[field][key];
+  return;
+ }
  if(!paid){if(b.historyOnly?.[key]){if(b.reimbursements?.[key]?.length)throw Error('Remove linked reimbursements before undoing this historical payment.');delete b.historyOnly[key];if(b.paymentDates)delete b.paymentDates[key];if(b.actual)delete b.actual[key];if(b.fullActual)delete b.fullActual[key];if(b.paidDates)delete b.paidDates[key];}const scheduled=billScheduledDate(b,key);if(b.paid[key]&&scheduled!==key){b.paymentDates??={};b.paymentDates[key]=scheduled}delete b.paid[key];if(b.paidDates)delete b.paidDates[key];if(b.cashPaidDates)delete b.cashPaidDates[key];if(b.cashPaidAmounts)delete b.cashPaidAmounts[key];if(b.cashPaidSources)delete b.cashPaidSources[key];if(b.paymentComments)delete b.paymentComments[key];return}
  if(b.paid[key])return;
  const paymentDate=billScheduledDate(b,key),own=b.installment&&b.actual?.[key]!=null?Number(b.actual[key]):billAmount(b,key),full=b.installment?own:billFullAmount(b,key);
@@ -586,15 +595,15 @@ function billTile(x,i,today){
  const b=x.b,key=billKey(x),debt=b.category==='debt',category=debt?'Debt payment':b.category==='business'?'Business':'Personal';
  const shared=!debt&&billIsShared(b,key),full=debt?x.amount:billFullAmount(b,key),carrierCash=billCarrierCashTarget(b,key,full),separateCash=carrierCash!==full;
  const badge=(label,tone='')=>'<span class="bill-chip '+tone+'">'+esc(label)+'</span>';
- const recurrence=b.frequency&&b.frequency!=='once'?'Repeats '+b.frequency:b.frequency==='once'?'One time':'';
+ const recurrence=billIsExtra(b,key)?'Extra payment':b.frequency&&b.frequency!=='once'?'Repeats '+b.frequency:b.frequency==='once'?'One time':'';
  const field=(label,name,value,type='number',extra='')=>'<label class="bill-inline-field">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(type==='number'?Number(value).toFixed(2):value)+'" '+(type==='number'?'min="0" step="0.01" ':'')+extra+' required></label>';
  const header='<div class="bill-tile-header"><div class="bill-tile-title"><strong>'+esc(billDisplayName(b))+'</strong>'+badge(category)+(x.estimated?badge('Estimated'):b.amountType==='variable'&&!x.paid?badge('Confirmed'):'')+(!x.paid&&x.date<today?badge('Overdue','overdue'):'')+(shared?badge('Shared'):'')+(recurrence?'<span class="bill-recurrence">'+esc(recurrence)+'</span>':'')+(x.paid?'<span class="finance-paid-sign">✓ Paid</span>':'')+(!debt&&x.paid&&(b.cashPaidSources?.[key]==='inferred'||!billDateValid(b.cashPaidDates?.[key])||b.cashPaidAmounts?.[key]==null||separateCash&&billCashAmount(b,key)!==carrierCash)?badge('Payment details to confirm'):'')+'</div>';
  if(debt)return '<article class="bill-schedule-tile">'+header+'<button class="secondary" data-debt-view="'+(x.paid?'transactions':'payoff')+'">View '+(x.paid?'payments':'plan')+'</button></div><div class="bill-debt-summary"><span>'+esc(x.date)+'</span><strong>'+money(x.amount)+'</strong></div></article>';
- const menu='<details class="bill-tile-menu"><summary aria-label="Options for '+esc(billDisplayName(b))+'">⋯</summary><div class="bill-tile-menu-items"><button type="button" data-settings="'+i+'">Bill settings</button>'+(billHistoryAllowed(b)?'<button type="button" data-past-payments="'+i+'">Add past payments</button>':'')+(x.paid?'<button type="button" data-actual="'+i+'">Correct payment</button><button type="button" data-undo="'+i+'">Undo payment</button>':'')+(billOccurrenceDeletionAllowed(b)?'<button type="button" data-delete-occurrences="'+i+'" class="danger">Delete bill occurrences</button>':'')+'<button type="button" data-delete-bill="'+i+'" class="danger">Delete entire bill</button></div></details>';
+ const menu='<details class="bill-tile-menu"><summary aria-label="Options for '+esc(billDisplayName(b))+'">⋯</summary><div class="bill-tile-menu-items"><button type="button" data-settings="'+i+'">Bill settings</button>'+(billHistoryAllowed(b)?'<button type="button" data-past-payments="'+i+'">Add past payments</button>':'')+(billExtraAllowed(b)?'<button type="button" data-extra-payment="'+i+'">Add extra payment</button>':'')+(x.paid?'<button type="button" data-actual="'+i+'">Correct payment</button><button type="button" data-undo="'+i+'">'+(billIsExtra(b,key)?'Remove extra payment':'Undo payment')+'</button>':'')+(billOccurrenceDeletionAllowed(b)?'<button type="button" data-delete-occurrences="'+i+'" class="danger">Delete bill occurrences</button>':'')+'<button type="button" data-delete-bill="'+i+'" class="danger">Delete entire bill</button></div></details>';
  const extra=(separateCash?'<div class="bill-tile-extra"><small>Carrier statement payment: '+money(carrierCash)+' · Net credit: no new scheduled expense. Prior months remain separate.</small></div>':'')+(shared?'<div class="bill-tile-extra">'+billSharedDetails(b,key)+'<button type="button" class="secondary" data-reimburse="'+i+'">Reimbursements</button></div>':'')+(b.installment?'<div class="bill-tile-extra"><small>'+ (b.installment.interestType==='apr'?'Estimated remaining balance: ':'Remaining balance: ')+money(billPlanBalance(b))+'</small></div>':'');
  const comment=billPaymentComment(b,key);
  if(x.paid)return '<article class="bill-schedule-tile">'+header+menu+'</div><div class="bill-inline-layout paid">'+
- '<div class="bill-paid-group"><div><small>Due date</small><strong>'+esc(x.date)+'</strong></div></div>'+
+ '<div class="bill-paid-group"><div><small>'+(billIsExtra(b,key)?'Payment date':'Due date')+'</small><strong>'+esc(x.date)+'</strong></div></div>'+
  '<div class="bill-paid-group"><div><small>Paid on</small><strong>'+esc(billCashDate(b,key))+'</strong></div><div><small>Amount paid</small><strong>'+money(billCashAmount(b,key))+'</strong></div>'+(shared?'<div><small>My share paid</small><strong>'+money(x.amount)+'</strong></div>':'')+'</div></div>'+(comment?'<div class="bill-payment-comment"><small>Comment</small><span>'+esc(comment)+'</span></div>':'')+extra+'</article>';
  const linked=!!b.phoneMonths?.[key];
  const canFuture=!linked&&b.frequency!=='once'&&billOccurrenceIndex(b,key)>=0;
@@ -643,7 +652,7 @@ function billOccurrenceDeletionBuild(b,from,to){
  next.deletedOccurrences={...(next.deletedOccurrences||{})};
  for(const key of keys){
   next.deletedOccurrences[key]=true;
-  for(const field of ['paid','actual','fullActual','paymentDates','paidDates','cashPaidDates','cashPaidAmounts','cashPaidSources','paymentComments','historyOnly','reimbursements']){
+  for(const field of ['paid','actual','fullActual','paymentDates','paidDates','cashPaidDates','cashPaidAmounts','cashPaidSources','paymentComments','historyOnly','extraPayments','reimbursements']){
    if(next[field])delete next[field][key];
   }
  }
@@ -716,7 +725,7 @@ function billHistoryPreview(b,from,to,multiple,today=billISO(new Date())){
  // already-paid or conflicting periods are never silently duplicated.
  const start=billShiftDays(from,-(b.frequency==='yearly'?366:b.frequency==='monthly'?32:7));
  const end=billShiftDays(to,b.frequency==='yearly'?366:b.frequency==='monthly'?32:7);
- const occurrences=billRows(start,end,[b]),paid=Object.keys(b.paid||{}).filter(k=>b.paid[k]);
+ const occurrences=billRows(start,end,[b]).filter(x=>!billIsExtra(b,billKey(x))),paid=Object.keys(b.paid||{}).filter(k=>b.paid[k]&&!billIsExtra(b,k));
  const exact=new Map();for(const r of occurrences){if(!exact.has(r.date))exact.set(r.date,[]);exact.get(r.date).push(r)}
  const reserved=new Set([...paid,...Object.keys(b.paymentDates||{}),...Object.keys(b.reimbursements||{}).filter(k=>b.reimbursements[k]?.length)]);
  const periods=new Map();
@@ -768,6 +777,43 @@ function billHistoryBuild(b,preview,entries,today=billISO(new Date())){
  }
  for(const key of originalPaid)if(billCashDate(b,key)!==billCashDate(next,key)||billCashAmount(b,key)!==billCashAmount(next,key)||billScheduledDate(b,key)!==billScheduledDate(next,key))throw Error('Existing paid history would change. Nothing was saved.');
  return next;
+}
+function billExtraPaymentBuild(b,values,today=billISO(new Date())){
+ if(!billExtraAllowed(b))throw Error('Extra payments are not available for this bill.');
+ const date=values.date,full=billHistoryMoney(values.full),own=billHistoryMoney(values.own),comment=String(values.comment||'').trim();
+ if(!billDateValid(date)||date>today)throw Error('Enter an actual payment date on or before today.');
+ if(full<=0||own>full)throw Error('Enter a positive payment amount and a share no greater than the full amount.');
+ if(comment.length>500)throw Error('Payment comments are limited to 500 characters.');
+ const next=structuredClone(b);
+ let n=1,key=date+'~extra-'+n;
+ while(['paid','actual','fullActual','historyOnly','extraPayments','deletedOccurrences','paymentDates'].some(f=>Object.hasOwn(next[f]||{},key))){key=date+'~extra-'+(++n)}
+ const fields={extraPayments:true,historyOnly:true,paid:true,actual:own,fullActual:full,paidDates:date,cashPaidDates:date,cashPaidAmounts:full,cashPaidSources:'explicit',paymentComments:comment};
+ for(const [field,value] of Object.entries(fields)){next[field]??={};next[field][key]=value}
+ if(billCashSignature(b)!==billCashSignature(next,key))throw Error('Existing payment history would change. Nothing was saved.');
+ return {next,key};
+}
+function openBillExtraPayment(x){
+ const b=x.b;if(!billExtraAllowed(b))return;
+ const d=$('#billExtraDialog'),f=d.querySelector('form'),fields=f.elements,status=$('#billExtraStatus'),save=$('#billExtraSave'),owner=data,snapshot=JSON.stringify(b),today=billISO(new Date()),shared=billIsShared(b,billKey(x));
+ $('#billExtraName').textContent=billDisplayName(b);
+ fields.date.max=today;fields.date.value=x.date<=today?x.date:today;
+ fields.full.value='';fields.own.value='';fields.own.disabled=!shared;$('#billExtraOwnWrap').hidden=!shared;fields.comment.value='';status.textContent='';save.disabled=false;
+ $('#billExtraCancel').onclick=()=>d.close();
+ const lockObserver=new MutationObserver(()=>{if(document.documentElement.dataset.appAccess!=='open'&&d.open)d.close()});lockObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
+ d.onclose=()=>{lockObserver.disconnect();if(!d.open)f.reset()};
+ f.onsubmit=e=>{
+  e.preventDefault();if(save.disabled)return;status.textContent='';save.disabled=true;
+  try{
+   if(owner!==data||!data.bills.includes(b)||JSON.stringify(b)!==snapshot)throw Error('This bill changed. Close and reopen this editor.');
+   if(document.documentElement.dataset.appAccess!=='open')throw Error('Unlock the app first.');
+   const {next}=billExtraPaymentBuild(b,{date:fields.date.value,full:fields.full.value,own:shared?fields.own.value:fields.full.value,comment:fields.comment.value});
+   const date=fields.date.value,index=data.bills.indexOf(b);data.bills[index]=next;
+   let ok=false;try{ok=autoSaveDatabase()}catch{}if(!ok){data.bills[index]=b;throw Error('Could not save. No extra payment was added.')}
+   if(!billSelectedMonths.includes(date.slice(0,7)))billSelectedMonths=[date.slice(0,7)];
+   d.close();render();const paid=document.querySelector('[data-bill-group-section="paid"]');if(paid)paid.open=true;toast('Extra payment saved on this device');
+  }catch(err){status.textContent=err.message}finally{save.disabled=false}
+ };
+ d.showModal();
 }
 function openBillHistory(b){
  if(!billHistoryAllowed(b))return;
@@ -840,11 +886,12 @@ function renderBills(scheduleOnly=false){
  const closeMenu=e=>{const menu=e.closest('details');if(menu)menu.open=false};
  host.querySelectorAll('[data-settings]').forEach(e=>e.onclick=()=>{closeMenu(e);const x=rows[+e.dataset.settings];if(x.b.phoneMonths?.[billKey(x)]){window.openPhoneMonth?.(x.b,billKey(x));return}const index=data.bills.indexOf(x.b);if(index>=0)openBill(index)});
  host.querySelectorAll('[data-past-payments]').forEach(e=>e.onclick=()=>{closeMenu(e);openBillHistory(rows[+e.dataset.pastPayments].b)});
+ host.querySelectorAll('[data-extra-payment]').forEach(e=>e.onclick=()=>{closeMenu(e);openBillExtraPayment(rows[+e.dataset.extraPayment])});
  host.querySelectorAll('[data-delete-occurrences]').forEach(e=>e.onclick=()=>{closeMenu(e);openBillOccurrenceDeletion(rows[+e.dataset.deleteOccurrences])});
  host.querySelectorAll('[data-delete-bill]').forEach(e=>e.onclick=()=>{closeMenu(e);deleteBillDefinition(rows[+e.dataset.deleteBill].b)});
  host.querySelectorAll('[data-actual]').forEach(e=>e.onclick=()=>{closeMenu(e);editBillAmount(rows[+e.dataset.actual])});
  host.querySelectorAll('[data-reimburse]').forEach(e=>e.onclick=()=>openBillReimbursements(rows[+e.dataset.reimburse]));
- host.querySelectorAll('[data-undo]').forEach(e=>e.onclick=()=>{closeMenu(e);const x=rows[+e.dataset.undo];if(!confirm('Undo this payment? Its recorded payment date, amount and comment will be removed. Marking it paid again requires a new payment date.'))return;const previous=structuredClone(x.b);try{billSetPaid(x.b,billKey(x),false);if(!autoSaveDatabase())throw Error('Could not save. No changes were saved.');render();toast('Bill status saved')}catch(error){for(const k of Object.keys(x.b))delete x.b[k];Object.assign(x.b,previous);alert(error.message)}});
+ host.querySelectorAll('[data-undo]').forEach(e=>e.onclick=()=>{closeMenu(e);const x=rows[+e.dataset.undo];if(!confirm(billIsExtra(x.b,billKey(x))?'Remove this extra payment only? The regular bill and all other payments will remain.':'Undo this payment? Its recorded payment date, amount and comment will be removed. Marking it paid again requires a new payment date.'))return;const previous=structuredClone(x.b);try{billSetPaid(x.b,billKey(x),false);if(!autoSaveDatabase())throw Error('Could not save. No changes were saved.');render();toast('Bill status saved')}catch(error){for(const k of Object.keys(x.b))delete x.b[k];Object.assign(x.b,previous);alert(error.message)}});
  const bind=(f,markPaid)=>{f.onsubmit=e=>{
   e.preventDefault();const tile=f.closest('article'),status=tile.querySelector('.bill-inline-error'),x=rows[Number(markPaid?f.dataset.paymentForm:f.dataset.scheduleForm)],fields=f.elements;
   status.hidden=true;status.textContent='';
@@ -949,6 +996,7 @@ function editBillAmount(x,markPaid=false){
  const b=x.b,key=billKey(x),d=document.getElementById('billAmountDialog'),f=d.querySelector('form');
  d.querySelector('h3').textContent=billDisplayName(b)+' · '+x.date;
  const recurring=b.frequency!=='once',shared=billIsShared(b,key),separateCash=billCarrierCashTarget(b,key)!==billFullAmount(b,key);
+ f.elements.paymentDate.readOnly=billIsExtra(b,key);
  f.elements.actual.value=separateCash?billCarrierCashTarget(b,key):x.amount;f.elements.paymentDate.value=x.date;
  const paidField=f.querySelector('[data-actual-payment-date]'),cash=f.elements.actualPaymentDate;paidField.hidden=!(x.paid||markPaid);cash.disabled=paidField.hidden;cash.required=!paidField.hidden;cash.max=billISO(new Date());cash.value=x.paid?billCashDate(b,key):'';cash.oninput=null;f.elements.paymentDate.onchange=null;
  const comment=f.elements.comment;comment.value=x.paid?billPaymentComment(b,key):'';comment.disabled=!(x.paid||markPaid);f.querySelector('[data-payment-comment]').hidden=comment.disabled;
@@ -969,7 +1017,7 @@ function editBillAmount(x,markPaid=false){
    if(b.paid?.[key]&&(Math.round(amount*100)!==Math.round(x.amount*100)||Math.round(full*100)!==Math.round(billFullAmount(b,key)*100)||Math.round(paidAmount*100)!==Math.round(billCashAmount(b,key)*100))&&!confirm('Confirm the paid amount of '+money(paidAmount)+'? The stored cash payment is '+money(billCashAmount(b,key))+'.'))return;
    if(x.paid&&cash.value!==billCashDate(b,key)&&!confirm('Change this one recorded payment date from '+billCashDate(b,key)+' to '+cash.value+'?'))return;
    const previous=structuredClone(b);
-   saveBillOccurrence(b,key,{amount,full,carrierCashAmount:separateCash?paidAmount:undefined,actualPaymentDate:x.paid?cash.value:undefined,cashDate:markPaid?cash.value:undefined,paymentDate:f.elements.paymentDate.value,futureAmount:f.elements.futureAmount.checked,futureDate:f.elements.futureDate.checked,markPaid,comment:comment.disabled?undefined:comment.value});
+   saveBillOccurrence(b,key,{amount,full,carrierCashAmount:separateCash?paidAmount:undefined,actualPaymentDate:x.paid?cash.value:undefined,cashDate:markPaid?cash.value:undefined,paymentDate:billIsExtra(b,key)?cash.value:f.elements.paymentDate.value,futureAmount:f.elements.futureAmount.checked,futureDate:f.elements.futureDate.checked,markPaid,comment:comment.disabled?undefined:comment.value});
    if(!autoSaveDatabase()){for(const k of Object.keys(b))delete b[k];Object.assign(b,previous);throw Error('Could not save on this device. No bill payment changes were saved. Try again.')}
    d.close();render();toast('Bill payment saved on this device');
   }catch(error){status.textContent=error.message||'Could not save the bill payment.';console.error(error)}

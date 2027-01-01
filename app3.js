@@ -161,7 +161,7 @@ function validateFinancialData(state){
  }
  if(state.maximumDailyIncome!=null&&(!Number.isFinite(state.maximumDailyIncome)||state.maximumDailyIncome<0))throw Error('Invalid maximum daily income. Original records are protected.');
  for(const c of state.cards){if(!c||typeof c!=='object'||c.transactions!=null&&!Array.isArray(c.transactions))throw Error('Invalid card transactions.');for(const t of c.transactions||[])if(!t||!billDateValid(t.date)||t.amount==null||!Number.isFinite(Number(t.amount))||Number(t.amount)<0)throw Error('Invalid credit card transaction; original record protected.')}
- for(const b of state.bills||[])for(const [key,paid] of Object.entries(b.paid||{}))if(paid&&!billDateValid(key))throw Error('Invalid paid occurrence date on '+b.name+'; original record protected.');
+ for(const b of state.bills||[])for(const [key,paid] of Object.entries(b.paid||{}))if(paid&&!billDateValid(key)&&!billExtraKeyValid(b,key))throw Error('Invalid paid occurrence date on '+b.name+'; original record protected.');
  return state;
 }
 function toast(message){const el=document.createElement("div");el.textContent=message;el.style.cssText="position:fixed;right:20px;bottom:20px;background:#111;color:#fff;padding:12px 16px;border-radius:10px;z-index:9999;box-shadow:0 4px 18px rgba(0,0,0,.25);font:14px system-ui,sans-serif";document.body.appendChild(el);setTimeout(()=>el.remove(),2200)}
