@@ -11,7 +11,7 @@ for(const retired of ['slate','graphite','obsidian','atlas']){
  assert(!main.api.valid(retired)&&!ride.api.valid(retired));
  assert.equal(main.api.load('debt-theme','zellige'),'zellige');assert.equal(ride.api.load('public-rides.theme.v1','navy'),'ivory');
 }
-for(const name of ['zellige']){
+for(const name of ['zellige','zellige-dark']){
  const main=prefs(true,name),ride=prefs(false,name);
  assert(main.api.valid(name)&&!ride.api.valid(name));
  assert.equal(main.api.load('debt-theme','zellige'),name);assert.equal(ride.api.load('public-rides.theme.v1','navy'),'ivory');
@@ -19,12 +19,12 @@ for(const name of ['zellige']){
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
 for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-frieze.webp','moroccan-menu-lattice.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=365"')&&sw.includes('moroccan.css?v=365'));
+assert(html.includes('href="moroccan.css?v=366"')&&sw.includes('moroccan.css?v=366')&&html.includes('themes.js?v=366')&&sw.includes('themes.js?v=366'));
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
-for(const name of ['zellige']){
- const decl=css.match(new RegExp('html\\[data-debt-theme=ivory\\]\\[data-theme='+name+'\\]\\{([^}]+)'))[1],v=Object.fromEntries([...decl.matchAll(/--([\w-]+):(#[\da-f]{6})/gi)].map(m=>[m[1],m[2]]));
+for(const name of ['zellige','zellige-dark']){
+ const decl=css.match(new RegExp('html\\[data-debt-theme='+(name==='zellige'?'ivory':'navy')+'\\]\\[data-theme='+name+'\\]\\{([^}]+)'))[1],v=Object.fromEntries([...decl.matchAll(/--([\w-]+):(#[\da-f]{6})/gi)].map(m=>[m[1],m[2]]));
  for(const fg of ['dm-text','dm-muted','dm-accent','pearl-danger','pearl-success'])for(const bg of ['dm-panel','dm-panel2','dm-bg'])assert(contrast(v[fg],v[bg])>=4.5,name+' '+fg+' / '+bg);
  for(const [a,b] of [['pearl-on-action','pearl-action'],['morocco-nav-ink','morocco-nav'],['morocco-nav-icon','morocco-nav'],['morocco-active-ink','morocco-active'],['morocco-nav-ink','morocco-nav-hover']])assert(contrast(v[a],v[b])>=4.5,name+' '+a+' / '+b);
 }
@@ -48,13 +48,20 @@ try{
  const visible=e=>{const r=e.getBoundingClientRect(),s=w.getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'};
  const capture=()=>controls.map(visible);
  function check(label,action){
-   action();html.dataset.theme='ivory';const base=capture();
-   for(const theme of ['zellige']){
-    html.dataset.theme=theme;
+   action();html.dataset.debtTheme='ivory';html.dataset.theme='ivory';const base=capture();
+   for(const theme of ['zellige','zellige-dark']){
+    html.dataset.debtTheme=theme==='zellige'?'ivory':'navy';html.dataset.theme=theme;
     const header=d.querySelector('.topbar'),bg=w.getComputedStyle(header).backgroundImage;
     if(!bg.includes('moroccan-frieze.webp')||!bg.includes('linear-gradient')||w.getComputedStyle(header).backgroundColor!=='rgb(6, 62, 67)')errors.push(theme+' '+label+' header frieze or clear color missing: '+bg);
     const hs=w.getComputedStyle(header);
-    if(w.getComputedStyle(d.getElementById('headerAccountToggle')).backgroundColor!=='rgb(255, 250, 241)')errors.push(theme+' '+label+' account surface must remain opaque ivory');
+    if(w.getComputedStyle(d.getElementById('headerAccountToggle')).backgroundColor!==(theme==='zellige'?'rgb(255, 250, 241)':'rgb(20, 44, 48)'))errors.push(theme+' '+label+' account surface must remain opaque');
+    if(w.getComputedStyle(html).colorScheme!==(theme==='zellige'?'light':'dark'))errors.push(theme+' '+label+' form color scheme');
+    if(w.getComputedStyle(html).getPropertyValue('--dm-panel').trim()!==(theme==='zellige'?'#fffaf1':'#142c30'))errors.push(theme+' '+label+' panel token incorrect');
+    if(theme==='zellige-dark'&&label==='settings'){
+      const card=w.getComputedStyle(d.querySelector('#settings .settings-card'));
+      if(card.backgroundColor!=='rgb(20, 44, 48)')errors.push(theme+' settings card is not dark');
+      if(card.color!=='rgb(247, 241, 230)')errors.push(theme+' settings card text contrast');
+    }
     if(hs.borderBottomWidth!=='2px'||hs.borderBottomColor!=='rgb(206, 171, 93)')errors.push(theme+' '+label+' gold line missing');
     const ornament=w.getComputedStyle(nav,'::after');
     if(!ornament.maskImage.includes('linear-gradient')||!ornament.maskImage.includes('32px'))errors.push(theme+' '+label+' menu frieze must fade below the last button');
@@ -78,7 +85,7 @@ try{
     const next=capture();if(base.some((v,i)=>v!==next[i]))errors.push(theme+' '+label+' changed control visibility');
     for(const id of ['railToggle','headerAccountToggle']){const e=d.getElementById(id),r=e.getBoundingClientRect();if(!visible(e)||r.left<0||r.right>w.innerWidth+1)errors.push(theme+' '+label+' '+id+' unavailable')}
    }
-   html.dataset.theme='ivory';
+   html.dataset.debtTheme='ivory';html.dataset.theme='ivory';
  }
  for(const section of sections){check(section.id,()=>sections.forEach(p=>p.classList.toggle('active',p===section)))}
  check('navigation',()=>nav.classList.add('menu-open'));nav.classList.remove('menu-open');

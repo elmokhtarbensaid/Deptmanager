@@ -21,13 +21,52 @@ html[data-debt-theme=ivory][data-theme=zellige] body{
  background:linear-gradient(#f8f3ea80,#f8f3ea80),url("moroccan-ivory.webp") 0 0/420px 420px repeat!important;
  color:var(--dm-text)!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav{
+/* Moroccan Zellige Dark: independent selection using the accessible dark component skin. */
+html[data-debt-theme=navy][data-theme=zellige-dark]{
+ color-scheme:dark!important;
+ --dm-bg:#0b1e21!important;--dm-panel:#142c30!important;--dm-panel2:#1c383b!important;
+ --dm-edge:#426269!important;--dm-text:#f7f1e6!important;--dm-muted:#c2d1ce!important;
+ --dm-accent:#e7bf72!important;--dm-accent-top:#f1d393!important;--dm-accent-bottom:#d4a950!important;
+ --dm-secondary-top:#264348!important;--dm-secondary-bottom:#1c3236!important;--dm-end:#0b1e21!important;
+ --dm-glow:transparent!important;--rd-gr:#90dec1!important;--rd-rd:#ffaaaa!important;--blue:#8ad8e4!important;
+ --pearl-action:#e7bf72;--pearl-on-action:#1a1405;--pearl-warning:#f2cf85;--pearl-danger:#ffaaaa;--pearl-success:#90dec1;
+ --morocco-nav:#063e43;--morocco-nav-ink:#fffaf1;--morocco-nav-icon:#e7bf72;--morocco-nav-hover:#155258;--morocco-active:#1b5b60;--morocco-active-ink:#fffaf1;--morocco-trim:#ceab5d;
+ --bg:var(--dm-bg)!important;--surface:var(--dm-panel)!important;--edge:var(--dm-edge)!important;--muted:var(--dm-muted)!important;
+ --accent:var(--dm-accent)!important;--border:var(--dm-edge)!important;
+ background:var(--dm-bg)!important;color:var(--dm-text)!important;
+}
+html[data-debt-theme=navy][data-theme=zellige-dark] body{
+ background:linear-gradient(#091b1eee,#091b1eee),url("moroccan-ivory.webp") 0 0/420px 420px repeat!important;
+ color:var(--dm-text)!important;
+}
+html[data-debt-theme=navy][data-theme=zellige-dark] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero,.dash-panel,.dash-util-card,.dash-alert-panel){
+ background:var(--dm-panel)!important;border-color:var(--dm-edge)!important;box-shadow:0 3px 12px #0003!important;color:var(--dm-text)!important;
+}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #dashboardFinance .finance-dash-hero .finance-dash-metric{
+ background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important;
+}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #dashboardFinance .finance-dash-hero :is(strong,span,b,p){color:var(--dm-text)!important}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #dashboardFinance .finance-dash-hero small{color:var(--dm-muted)!important}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #dashboardFinance .finance-dash-hero .finance-dash-green{color:var(--pearl-success)!important}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #dashboardFinance .finance-dash-hero .finance-dash-red{color:var(--pearl-danger)!important}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #dashboardFinance .finance-dash-hero .finance-dash-blue{color:var(--dm-accent)!important}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #dashboardFinance .finance-dash-hero .finance-dash-link{
+ background:var(--pearl-action)!important;color:var(--pearl-on-action)!important;border-color:var(--pearl-action)!important;
+}
+html[data-debt-theme=navy][data-theme=zellige-dark] body :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range],.popup-money input,.bill-editor-money input){
+ background:var(--dm-panel2)!important;border-color:var(--dm-edge)!important;color:var(--dm-text)!important;color-scheme:dark!important;
+}
+html[data-debt-theme=navy][data-theme=zellige-dark] body #payoff #amortizationTable{
+ --payoff-month-bg:var(--dm-panel2);--payoff-month-body:var(--dm-panel);--payoff-week-bg:var(--dm-panel);
+ --payoff-partial-base:#3b3523;--payoff-partial-bg:#3b3523;--payoff-caption:var(--dm-muted);--payoff-ink:var(--dm-text);
+}
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav{
  background:var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;
  border-right:1px solid var(--morocco-trim)!important;
  --zellige-nav-bottom-inset:env(safe-area-inset-bottom,0px);
  padding-bottom:calc(8px + var(--zellige-nav-bottom-inset))!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body :is(#mainNav,.topbar).topbar{
  /* Same engraved frieze as the navigation; fade to solid teal around the
     title, menu control and account control. No overlay or interactive layer. */
  background:
@@ -38,7 +77,7 @@ html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topba
  border-bottom:2px solid var(--morocco-trim)!important;
 }
 @media(max-width:849px){
- html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
+ html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body :is(#mainNav,.topbar).topbar{
   background:
    linear-gradient(to left,#063e43 0 70px,transparent 116px),
    linear-gradient(to bottom,#063e43 0 40%,#063e4360 62%,transparent),
@@ -48,7 +87,7 @@ html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topba
 }
 /* A decorative flex item follows all navigation buttons. It shrinks to the
    available free space on shorter screens rather than covering actions. */
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav::after{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav::after{
  content:"";flex:1 1 0;min-height:0;
  /* Decorative pixels extend through the safe-area padding, not buttons. */
  margin:0 -8px calc(-8px - var(--zellige-nav-bottom-inset));
@@ -58,29 +97,29 @@ html[data-debt-theme=ivory][data-theme=zellige] body #mainNav::after{
  -webkit-mask-image:linear-gradient(to bottom,transparent 0 max(32px,9%),#000 78%);
  mask-image:linear-gradient(to bottom,transparent 0 max(32px,9%),#000 78%);
 }
-html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child :is(h1,p),
-html[data-debt-theme=ivory][data-theme=zellige] body .topbar h1{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body .topbar>div:first-child :is(h1,p),
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body .topbar h1{
  color:var(--morocco-nav-ink)!important;text-shadow:none!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #railToggle{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #railToggle{
  background:var(--morocco-nav-hover)!important;color:var(--morocco-nav-ink)!important;border-color:var(--morocco-trim)!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav .tab{
  background:transparent!important;color:var(--morocco-nav-ink)!important;box-shadow:none!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab:hover{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav .tab:hover{
  background:var(--morocco-nav-hover)!important;color:var(--morocco-nav-ink)!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab .nav-icon{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav .tab .nav-icon{
  color:var(--morocco-nav-icon)!important;--pfm-icon-surface:var(--morocco-nav)!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab.active{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav .tab.active{
  background:var(--morocco-active)!important;color:var(--morocco-active-ink)!important;box-shadow:inset 3px 0 0 var(--morocco-trim)!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab.active .nav-icon{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav .tab.active .nav-icon{
  color:var(--morocco-active-ink)!important;--pfm-icon-surface:var(--morocco-active)!important;
 }
-html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab:focus-visible{
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav .tab:focus-visible{
  outline:2px solid var(--morocco-nav-icon)!important;outline-offset:-3px!important;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero){
@@ -106,16 +145,16 @@ html[data-debt-theme=ivory][data-theme=zellige] body #payoff #amortizationTable{
  --payoff-month-bg:var(--dm-panel2);--payoff-month-body:var(--dm-panel);--payoff-week-bg:var(--dm-panel);
  --payoff-partial-base:#fff0d8;--payoff-partial-bg:#fff0d8;--payoff-caption:var(--dm-muted);--payoff-ink:var(--dm-text);
 }
-html[data-debt-theme=ivory][data-theme=zellige] body :is(.topbar h1,.finance-dash-heading){font-family:Georgia,"Iowan Old Style",serif!important}
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body :is(.topbar h1,.finance-dash-heading){font-family:Georgia,"Iowan Old Style",serif!important}
 }
 }
 /* The account menu is in the app's earlier (higher-priority important) layer.
    Keep its light panel and its default avatar distinct from the dark teal header. */
 @layer accountMenu {
 @media screen {
-html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountToggle{background:var(--dm-panel)!important;color:var(--dm-text)!important;border-color:var(--morocco-trim)!important}
-html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountToggle .account-chevron{color:var(--dm-text)!important}
-html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountAvatar[data-avatar-color=default]{color:var(--dm-accent)!important}
-html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountMenu{background:var(--dm-panel)!important;color:var(--dm-text)!important}
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #headerAccountToggle{background:var(--dm-panel)!important;color:var(--dm-text)!important;border-color:var(--morocco-trim)!important}
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #headerAccountToggle .account-chevron{color:var(--dm-text)!important}
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #headerAccountAvatar[data-avatar-color=default]{color:var(--dm-accent)!important}
+html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #headerAccountMenu{background:var(--dm-panel)!important;color:var(--dm-text)!important}
 }
 }

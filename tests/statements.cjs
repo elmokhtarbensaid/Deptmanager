@@ -185,16 +185,16 @@ test('Settings cards preserve all controls, theme persistence and account action
  vm.runInNewContext(fs.readFileSync('themes.js','utf8')+'\n'+script,ctx);
  assert.equal(ctx.document.documentElement.dataset.theme,'zellige');
  assert.equal(ctx.document.documentElement.dataset.debtTheme,'ivory');
- assert.deepEqual(options.map(o=>o.dataset.choice),['navy','ivory','azure','zellige']);
+ assert.deepEqual(options.map(o=>o.dataset.choice),['navy','ivory','azure','zellige','zellige-dark']);
  for(const opt of options){
   nodes.debtTheme.onclick();assert(nodes.themePicker.open);opt.onclick();assert(!nodes.themePicker.open);
   assert.equal(theme.get('appearance.theme.v1'),opt.dataset.choice);
   assert.equal(ctx.document.documentElement.dataset.theme,opt.dataset.choice);
-  assert.equal(ctx.document.documentElement.dataset.debtTheme,opt.dataset.choice==='zellige'?'ivory':opt.dataset.choice);
+  assert.equal(ctx.document.documentElement.dataset.debtTheme,opt.dataset.choice==='zellige'?'ivory':opt.dataset.choice==='zellige-dark'?'navy':opt.dataset.choice);
   assert.equal(options.filter(o=>o['aria-pressed']==='true').length,1);
   assert.equal(opt['aria-pressed'],'true');
  }
- assert.equal(bar.content,'#063e43');assert.equal(label.textContent,'Theme · Moroccan Zellige');
+ assert.equal(bar.content,'#063e43');assert.equal(label.textContent,'Theme · Moroccan Zellige Dark');
  storage({key:'appearance.theme.v1',newValue:'ivory'});assert.equal(bar.content,'#243345');assert.equal(label.textContent,'Theme · Graphite & Pearl');
  storage({key:'appearance.theme.v1',newValue:'slate'});
  assert.equal(bar.content,'#063e43');assert.equal(label.textContent,'Theme · Moroccan Zellige');
