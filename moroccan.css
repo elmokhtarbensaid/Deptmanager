@@ -18,7 +18,7 @@ html[data-debt-theme=ivory][data-theme=zellige]{
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body{
- background:linear-gradient(#f8f3eaa0,#f8f3eaa0),url("moroccan-ivory.webp") 0 0/300px 300px repeat!important;
+ background:linear-gradient(#f6f0e5e0,#f6f0e5e0),url("moroccan-fine-lattice.webp") 0 0/300px 300px repeat,var(--dm-bg)!important;
  color:var(--dm-text)!important;
 }
 /* Moroccan Zellige Dark: independent selection using the accessible dark component skin. */
@@ -36,8 +36,8 @@ html[data-debt-theme=navy][data-theme=zellige-dark]{
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body{
- /* Soft Teal: low-contrast architectural texture behind the app’s foreground controls. */
- background:linear-gradient(#0b1e2126,#0b1e2126),url("moroccan-soft-teal.webp") 0 0/300px 300px repeat!important;
+ /* Fine, faint geometry keeps the financial controls in the foreground. */
+ background:linear-gradient(#0b1e21d9,#0b1e21d9),url("moroccan-fine-lattice.webp") 0 0/300px 300px repeat,var(--dm-bg)!important;
  color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero,.dash-panel,.dash-util-card,.dash-alert-panel){
@@ -68,23 +68,10 @@ html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-
  padding-bottom:calc(8px + var(--zellige-nav-bottom-inset))!important;
 }
 html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body :is(#mainNav,.topbar).topbar{
- /* Same engraved frieze as the navigation; fade to solid teal around the
-    title, menu control and account control. No overlay or interactive layer. */
- background:
-  linear-gradient(90deg,#063e43 0 max(410px,27%),transparent max(530px,40%),transparent calc(100% - 145px),#063e43 calc(100% - 75px)),
-  url("moroccan-frieze.webp") center bottom/540px 360px repeat-x,
-  var(--morocco-nav)!important;
+ /* Uniform, non-geometric stone finish across the complete header. */
+ background:linear-gradient(#063e43e6,#063e43e6),url("moroccan-stone.webp") center/640px 640px repeat,var(--morocco-nav)!important;
  color:var(--morocco-nav-ink)!important;
  border-bottom:2px solid var(--morocco-trim)!important;
-}
-@media(max-width:849px){
- html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body :is(#mainNav,.topbar).topbar{
-  background:
-   linear-gradient(to left,#063e43 0 70px,transparent 116px),
-   linear-gradient(to bottom,#063e43 0 40%,#063e4360 62%,transparent),
-   url("moroccan-frieze.webp") center bottom/360px 240px repeat-x,
-   var(--morocco-nav)!important;
- }
 }
 /* A decorative flex item follows all navigation buttons. It shrinks to the
    available free space on shorter screens rather than covering actions. */
