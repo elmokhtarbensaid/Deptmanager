@@ -5,16 +5,15 @@ const appThemes=(()=>{
   ivory:['Graphite & Pearl','#243345','#e5edf4','#46637f'],
   azure:['Azure Pulse','#1555ab','#f1f6ff','#2875df']
  };
- // The finance app alone has the Moroccan skins. Public rides falls back to its
+ // The finance app alone has the Moroccan skin. Public rides falls back to its
  // compatible light theme without rewriting the shared preference.
  const financePage=typeof document!=='undefined'&&document.documentElement?.dataset?.appAccess!==undefined;
  const financeChoices={
-  atlas:['Atlas Ivory','#f6f1e8','#fffcf7','#1745a0'],
   zellige:['Moroccan Zellige','#063e43','#fcf7eb','#bd9344']
  };
  if(financePage)Object.assign(choices,financeChoices);
- const retired=new Set(['slate','graphite','obsidian']);
- const compatible=name=>retired.has(name)?(financePage?'atlas':'ivory'):!financePage&&Object.hasOwn(financeChoices,name)?'ivory':name;
+ const retired=new Set(['slate','graphite','obsidian','atlas']);
+ const compatible=name=>retired.has(name)?(financePage?'zellige':'ivory'):!financePage&&Object.hasOwn(financeChoices,name)?'ivory':name;
  const key='appearance.theme.v1';
  const valid=name=>Object.hasOwn(choices,name);
  function load(legacy,fallback){
@@ -24,7 +23,7 @@ const appThemes=(()=>{
     if(valid(name))return name;
    }
   }catch{}
-  return valid(compatible(fallback))?compatible(fallback):financePage?'atlas':'navy';
+  return valid(compatible(fallback))?compatible(fallback):financePage?'zellige':'navy';
  }
  function save(name){
   if(!valid(name))return false;

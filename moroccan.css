@@ -1,16 +1,7 @@
-/* Moroccan skins reuse Graphite & Pearl's accessible light-component styling.
-   Backgrounds, color tokens, and decorative borders only; no layout or visibility changes. */
+/* Moroccan Zellige reuses Graphite & Pearl's accessible light-component styling.
+   Backgrounds, color tokens and decorative borders; header height follows the existing layout token. */
 @layer legibility {
 @media screen {
-html[data-debt-theme=ivory][data-theme=atlas]{
- --dm-bg:#f6f1e8!important;--dm-panel:#fffdf9!important;--dm-panel2:#f0e9dc!important;
- --dm-edge:#bcae98!important;--dm-text:#142138!important;--dm-muted:#524d46!important;
- --dm-accent:#1745a0!important;--dm-accent-top:#e7d8b9!important;--dm-accent-bottom:#c8ac77!important;
- --dm-secondary-top:#faf5eb!important;--dm-secondary-bottom:#eae0d0!important;--dm-end:#f6f1e8!important;
- --dm-glow:transparent!important;--rd-gr:#216346!important;--rd-rd:#982f2d!important;--blue:#1745a0!important;
- --pearl-action:#1745a0;--pearl-on-action:#ffffff;--pearl-warning:#78511e;--pearl-danger:#982f2d;--pearl-success:#216346;
- --morocco-nav:#f6f1e8;--morocco-nav-ink:#142138;--morocco-nav-icon:#775128;--morocco-nav-hover:#e9dfcd;--morocco-active:#1745a0;--morocco-active-ink:#ffffff;--morocco-trim:#926c37;
-}
 html[data-debt-theme=ivory][data-theme=zellige]{
  --dm-bg:#f6f0e5!important;--dm-panel:#fffaf1!important;--dm-panel2:#f0e7d7!important;
  --dm-edge:#b9aa8e!important;--dm-text:#10283b!important;--dm-muted:#4b564f!important;
@@ -20,80 +11,101 @@ html[data-debt-theme=ivory][data-theme=zellige]{
  --pearl-action:#096064;--pearl-on-action:#ffffff;--pearl-warning:#78511e;--pearl-danger:#982f2d;--pearl-success:#216346;
  --morocco-nav:#063e43;--morocco-nav-ink:#fffaf1;--morocco-nav-icon:#e7bf72;--morocco-nav-hover:#155258;--morocco-active:#1b5b60;--morocco-active-ink:#fffaf1;--morocco-trim:#ceab5d;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]){
+html[data-debt-theme=ivory][data-theme=zellige]{
  color-scheme:light!important;
  --bg:var(--dm-bg)!important;--surface:var(--dm-panel)!important;--edge:var(--dm-edge)!important;--muted:var(--dm-muted)!important;
  --accent:var(--dm-accent)!important;--border:var(--dm-edge)!important;
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body{
- background:linear-gradient(#f8f3eac7,#f8f3eac7),url("moroccan-ivory.webp") 0 0/420px 420px repeat!important;
+html[data-debt-theme=ivory][data-theme=zellige] body{
+ background:linear-gradient(#f8f3ea80,#f8f3ea80),url("moroccan-ivory.webp") 0 0/420px 420px repeat!important;
  color:var(--dm-text)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body :is(#mainNav,.topbar){
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav{
  background:var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;border-color:var(--morocco-trim)!important;
 }
-html[data-debt-theme=ivory][data-theme=atlas] body .topbar{
- background:linear-gradient(90deg,#f6f1e8 55%,#f6f1e8aa),url("moroccan-ivory.webp") right center/240px 240px!important;
-}
-html[data-debt-theme=ivory][data-theme=zellige] body .topbar{
- background:linear-gradient(90deg,#063e43 0%,#063e43 74%,#063e43e8 87%,#063e43b0),url("moroccan-zellige.webp") right center/190px 190px!important;
+html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
+ /* Clear decorative artwork and a real tile band, painted behind all controls. */
+ background:
+   url("moroccan-ornament.webp") right top/280px auto no-repeat,
+   linear-gradient(#063e43,#063e43) left top/100% calc(100% - 7px) no-repeat,
+   url("moroccan-zellige.webp") left bottom/48px 48px repeat!important;
+ color:var(--morocco-nav-ink)!important;border-color:var(--morocco-trim)!important;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body #mainNav{
  background:linear-gradient(to right,#063e43 calc(100% - 9px),transparent calc(100% - 9px)),url("moroccan-zellige.webp") right top/96px 96px repeat!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body .topbar>div:first-child :is(h1,p),
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body .topbar h1{
+html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child :is(h1,p),
+html[data-debt-theme=ivory][data-theme=zellige] body .topbar h1{
  color:var(--morocco-nav-ink)!important;text-shadow:none!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #railToggle{
+html[data-debt-theme=ivory][data-theme=zellige] body #railToggle{
  background:var(--morocco-nav-hover)!important;color:var(--morocco-nav-ink)!important;border-color:var(--morocco-trim)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #mainNav .tab{
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab{
  background:transparent!important;color:var(--morocco-nav-ink)!important;box-shadow:none!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #mainNav .tab:hover{
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab:hover{
  background:var(--morocco-nav-hover)!important;color:var(--morocco-nav-ink)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #mainNav .tab .nav-icon{
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab .nav-icon{
  color:var(--morocco-nav-icon)!important;--pfm-icon-surface:var(--morocco-nav)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #mainNav .tab.active{
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab.active{
  background:var(--morocco-active)!important;color:var(--morocco-active-ink)!important;box-shadow:inset 3px 0 0 var(--morocco-trim)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #mainNav .tab.active .nav-icon{
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab.active .nav-icon{
  color:var(--morocco-active-ink)!important;--pfm-icon-surface:var(--morocco-active)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #mainNav .tab:focus-visible{
+html[data-debt-theme=ivory][data-theme=zellige] body #mainNav .tab:focus-visible{
  outline:2px solid var(--morocco-nav-icon)!important;outline-offset:-3px!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero){
+html[data-debt-theme=ivory][data-theme=zellige] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero){
  box-shadow:0 3px 12px #66471f12!important;border-color:var(--dm-edge)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #dashboardFinance .finance-dash-hero{
+html[data-debt-theme=ivory][data-theme=zellige] body #dashboardFinance .finance-dash-hero{
  background:var(--dm-panel)!important;border-color:var(--dm-edge)!important;color:var(--dm-text)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #dashboardFinance .finance-dash-hero .finance-dash-metric{
+html[data-debt-theme=ivory][data-theme=zellige] body #dashboardFinance .finance-dash-hero .finance-dash-metric{
  background:var(--dm-panel)!important;border-color:var(--dm-edge)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #dashboardFinance .finance-dash-hero :is(strong,span,b,p){color:var(--dm-text)!important;}
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #dashboardFinance .finance-dash-hero small{color:var(--dm-muted)!important}
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #dashboardFinance .finance-dash-hero .finance-dash-green{color:var(--pearl-success)!important}
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #dashboardFinance .finance-dash-hero .finance-dash-blue{color:var(--dm-accent)!important}
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #dashboardFinance .finance-dash-hero .finance-dash-link{
+html[data-debt-theme=ivory][data-theme=zellige] body #dashboardFinance .finance-dash-hero :is(strong,span,b,p){color:var(--dm-text)!important;}
+html[data-debt-theme=ivory][data-theme=zellige] body #dashboardFinance .finance-dash-hero small{color:var(--dm-muted)!important}
+html[data-debt-theme=ivory][data-theme=zellige] body #dashboardFinance .finance-dash-hero .finance-dash-green{color:var(--pearl-success)!important}
+html[data-debt-theme=ivory][data-theme=zellige] body #dashboardFinance .finance-dash-hero .finance-dash-blue{color:var(--dm-accent)!important}
+html[data-debt-theme=ivory][data-theme=zellige] body #dashboardFinance .finance-dash-hero .finance-dash-link{
  background:var(--pearl-action)!important;color:var(--pearl-on-action)!important;border-color:var(--pearl-action)!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range],.popup-money input,.bill-editor-money input){
+html[data-debt-theme=ivory][data-theme=zellige] body :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range],.popup-money input,.bill-editor-money input){
  border-color:var(--dm-edge)!important;color-scheme:light!important;
 }
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #payoff #amortizationTable{
+html[data-debt-theme=ivory][data-theme=zellige] body #payoff #amortizationTable{
  --payoff-month-bg:var(--dm-panel2);--payoff-month-body:var(--dm-panel);--payoff-week-bg:var(--dm-panel);
  --payoff-partial-base:#fff0d8;--payoff-partial-bg:#fff0d8;--payoff-caption:var(--dm-muted);--payoff-ink:var(--dm-text);
 }
 html[data-debt-theme=ivory][data-theme=zellige] body :is(.topbar h1,.finance-dash-heading){font-family:Georgia,"Iowan Old Style",serif!important}
-/* No decorative treatment competes with header controls on narrow touch screens. */
+/* Use the existing header-height token so the content and overlay menu stay aligned. */
+@media(min-width:850px){
+ html[data-debt-theme=ivory][data-theme=zellige]{--app-header-height:calc(94px + env(safe-area-inset-top,0px))}
+}
+@media(max-width:849px){
+ html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
+  background:
+   url("moroccan-ornament.webp") right top/150px auto no-repeat,
+   linear-gradient(#063e43,#063e43) left top/100% calc(100% - 7px) no-repeat,
+   url("moroccan-zellige.webp") left bottom/48px 48px repeat!important;
+ }
+ /* Keep text readable on tablets too. */
+ html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child{background:var(--morocco-nav)!important}
+}
 @media(max-width:600px){
- html[data-debt-theme=ivory][data-theme=zellige] body .topbar{background:var(--morocco-nav)!important}
+ html[data-debt-theme=ivory][data-theme=zellige] body :is(#mainNav,.topbar).topbar{
+  background-size:94px auto,100% calc(100% - 7px),48px 48px!important;
+ }
+ /* The heading must remain readable even if it wraps on a small phone. */
+ html[data-debt-theme=ivory][data-theme=zellige] body .topbar>div:first-child{
+  background:var(--morocco-nav)!important;
+ }
 }
 }
 }
@@ -101,9 +113,9 @@ html[data-debt-theme=ivory][data-theme=zellige] body :is(.topbar h1,.finance-das
    Keep its light panel and its default avatar distinct from the dark teal header. */
 @layer accountMenu {
 @media screen {
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #headerAccountToggle{background:var(--dm-panel)!important;color:var(--dm-text)!important;border-color:var(--morocco-trim)!important}
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #headerAccountToggle .account-chevron{color:var(--dm-text)!important}
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #headerAccountAvatar[data-avatar-color=default]{color:var(--dm-accent)!important}
-html[data-debt-theme=ivory]:is([data-theme=atlas],[data-theme=zellige]) body #headerAccountMenu{background:var(--dm-panel)!important;color:var(--dm-text)!important}
+html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountToggle{background:var(--dm-panel)!important;color:var(--dm-text)!important;border-color:var(--morocco-trim)!important}
+html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountToggle .account-chevron{color:var(--dm-text)!important}
+html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountAvatar[data-avatar-color=default]{color:var(--dm-accent)!important}
+html[data-debt-theme=ivory][data-theme=zellige] body #headerAccountMenu{background:var(--dm-panel)!important;color:var(--dm-text)!important}
 }
 }

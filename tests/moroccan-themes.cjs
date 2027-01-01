@@ -6,24 +6,24 @@ const prefs=(finance,saved)=>{
  vm.runInNewContext(src+';this.themes=appThemes',ctx);
  return {api:ctx.themes,emit:v=>changed({key:'appearance.theme.v1',newValue:v})};
 };
-for(const retired of ['slate','graphite','obsidian']){
+for(const retired of ['slate','graphite','obsidian','atlas']){
  const main=prefs(true,retired),ride=prefs(false,retired);
  assert(!main.api.valid(retired)&&!ride.api.valid(retired));
- assert.equal(main.api.load('debt-theme','atlas'),'atlas');assert.equal(ride.api.load('public-rides.theme.v1','navy'),'ivory');
+ assert.equal(main.api.load('debt-theme','zellige'),'zellige');assert.equal(ride.api.load('public-rides.theme.v1','navy'),'ivory');
 }
-for(const name of ['atlas','zellige']){
+for(const name of ['zellige']){
  const main=prefs(true,name),ride=prefs(false,name);
  assert(main.api.valid(name)&&!ride.api.valid(name));
- assert.equal(main.api.load('debt-theme','atlas'),name);assert.equal(ride.api.load('public-rides.theme.v1','navy'),'ivory');
+ assert.equal(main.api.load('debt-theme','zellige'),name);assert.equal(ride.api.load('public-rides.theme.v1','navy'),'ivory');
  let actual;ride.api.listen(v=>actual=v);ride.emit(name);assert.equal(actual,'ivory');
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
-for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-zellige.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=357"'));
+for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-zellige.webp','moroccan-ornament.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
+assert(html.includes('href="moroccan.css?v=358"'));
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
-for(const name of ['atlas','zellige']){
+for(const name of ['zellige']){
  const decl=css.match(new RegExp('html\\[data-debt-theme=ivory\\]\\[data-theme='+name+'\\]\\{([^}]+)'))[1],v=Object.fromEntries([...decl.matchAll(/--([\w-]+):(#[\da-f]{6})/gi)].map(m=>[m[1],m[2]]));
  for(const fg of ['dm-text','dm-muted','dm-accent','pearl-danger','pearl-success'])for(const bg of ['dm-panel','dm-panel2','dm-bg'])assert(contrast(v[fg],v[bg])>=4.5,name+' '+fg+' / '+bg);
  for(const [a,b] of [['pearl-on-action','pearl-action'],['morocco-nav-ink','morocco-nav'],['morocco-nav-icon','morocco-nav'],['morocco-active-ink','morocco-active'],['morocco-nav-ink','morocco-nav-hover']])assert(contrast(v[a],v[b])>=4.5,name+' '+a+' / '+b);
@@ -35,9 +35,9 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pfm-morocco-'));
 try{
  // Render the actual app markup without network/login/business scripts. Compare
  // visible controls across all panels against the existing light-theme baseline.
- const style=fs.readFileSync('style1.css','utf8')+'\n'+fs.readFileSync('style2.css','utf8')+'\n'+fs.readFileSync('themes.css','utf8')+'\n'+fs.readFileSync('grocery.css','utf8')+'\n'+[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join('\n')+'\n'+css;
+ const style=fs.readFileSync('style1.css','utf8')+'\n'+fs.readFileSync('style2.css','utf8')+'\n'+fs.readFileSync('themes.css','utf8')+'\n'+fs.readFileSync('grocery.css','utf8')+'\n'+css+'\n'+[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join('\n');
  fs.writeFileSync(path.join(dir,'app.css'),style);
- for(const f of ['moroccan-ivory.webp','moroccan-zellige.webp'])fs.copyFileSync(f,path.join(dir,f));
+ for(const f of ['moroccan-ivory.webp','moroccan-zellige.webp','moroccan-ornament.webp'])fs.copyFileSync(f,path.join(dir,f));
  const body=html.split('<body>')[1].split('</body>')[0].replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
  fs.writeFileSync(path.join(dir,'app.html'),'<!doctype html><html data-debt-theme="ivory" data-theme="ivory" data-app-access="open"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="app.css"></head><body>'+body+'</body></html>');
  for(const width of [390,1440]){
@@ -49,8 +49,11 @@ try{
  const capture=()=>controls.map(visible);
  function check(label,action){
    action();html.dataset.theme='ivory';const base=capture();
-   for(const theme of ['atlas','zellige']){
-    html.dataset.theme=theme;const next=capture();if(base.some((v,i)=>v!==next[i]))errors.push(theme+' '+label+' changed control visibility');
+   for(const theme of ['zellige']){
+    html.dataset.theme=theme;
+    const header=d.querySelector('.topbar'),bg=w.getComputedStyle(header).backgroundImage;
+    if(!bg.includes('moroccan-ornament.webp')||!bg.includes('moroccan-zellige.webp'))errors.push(theme+' '+label+' artwork missing: '+bg);
+    const next=capture();if(base.some((v,i)=>v!==next[i]))errors.push(theme+' '+label+' changed control visibility');
     for(const id of ['railToggle','headerAccountToggle']){const e=d.getElementById(id),r=e.getBoundingClientRect();if(!visible(e)||r.left<0||r.right>w.innerWidth+1)errors.push(theme+' '+label+' '+id+' unavailable')}
    }
    html.dataset.theme='ivory';
