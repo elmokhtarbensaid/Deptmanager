@@ -18,7 +18,7 @@ html[data-debt-theme=ivory][data-theme=zellige]{
  background:var(--dm-bg)!important;color:var(--dm-text)!important;
 }
 html[data-debt-theme=ivory][data-theme=zellige] body{
- background:linear-gradient(#f8f3ea80,#f8f3ea80),url("moroccan-ivory.webp") 0 0/420px 420px repeat!important;
+ background:linear-gradient(#f8f3ea80,#f8f3ea80),url("moroccan-ivory.webp") 0 0/300px 300px repeat!important;
  color:var(--dm-text)!important;
 }
 /* Moroccan Zellige Dark: independent selection using the accessible dark component skin. */
@@ -37,7 +37,7 @@ html[data-debt-theme=navy][data-theme=zellige-dark]{
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body{
  /* Silver Teal: dedicated high-resolution relief, gently balanced for readable headings. */
- background:linear-gradient(#0b1e215c,#0b1e215c),url("moroccan-silver-teal.webp") 0 0/420px 420px repeat!important;
+ background:linear-gradient(#0b1e215c,#0b1e215c),url("moroccan-silver-teal.webp") 0 0/300px 300px repeat!important;
  color:var(--dm-text)!important;
 }
 html[data-debt-theme=navy][data-theme=zellige-dark] body :is(.panel,.settings-card,.finance-dash-section,.ride-box,.bill-schedule-tile,.credit-tile,.planner-overview-group,.finance-dash-hero,.dash-panel,.dash-util-card,.dash-alert-panel){
