@@ -139,7 +139,7 @@ function downloadReport(group,generated,language){
 function chooseLanguage(group,generated,currentLanguage='en'){
  const current=languageKey(currentLanguage),t=reportLanguages[current];
  const allowed=()=>!document.documentElement.hasAttribute('data-app-access')||document.documentElement.dataset.appAccess==='open';
- if(!allowed()||document.getElementById('daretPdfLanguage'))return;
+ if(!allowed())return;const existing=document.getElementById('daretPdfLanguage');if(existing?.open)return;if(existing)existing.remove();
  const dialog=document.createElement('dialog');dialog.id='daretPdfLanguage';dialog.dir=current==='ar'?'rtl':'ltr';dialog.lang=current;dialog.setAttribute('aria-labelledby','daretPdfLanguageTitle');
  dialog.style.cssText='width:min(360px,calc(100vw - 32px));max-width:100%;padding:20px;border-radius:16px;box-sizing:border-box';
  const form=document.createElement('form');form.style.cssText='display:grid;gap:16px;margin:0';
@@ -149,12 +149,14 @@ function chooseLanguage(group,generated,currentLanguage='en'){
  select.value=current;
  const error=document.createElement('p');error.hidden=true;error.setAttribute('role','alert');error.style.margin='0';
  const actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end';
- const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=t.cancel;cancel.onclick=()=>dialog.close();
+ const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=t.cancel;cancel.onclick=()=>dismiss();
  const generate=document.createElement('button');generate.type='submit';generate.className='primary';generate.textContent=t.generate;
  actions.append(cancel,generate);form.append(title,select,error,actions);dialog.append(form);document.body.append(dialog);
- const lockObserver=new MutationObserver(()=>{if(!allowed()&&dialog.open)dialog.close()});lockObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
- dialog.addEventListener('close',()=>{lockObserver.disconnect();dialog.remove()},{once:true});
- form.addEventListener('submit',e=>{e.preventDefault();if(!allowed()){dialog.close();return}generate.disabled=true;try{downloadReport(group,generated,languageKey(select.value));dialog.close()}catch{error.textContent=t.error;error.hidden=false;generate.disabled=false}});
+ const cleanup=()=>{lockObserver.disconnect();dialog.remove()};
+ function dismiss(){if(dialog.open)dialog.close();cleanup()}
+ const lockObserver=new MutationObserver(()=>{if(!allowed())dismiss()});lockObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
+ dialog.addEventListener('close',cleanup,{once:true});
+ form.addEventListener('submit',e=>{e.preventDefault();if(!allowed()){dismiss();return}generate.disabled=true;try{downloadReport(group,generated,languageKey(select.value));dismiss()}catch{error.textContent=t.error;error.hidden=false;generate.disabled=false}});
  dialog.showModal();
 }
 root.daretPdf={...api,download:chooseLanguage};
