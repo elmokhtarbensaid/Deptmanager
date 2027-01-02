@@ -22,6 +22,7 @@ function saveLocal(){if(databaseBlocked)return false;try{
 function validateFinancialData(state){
  if(!state||typeof state!=='object'||!Array.isArray(state.cards))throw Error('Database must contain a cards array.');
  if(state.daretGroups!=null)window.daret?.validate(state.daretGroups);
+ if(state.daretSavings!=null)window.daret?.validateSavings(state.daretSavings);
  if(state.phoneLines!=null||(Array.isArray(state.bills)&&state.bills.some(b=>b?.phoneMonths)))window.phoneLines?.validate(state);
  for(const k of ['bills','cards','expenses','goals','incomes','oneTimeExpenses'])if(state[k]!=null&&!Array.isArray(state[k]))throw Error('Invalid '+k+' collection. Original records are protected.');
  for(const b of state.bills||[])if(!b||typeof b.name!=='string'||!Number.isFinite(Number(b.amount))||Number(b.amount)<0||!billDateValid(b.start)||!['daily','weekly','monthly','yearly','once'].includes(b.frequency))throw Error('Invalid bill record: '+(b?.name||'unnamed')+'. Original records are protected.');

@@ -105,7 +105,27 @@
   validate([copy]);return copy;
  }
  function setPayout(g,i,date){const copy=structuredClone(g);if(!copy.rounds[i])fail('Invalid payout.');copy.rounds[i].payout=date;delete copy.orderLocked;validate([copy]);return copy;}
- const api={validate,create,dueDate,positionLabel,round,summary,setPayment,setPayout,advanceCount,setAdvance,shuffle,priorityOrder,spinInfo,spinOrder,hasActivity,orderLocked,cycleComplete,nextCycle,currencies,limit};
+ function validateSavings(value){
+  if(!value||!Array.isArray(value.plans)||!Array.isArray(value.entries)||value.plans.length>100||value.entries.length>6000)fail('Invalid private Daret savings records.');
+  if(!unique(value.plans.map(p=>p?.id))||!value.plans.every(p=>p&&idOK(p.id)&&Array.isArray(p.members)&&p.members.length<=limit&&unique(p.members)&&p.members.every(idOK)))fail('Invalid savings contributors.');
+  if(!unique(value.entries.map(e=>e?.cycle+'|'+e?.member)))fail('Duplicate savings payout.');
+  for(const e of value.entries){
+   if(!e||![e.plan,e.cycle,e.member].every(idOK)||!textOK(e.name)||!textOK(e.groupName)||!currencies.includes(e.currency)||!Number.isSafeInteger(e.pot)||e.pot<=0||e.pot>limit*100000000||!dateOK(e.payout)||!dateOK(e.date)||e.date<e.payout||!Array.isArray(e.spending)||e.spending.length>100)fail('Invalid savings payout.');
+   if(!unique(e.spending.map(s=>s?.id))||!e.spending.every(s=>s&&idOK(s.id)&&dateOK(s.date)&&s.date>=e.payout&&Number.isSafeInteger(s.amount)&&s.amount>0&&s.amount<=e.pot&&typeof s.comment==='string'&&s.comment.length<=500)||e.spending.reduce((n,s)=>n+s.amount,0)>e.pot)fail('Spending cannot exceed the payout. Check amounts and dates.');
+  }
+  return value;
+ }
+ const savingsSpent=e=>e.spending.reduce((n,s)=>n+s.amount,0);
+ function savingsSource(e,groups){
+  const g=groups.find(g=>g.id===e.cycle),i=g?.order.indexOf(e.member);
+  return !!(g&&i>=0&&g.rounds[i].payout===e.payout&&g.amount*g.members.length===e.pot&&g.currency===e.currency);
+ }
+ function savingsTotals(entries,groups){
+  const totals={};
+  for(const e of entries){if(!savingsSource(e,groups))continue;const t=totals[e.currency]??={saved:0,spent:0,received:0,people:Object.create(null)};const spent=savingsSpent(e),saved=e.pot-spent; t.saved+=saved;t.spent+=spent;t.received+=e.pot;const person=t.people[e.member]??={name:e.name,saved:0};person.saved+=saved;}
+  return totals;
+ }
+ const api={validateSavings,savingsSpent,savingsSource,savingsTotals,validate,create,dueDate,positionLabel,round,summary,setPayment,setPayout,advanceCount,setAdvance,shuffle,priorityOrder,spinInfo,spinOrder,hasActivity,orderLocked,cycleComplete,nextCycle,currencies,limit};
  if(typeof module==='object'&&module.exports){module.exports=api;return}
  root.daret=api;
  const q=s=>document.querySelector(s),host=q('#daretApp'),dialog=q('#daretEditor');
@@ -130,6 +150,69 @@
   renderDaret();
  }
  function update(g,next){if(!editable(g)||!groups().includes(g))fail('The group changed or is disconnected. Reopen the editor.');if(root.daretShare?.status(g.id))return root.daretShare.write(g,next);return persist(localGroups().map(x=>x===g?next:x))}
+ const emptySavings=()=>({plans:[],entries:[]});
+ const privateSavings=()=>data.daretSavings||emptySavings();
+ function savingsPlan(g,all=groups()){
+  const seen=new Set();while(g.previousCycleId&&!seen.has(g.id)){seen.add(g.id);const parent=all.find(x=>x.id===g.previousCycleId);if(!parent)return g.previousCycleId;g=parent}return g.id;
+ }
+ const savingsMoney=(currency,n)=>new Intl.NumberFormat('en-US',{style:'currency',currency}).format(n/100);
+ function savingsContext(g){
+  const all=groups(),plan=savingsPlan(g,all),cycles=all.filter(x=>savingsPlan(x,all)===plan),ledger=privateSavings(),config=ledger.plans.find(x=>x.id===plan);
+  const members=config?.members|| (g.mine?[g.mine]:[]),entries=ledger.entries.filter(x=>x.plan===plan);
+  return {all,plan,cycles,ledger,members,entries};
+ }
+ function saveSavings(next){
+  if(document.documentElement.dataset.appAccess!=='open'||!databaseReady||databaseBlocked)fail('Unlock the app and wait for your private records.');
+  validateSavings(next);const old=data.daretSavings;data.daretSavings=next;let ok=false;try{ok=autoSaveDatabase()}catch{}
+  if(!ok){if(old===undefined)delete data.daretSavings;else data.daretSavings=old;fail('Could not save. Original savings records preserved.')}
+  renderDaret();
+ }
+ function savingsMarkup(g){
+  const {all,cycles,members,entries}=savingsContext(g),totals=savingsTotals(entries,all),open=host.querySelector('#daretSavings')?.open;
+  for(const c of new Set(cycles.map(x=>x.currency))){const t=totals[c]??={saved:0,spent:0,received:0,people:Object.create(null)};for(const id of members){const m=cycles.filter(x=>x.currency===c).flatMap(x=>x.members).find(x=>x.id===id);if(m)t.people[id]??={name:m.name,saved:0}}}
+  const balance=Object.entries(totals).map(([c,t])=>savingsMoney(c,t.saved)).join(' · ')||savingsMoney(g.currency,0);
+  const metric=(label,n,c)=>'<div class="daret-metric"><small>'+esc(label)+'</small><strong>'+esc(savingsMoney(c,n))+'</strong></div>';
+  const cards=Object.entries(totals).map(([c,t])=>'<div class="daret-group-stats">'+metric('Saved',t.saved,c)+metric('Payouts',t.received,c)+metric('Spent',t.spent,c)+'</div><div class="daret-saving-people">'+Object.entries(t.people).map(([id,p])=>'<div><span>'+esc(cycles.flatMap(x=>x.members).find(m=>m.id===id)?.name||p.name)+'</span><strong>'+esc(savingsMoney(c,p.saved))+'</strong></div>').join('')+'</div>').join('');
+  const available=cycles.flatMap(c=>c.order.map((id,i)=>({c,id,i}))).filter(({c,id})=>members.includes(id)&&!entries.some(e=>e.cycle===c.id&&e.member===id)).map(({c,id,i})=>{
+   const p=c.members.find(m=>m.id===id),paid=c.rounds[i].payout;
+   return '<div class="daret-saving-line"><div><strong>'+esc(p.name)+'</strong><small>'+esc(dateMonth(dueDate(c.start,i))+' · '+savingsMoney(c.currency,c.amount*c.members.length))+'</small><small>'+esc(paid?'Received '+dateText(paid):'Payout pending')+'</small></div>'+(paid?'<button class="secondary" type="button" data-act="savings-record" data-cycle="'+esc(c.id)+'" data-id="'+esc(id)+'">Record savings</button>':'<small>Pending</small>')+'</div>';
+  }).join('');
+  const history=entries.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.payout.localeCompare(a.payout)).map(e=>{
+   const active=savingsSource(e,all),c=all.find(x=>x.id===e.cycle),i=c?.order.indexOf(e.member),canEdit=c&&i>=0&&c.rounds[i].payout;
+   const spent=savingsSpent(e);
+   return '<div class="daret-saving-history"><div class="daret-saving-line"><div><strong>'+esc(e.name)+'</strong><small>'+esc(dateText(e.date)+' · Payout '+dateText(e.payout))+'</small><small>'+esc(savingsMoney(e.currency,e.pot)+' received · '+savingsMoney(e.currency,spent)+' spent')+'</small>'+(active?'':'<small class="daret-status overdue">Payout changed or unavailable — excluded from savings</small>')+'</div><div class="daret-saving-right"><strong>'+esc(savingsMoney(e.currency,e.pot-spent))+'</strong><button class="secondary" type="button" data-act="'+(canEdit?'savings-record':'savings-review')+'" data-cycle="'+esc(e.cycle)+'" data-id="'+esc(e.member)+'">'+(canEdit?'Edit':'Review')+'</button></div></div>'+ (e.spending.length?'<div class="daret-spend-history">'+e.spending.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>'<div><span>'+esc(dateText(x.date)+(x.comment?' · '+x.comment:''))+'</span><strong>'+esc(savingsMoney(e.currency,x.amount))+'</strong></div>').join('')+'</div>':'')+'</div>';
+  }).join('');
+  const names=members.map(id=>cycles.flatMap(x=>x.members).find(m=>m.id===id)?.name).filter(Boolean);
+  return '<details class="daret-fold" id="daretSavings" '+(open?'open':'')+'><summary><strong>Saved money</strong><span>'+esc(balance)+'</span></summary><div class="daret-fold-body"><div class="daret-saving-line"><div><small>Private · only in your finance app</small><strong>'+esc(names.join(' · ')||'Choose contributors')+'</strong></div><button class="secondary" type="button" data-act="savings-people">Contributors</button></div>'+ (cards||'<small>No payout savings recorded yet.</small>')+(available?'<h4>Payouts to track</h4>'+available:'')+'<h4>Savings history</h4>'+(history||'<small>No savings history yet.</small>')+'</div></details>';
+ }
+ function savingsPeople(g){
+  const ctx=savingsContext(g),members=[...new Map(ctx.cycles.flatMap(x=>x.members).map(m=>[m.id,m])).values()];
+  openEditor('Savings contributors','<p class="daret-muted">Select the participants whose own payouts will contribute to your combined savings. Past records are kept.</p><div class="daret-savings-choices">'+members.map(m=>'<label><input type="checkbox" name="saver" value="'+esc(m.id)+'" '+(ctx.members.includes(m.id)?'checked':'')+'><span>'+esc(m.name)+'</span></label>').join('')+'</div>',f=>{
+   const ids=f.getAll('saver');if(!ids.every(id=>members.some(m=>m.id===id)))fail('Invalid participant.');
+   const current=privateSavings();saveSavings({...current,plans:[...current.plans.filter(p=>p.id!==ctx.plan),{id:ctx.plan,members:ids}]});
+  });
+ }
+ function savingsEditor(g,cycle,id,review=false){
+  const ctx=savingsContext(g),old=ctx.entries.find(e=>e.cycle===cycle&&e.member===id),c=ctx.cycles.find(x=>x.id===cycle),i=c?.order.indexOf(id);
+  const remove=old?()=>{if(!confirm('Remove this private savings record and its spending history? The Daret payout itself is not changed.'))fail('Removal canceled.');const current=privateSavings();saveSavings({...current,entries:current.entries.filter(e=>!(e.cycle===cycle&&e.member===id))})}:null;
+  if(review){if(!old)return;openEditor('Review savings · '+old.name,'<p>The linked payout is not currently confirmed. This record stays in your history but is not included in savings. Restore the payout or remove this private record.</p><p>'+esc(savingsMoney(old.currency,old.pot-savingsSpent(old)))+'</p>',()=>{},remove);return}
+  if(!c||i<0||!c.rounds[i].payout||(!old&&!ctx.members.includes(id))||!editable(c))return alert('Wait for this payout to be recorded and synchronized.');
+  const payout=c.rounds[i].payout,pot=c.amount*c.members.length,name=c.members.find(m=>m.id===id).name,currency=c.currency;
+  const amountField=x=>'<label>Amount ('+esc(currency)+')<input name="spendAmount" type="number" min=".01" max="'+pot/100+'" step=".01" required inputmode="decimal" value="'+(x?x.amount/100:'')+'"></label>';
+  openEditor('Payout savings · '+name,'<div class="daret-saving-preview"><small>Received '+esc(dateText(payout))+'</small><strong>'+esc(savingsMoney(currency,pot))+'</strong></div><label>Date saved<input type="date" name="savedDate" min="'+esc(payout)+'" max="'+today()+'" required value="'+esc(old&&old.date>=payout?old.date:payout)+'"></label><h4>Spending</h4><div id="daretSpendingRows"></div><button type="button" class="secondary" id="daretAddSpending">+ Add spending</button><div class="daret-advance-total" id="daretSavingsPreview"></div><small class="daret-muted">The unspent amount is credited to '+esc(name)+' in combined savings.</small>',f=>{
+   const latest=groups().find(x=>x.id===cycle),j=latest?.order.indexOf(id);
+   if(!latest||j<0||latest.rounds[j].payout!==payout||latest.currency!==currency||latest.amount*latest.members.length!==pot||!editable(latest))fail('The payout changed. Reopen the editor.');
+   const rows=[...dialog.querySelectorAll('[data-spend-row]')],spending=rows.map(row=>({id:row.dataset.spendRow,amount:Math.round(Number(row.querySelector('[name=spendAmount]').value)*100),date:row.querySelector('[name=spendDate]').value,comment:row.querySelector('[name=spendComment]').value.trim()}));
+   if(f.get('savedDate')>today()||spending.some(s=>s.date>today()))fail('Use actual dates, not future dates.');
+   const current=privateSavings(),entry={plan:ctx.plan,cycle,member:id,name,groupName:c.name,currency,pot,payout,date:f.get('savedDate'),spending};
+   saveSavings({...current,entries:[...current.entries.filter(e=>!(e.cycle===cycle&&e.member===id)),entry]});
+  },remove);
+  const list=dialog.querySelector('#daretSpendingRows'),preview=dialog.querySelector('#daretSavingsPreview');
+  const refresh=()=>{const spent=[...list.querySelectorAll('[name=spendAmount]')].reduce((n,x)=>n+Math.round((Number(x.value)||0)*100),0);preview.textContent=spent>pot?'Spending exceeds the payout.':'Saved by '+name+': '+savingsMoney(currency,pot-spent);preview.classList.toggle('overdue',spent>pot)};
+  const add=x=>{const row=document.createElement('div');row.className='daret-spending-row';row.dataset.spendRow=x?.id||uid('daret-spend');row.innerHTML='<div class="daret-spending-fields">'+amountField(x)+'<label>Spent on<input name="spendDate" type="date" required min="'+esc(payout)+'" max="'+today()+'" value="'+esc(x?.date||today())+'"></label><button type="button" class="secondary" aria-label="Remove spending">×</button></div><label>Comment<textarea name="spendComment" maxlength="500" rows="2" placeholder="Where did the money go?">'+esc(x?.comment||'')+'</textarea></label>';row.querySelector('button').onclick=()=>{row.remove();refresh()};list.append(row);refresh()};
+  list.addEventListener('input',refresh);dialog.querySelector('#daretAddSpending').onclick=()=>{if(list.children.length<100)add(null)};
+  for(const x of old?.spending||[])add(x);refresh();
+ }
  function renderDaret(){
   if(owner!==data){owner=data;selected=null;pendingCycle=null;roundIndex=0;if(dialog.open)dialog.close()}
   if(pendingCycle&&groups().some(x=>x.id===pendingCycle)){selected=pendingCycle;pendingCycle=null;roundIndex=currentRound(groups().find(x=>x.id===selected))}
@@ -159,7 +242,7 @@
   const cycleButton=following&&cycleComplete(g)?'<button type="button" class="secondary daret-spin" data-act="next-cycle">Next cycle ›</button>':cycleComplete(g)?'<button type="button" class="primary daret-spin" data-act="new-cycle">+ New cycle</button>':'<button type="button" class="secondary daret-spin" data-act="spin" aria-label="'+esc(spinReason)+'" title="'+esc(spinReason)+'" '+(spinDisabled?'disabled':'')+'><span aria-hidden="true">↻</span> '+esc(spinText)+'</button>';
   const monthly='<section class="daret-card daret-monthly"><div class="daret-section-head"><h3>Payment tracker</h3><div class="daret-round-controls"><label><span class="daret-sr">Month and payout recipient</span><select id="daretRound">'+months+'</select></label>'+cycleButton+'</div>'+reservedSummary+'</div><div class="daret-tracker" role="table" aria-label="Monthly contributions and payouts"><div class="daret-tracker-row daret-tracker-heading" role="row"><span role="columnheader">Participant</span><span role="columnheader">Contribution</span><span role="columnheader">Payout</span></div>'+members+'</div><div class="daret-group-stats daret-month-stats">'+metric('Collected',fmt(g,r.collected),r.paid+' / '+g.members.length+' paid')+metric('Outstanding',fmt(g,r.pot-r.collected),'Due '+dateText(r.due))+'</div><div class="daret-progress" role="progressbar" aria-label="Monthly contributions collected" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(Math.min(100,r.collected/r.pot*100))+'"><span style="width:'+Math.min(100,r.collected/r.pot*100)+'%"></span></div></section>';
   const share=root.daretShare?.status(g.id);const shareBar=root.daretShare?'<div class="daret-sharebar"><small>'+(!share?(g.sharedDaret?'Shared · reconnect to edit':'Private plan'):share.ready?(share.enabled?'Shared · live sync':'Sharing paused'): 'Shared · connecting…')+'</small><button type="button" class="secondary" data-act="share">Share plan</button></div>':'';
-  host.innerHTML=groupBar+shareBar+groupStats+personal+monthly;
+  host.innerHTML=groupBar+shareBar+groupStats+personal+savingsMarkup(g)+monthly;
  }
  function openEditor(title,markup,onSave,onRemove){
   const form=dialog.querySelector('form'),expected=data;
@@ -192,7 +275,7 @@
    const next=previous?nextCycle(previous,settings):create(settings);
    if(mode!=='manual'&&!sameReservations&&!confirm(mode==='priority'?'Save '+reservations.length+' reserved position(s) and randomly assign the remaining participants?':'Save this random payout order? The result will be shown in the schedule.'))fail('Draw not saved.');
    selected=next.id;roundIndex=currentRound(next);if(g)return update(g,next);if(previous&&root.daretShare?.status(previous.id)){pendingCycle=next.id;return root.daretShare.related(previous,next,true).catch(err=>{pendingCycle=null;throw err})}return persist([...localGroups(),next]);
-  },g&&!locked&&!successor(g)&&!root.daretShare?.status(g.id)?()=>{if(!confirm('Delete this empty Daret group?'))fail('Deletion canceled.');return persist(localGroups().filter(x=>x!==g))}:null);
+  },g&&!locked&&!successor(g)&&!root.daretShare?.status(g.id)&&!privateSavings().entries.some(e=>e.cycle===g.id)?()=>{if(!confirm('Delete this empty Daret group?'))fail('Deletion canceled.');return persist(localGroups().filter(x=>x!==g))}:null);
   if(!locked){
    const names=dialog.querySelector('[name=members]'),start=dialog.querySelector('[name=start]'),mode=dialog.querySelector('[name=order]'),panel=dialog.querySelector('.daret-reservations'),list=panel.querySelector('.daret-reservation-list'),add=panel.querySelector('[data-reserve-add]');
    const options=()=>[...new Set(parseNames(names.value))].slice(0,limit);
@@ -257,7 +340,7 @@
   const state=root.daretShare.status(g.id);if(state?.ready)show(state.token,state.enabled);else{detail.replaceChildren();const note=document.createElement('p');note.textContent=state?'Connecting to shared plan…':'Share only this Daret plan, not your other financial records.';detail.append(note);if(!state&&!g.sharedDaret)detail.append(btn('Create Plan ID',async()=>{if(!confirm('Give anyone with this private Plan ID full management access to this Daret group and its subsequent cycles?'))return;const id=await root.daretShare.createShare(g);const backup=localGroups().find(x=>x.id===g.id);if(backup&&!backup.sharedDaret){try{persist(localGroups().map(x=>x===backup?{...x,sharedDaret:true}:x))}catch{message.textContent='Plan shared; local backup marker could not be saved.'}}show(id,true)},true))}
   if(!box.open)box.showModal();
  }
- host.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const g=groups().find(x=>x.id===selected);if(b.dataset.act==='share'&&g){shareEditor(g);return}if(!editable(b.dataset.act==='new'?null:g))return alert('Unlock the app and wait for Daret to connect.');if(b.dataset.act==='new')groupEditor(null);else if(g){if(b.dataset.act==='export'){try{if(!root.daretPdf||!root.financeStatements)fail('PDF export is not ready. Reload the app.');root.daretPdf.download(g,today())}catch(err){alert('Could not export Daret PDF: '+err.message)}}if(b.dataset.act==='spin'){try{const draw=spinInfo(g);if(!draw.canSpin||successor(g))fail('This payout order cannot be redrawn.');const question=draw.fixed.length?'These reserved positions will stay fixed:\n'+draw.fixed.map(x=>'#'+x.position+' '+x.name).join('\n')+'\n\nSpin the '+draw.free.length+' remaining positions?':'No reserved positions are saved. Randomly rearrange all '+draw.free.length+' participants?';if(confirm(question))await update(g,spinOrder(g))}catch(err){alert(err.message)}}if(b.dataset.act==='new-cycle'){if(cycleComplete(g)&&!successor(g))groupEditor(null,g);else alert('Finish the cycle or open its existing successor.')}if(b.dataset.act==='next-cycle'){const next=successor(g);if(next){selected=next.id;roundIndex=currentRound(next);renderDaret()}}if(b.dataset.act==='edit')groupEditor(g);if(b.dataset.act==='pay')paymentEditor(g,b.dataset.id);if(b.dataset.act==='payout')payoutEditor(g);}});
+ host.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const g=groups().find(x=>x.id===selected);if(b.dataset.act==='share'&&g){shareEditor(g);return}if(g&&b.dataset.act.startsWith('savings-')){if(!editable())return alert('Unlock the app and wait for your private records.');if(b.dataset.act==='savings-people')savingsPeople(g);else savingsEditor(g,b.dataset.cycle,b.dataset.id,b.dataset.act==='savings-review');return}if(!editable(b.dataset.act==='new'?null:g))return alert('Unlock the app and wait for Daret to connect.');if(b.dataset.act==='new')groupEditor(null);else if(g){if(b.dataset.act==='export'){try{if(!root.daretPdf||!root.financeStatements)fail('PDF export is not ready. Reload the app.');root.daretPdf.download(g,today())}catch(err){alert('Could not export Daret PDF: '+err.message)}}if(b.dataset.act==='spin'){try{const draw=spinInfo(g);if(!draw.canSpin||successor(g))fail('This payout order cannot be redrawn.');const question=draw.fixed.length?'These reserved positions will stay fixed:\n'+draw.fixed.map(x=>'#'+x.position+' '+x.name).join('\n')+'\n\nSpin the '+draw.free.length+' remaining positions?':'No reserved positions are saved. Randomly rearrange all '+draw.free.length+' participants?';if(confirm(question))await update(g,spinOrder(g))}catch(err){alert(err.message)}}if(b.dataset.act==='new-cycle'){if(cycleComplete(g)&&!successor(g))groupEditor(null,g);else alert('Finish the cycle or open its existing successor.')}if(b.dataset.act==='next-cycle'){const next=successor(g);if(next){selected=next.id;roundIndex=currentRound(next);renderDaret()}}if(b.dataset.act==='edit')groupEditor(g);if(b.dataset.act==='pay')paymentEditor(g,b.dataset.id);if(b.dataset.act==='payout')payoutEditor(g);}});
  host.addEventListener('change',async e=>{const g=groups().find(x=>x.id===selected);try{if(e.target.id==='daretGroup'){selected=e.target.value;roundIndex=currentRound(groups().find(x=>x.id===selected));renderDaret()}else if(e.target.id==='daretRound'){roundIndex=+e.target.value;renderDaret()}else if(e.target.id==='daretMine'&&g)await update(g,{...g,mine:e.target.value||null})}catch(err){alert(err.message);renderDaret()}});
  dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
  new MutationObserver(()=>{if(document.documentElement.dataset.appAccess!=='open'){if(dialog.open)dialog.close();const share=document.getElementById('daretShareDialog');if(share?.open)share.close()}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
