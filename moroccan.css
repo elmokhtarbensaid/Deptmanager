@@ -68,9 +68,8 @@ html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-
  padding-bottom:calc(8px + var(--zellige-nav-bottom-inset))!important;
 }
 html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body :is(#mainNav,.topbar).topbar{
- /* Uniform, non-geometric stone finish across the complete header. */
- background:linear-gradient(#063e4320,#063e4320),url("moroccan-teal-stone.webp") center/320px 320px repeat,var(--morocco-nav)!important;
- /* Paint the same continuous texture across the iOS status-bar padding. */
+ /* Match the native iOS status-bar tint without a texture seam. */
+ background:var(--morocco-nav)!important;
  background-origin:border-box!important;background-clip:border-box!important;
  color:var(--morocco-nav-ink)!important;
  border-bottom:2px solid var(--morocco-trim)!important;
