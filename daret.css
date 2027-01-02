@@ -5,7 +5,23 @@
 #daretApp .daret-head,#daretApp .daret-section-head,#daretEditor .daret-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 #daretApp .daret-head{justify-content:flex-end}
 #daretApp h3,#daretApp h4,#daretEditor h3{margin:0;color:var(--dm-text)!important;font-size:14px}
-#daretApp .daret-groupbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:5px;align-items:center}
+#daret>.panel>.daret-panel-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;flex-wrap:wrap!important;margin-bottom:8px!important}
+#daret>.panel>.daret-panel-head h2{margin:0!important;flex:0 1 auto!important}
+#daret .daret-share-status{display:inline-flex;align-items:center;gap:6px;color:var(--dm-muted)!important;font-size:12px;line-height:1.25;font-weight:500;min-width:0;margin-inline-start:auto;max-width:100%}
+#daret .daret-share-status[hidden]{display:none!important}
+#daret .daret-sync-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--dm-muted)}
+#daret .daret-share-status[data-state=live] .daret-sync-dot{background:var(--rd-gr,#4aa879)}
+#daret .daret-share-status[data-state=reconnect] .daret-sync-dot,#daret .daret-share-status[data-state=connecting] .daret-sync-dot{background:var(--dm-accent)}
+#daretApp .daret-groupbar{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;align-items:stretch}
+#daretApp .daret-group-selector{position:relative;min-width:0}
+#daretApp .daret-group-selector>.daret-action-icon{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);pointer-events:none;width:19px;height:19px;color:var(--dm-muted)}
+#daretApp .daret-group-selector select{padding-inline-start:40px!important;border-radius:9px!important}
+#daretApp .daret-group-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
+#daretApp .daret-group-actions.has-share{grid-template-columns:repeat(4,minmax(0,1fr))}
+#daretApp .daret-group-actions>button{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;width:100%!important;height:64px!important;min-height:64px!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;border-radius:9px!important;padding:6px 2px!important;font-size:12px!important;font-weight:600!important;line-height:1.2!important;white-space:nowrap!important}
+#daretApp .daret-group-actions>button>.daret-action-icon{width:22px;height:22px;flex:none;display:block;color:inherit!important}
+#daretApp .daret-group-actions>button>span{color:inherit!important}
+#daretApp .daret-group-actions>button:focus-visible,#daretApp .daret-group-selector select:focus-visible{outline:2px solid var(--dm-accent)!important;outline-offset:2px}
 #daretApp label,#daretEditor label{display:grid;gap:4px;font-size:12px;color:var(--dm-muted)!important;min-width:0}
 #daretApp :is(select,input),#daretEditor :is(select,input,textarea){background:var(--dm-panel2)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;box-sizing:border-box;min-width:0;max-width:100%;width:100%;border-radius:7px;padding:6px 8px;font:inherit;min-height:34px}
 #daretEditor textarea{resize:vertical}
@@ -17,7 +33,6 @@
 #daretApp .daret-metric strong{font-size:15px;color:var(--dm-text)!important;font-variant-numeric:tabular-nums}
 #daretApp small,#daretApp .daret-muted,#daretEditor .daret-muted,#daretApp .daret-cycle{display:block;color:var(--dm-muted)!important;font-size:11px;line-height:1.3}
 #daretApp .daret-cycle{padding:0 2px}
-#daretApp .daret-sharebar{display:flex;align-items:center;justify-content:space-between;gap:6px}
 #daretShareDialog{box-sizing:border-box;width:min(460px,calc(100vw - 24px));background:var(--dm-panel)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge);border-radius:12px;padding:12px}
 #daretShareDialog h3{margin:0 0 8px;font-size:16px}
 #daretShareDialog [data-share-detail]{display:grid;gap:8px}
@@ -79,7 +94,7 @@
 #daretEditor .daret-error{color:var(--rd-rd,#b42318)!important;margin:4px 0;font-size:12px}
 #daretEditor .daret-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 #daretEditor [hidden]{display:none!important}
-@media(max-width:600px){#daret>.panel{padding:7px!important}#daretApp .daret-metric{padding:5px 6px}#daretApp button,#daretEditor button,#daretApp select,#daretEditor select,#daretEditor input,#daretApp .daret-fold>summary{min-height:44px}#daretApp .daret-person strong{font-size:12px}#daretApp .daret-groupbar{gap:4px}#daretApp .daret-cell-button{min-height:44px}}
+@media(max-width:600px){#daret>.panel{padding:7px!important}#daretApp .daret-metric{padding:5px 6px}#daretApp button,#daretEditor button,#daretApp select,#daretEditor select,#daretEditor input,#daretApp .daret-fold>summary{min-height:44px}#daretApp .daret-person strong{font-size:12px}#daretApp .daret-groupbar{gap:7px}#daretApp .daret-group-actions{gap:5px}#daretApp .daret-cell-button{min-height:44px}}
 
 /* Daret single-line form fields match on every viewport and native picker. */
 :is(#daretApp,#daretEditor,#daretShareDialog) :is(input:not([type=checkbox],[type=radio],[type=hidden]),select){
@@ -94,7 +109,7 @@
  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)!important;
  background-position:right 14px center,right 9px center!important;background-size:5px 5px!important;background-repeat:no-repeat!important
 }
-#daretApp :is(.daret-groupbar,.daret-round-controls)>button{min-height:44px!important}
+#daretApp .daret-round-controls>button{min-height:44px!important}
 }}
 
 #daretEditor .daret-reservations{container-type:inline-size}
@@ -117,6 +132,4 @@
 #daretEditor .daret-spending-fields button{width:44px!important;min-height:44px!important;height:44px!important;padding:0!important}
 #daretEditor .daret-spending-row textarea{resize:vertical;width:100%;min-height:55px}
 #daretEditor #daretSavingsPreview.overdue{color:var(--rd-rd,#b43c3c)!important}
-#daretUpdateStatus:empty{display:none}
-#daretUpdateStatus{font-size:12px;color:var(--dm-muted);padding:3px 0}
 @media(max-width:380px){#daretEditor .daret-spending-fields{grid-template-columns:minmax(0,1fr) 44px}#daretEditor .daret-spending-fields label:first-child{grid-column:1/-1}}

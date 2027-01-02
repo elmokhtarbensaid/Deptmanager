@@ -213,11 +213,29 @@
   list.addEventListener('input',refresh);dialog.querySelector('#daretAddSpending').onclick=()=>{if(list.children.length<100)add(null)};
   for(const x of old?.spending||[])add(x);refresh();
  }
+ const actionIcons={
+  group:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/>',
+  settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--dm-panel2)"/><circle cx="15" cy="17" r="2.5" fill="var(--dm-panel2)"/>',
+  new:'<path d="M12 5v14M5 12h14"/>',
+  export:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 11v6m-3-3 3 3 3-3"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4M8.7 13.5l6.6 4"/>'
+ };
+ const actionIcon=type=>'<svg class="daret-action-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+actionIcons[type]+'</svg>';
+ const groupAction=(act,icon,label,description,primary=false)=>'<button type="button" class="'+(primary?'primary':'secondary')+'" data-act="'+act+'" aria-label="'+description+'">'+actionIcon(icon)+'<span>'+label+'</span></button>';
+ function updateShareStatus(g){
+  const el=q('#daretShareStatus');if(!el)return;
+  el.hidden=!g||!root.daretShare;if(el.hidden)return;
+  const share=root.daretShare.status(g.id);
+  const state=!share?(g.sharedDaret?'reconnect':'private'):!share.ready?(share.error?'reconnect':'connecting'):share.enabled?'live':'paused';
+  const statuses={reconnect:'Reconnect required',private:'Private plan',connecting:'Connecting…',live:'Live sync',paused:'Sharing paused'};
+  const label=statuses[state],text=el.querySelector('[data-share-status-text]');el.dataset.state=state;el.title=state==='live'?'Shared plan · live sync':label;if(text.textContent!==label)text.textContent=label;
+ }
  function renderDaret(){
   if(owner!==data){owner=data;selected=null;pendingCycle=null;roundIndex=0;if(dialog.open)dialog.close()}
   if(pendingCycle&&groups().some(x=>x.id===pendingCycle)){selected=pendingCycle;pendingCycle=null;roundIndex=currentRound(groups().find(x=>x.id===selected))}
   let g=groups().find(x=>x.id===selected);
   if(!g&&groups().length){g=groups()[0];selected=g.id;roundIndex=currentRound(g)}
+  updateShareStatus(g);
   if(!g){host.innerHTML='<div class="daret-head"><button type="button" class="primary" data-act="new">+ Create group</button></div><div class="daret-empty">Create a rotating savings group to track contributions and payouts.</div>';return}
   roundIndex=Math.max(0,Math.min(g.rounds.length-1,roundIndex));
   const s=summary(g),r=round(g,roundIndex),raw=g.rounds[roundIndex],mine=ownMember(g);
@@ -231,7 +249,8 @@
    return '<div class="daret-tracker-row" role="row" data-member="'+esc(id)+'"><div role="rowheader" class="daret-person"><strong>'+esc(m.name)+(id===g.mine?' <small class="daret-me">(Me)</small>':'')+'</strong><small>'+esc(dateMonth(dueDate(g.start,i)))+(draw.fixed.some(x=>x.position===i+1)?' · Reserved #'+(i+1):'')+'</small></div><div role="cell">'+contribution+'</div><div role="cell">'+payout+'</div></div>';
   }).join('');
   const months=g.order.map((id,i)=>{const x=round(g,i);return '<option value="'+i+'" '+(i===roundIndex?'selected':'')+'>'+esc(dateMonth(x.due)+' · '+x.recipient.name+(x.payout?' ✓':''))+'</option>'}).join('');
-  const groupBar='<div class="daret-groupbar"><label><span class="daret-sr">Group</span><select id="daretGroup">'+groups().map(x=>'<option value="'+esc(x.id)+'" '+(x.id===selected?'selected':'')+'>'+esc(x.name+(x.previousCycleId||successor(x)?' · '+dateMonth(x.start):''))+'</option>').join('')+'</select></label><button type="button" class="secondary" data-act="edit" aria-label="Group settings">Settings</button><button type="button" class="primary" data-act="new" aria-label="Create group">+ New</button><button type="button" class="secondary" data-act="export" aria-label="Export selected group PDF">PDF</button></div>';
+  const sharing=!!root.daretShare;
+  const groupBar='<div class="daret-groupbar"><label class="daret-group-selector"><span class="daret-sr">Group</span>'+actionIcon('group')+'<select id="daretGroup">'+groups().map(x=>'<option value="'+esc(x.id)+'" '+(x.id===selected?'selected':'')+'>'+esc(x.name+(x.previousCycleId||successor(x)?' · '+dateMonth(x.start):''))+'</option>').join('')+'</select></label><div class="daret-group-actions'+(sharing?' has-share':'')+'">'+groupAction('edit','settings','Settings','Group settings')+groupAction('new','new','New','Create group',true)+groupAction('export','export','PDF','Export selected group PDF')+(sharing?groupAction('share','share','Share','Share plan'):'')+'</div></div>';
   const groupStats='<div class="daret-group-stats">'+metric('Contribution',fmt(g,g.amount),'per person')+metric('Monthly pool',fmt(g,r.pot),g.members.length+' people')+metric('Completed',s.completed+' / '+g.members.length,'rounds')+'</div><div class="daret-cycle">'+esc(dateMonth(g.start))+' – '+esc(dateMonth(dueDate(g.start,g.members.length-1)))+'</div>';
   const personal='<details class="daret-fold" id="daretPersonal" '+(openPersonal?'open':'')+'><summary><strong>My Daret</strong><span>'+esc(mine?'Paid '+fmt(g,s.paid)+' · Received '+fmt(g,s.received):'Choose yourself')+'</span></summary><div class="daret-fold-body"><label>My participant<select id="daretMine"><option value="">Not participating</option>'+g.members.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===g.mine?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label>'+(mine?'<div class="daret-group-stats personal">'+metric('Paid',fmt(g,s.paid),'Remaining '+fmt(g,s.expected-s.paid))+metric('My payout',fmt(g,r.pot),dateMonth(dueDate(g.start,s.mineIndex)))+metric('Received',fmt(g,s.received),s.received?'Recorded':'Pending')+'</div>':'')+'</div></details>';
   const spinReason=draw.locked||successor(g)?'Payout order locked':draw.free.length<2?'At least two unreserved positions are needed':draw.fixed.length?'Redraw '+draw.free.length+' unreserved positions':'Redraw all '+draw.free.length+' positions';
@@ -241,8 +260,7 @@
   const following=successor(g);
   const cycleButton=following&&cycleComplete(g)?'<button type="button" class="secondary daret-spin" data-act="next-cycle">Next cycle ›</button>':cycleComplete(g)?'<button type="button" class="primary daret-spin" data-act="new-cycle">+ New cycle</button>':'<button type="button" class="secondary daret-spin" data-act="spin" aria-label="'+esc(spinReason)+'" title="'+esc(spinReason)+'" '+(spinDisabled?'disabled':'')+'><span aria-hidden="true">↻</span> '+esc(spinText)+'</button>';
   const monthly='<section class="daret-card daret-monthly"><div class="daret-section-head"><h3>Payment tracker</h3><div class="daret-round-controls"><label><span class="daret-sr">Month and payout recipient</span><select id="daretRound">'+months+'</select></label>'+cycleButton+'</div>'+reservedSummary+'</div><div class="daret-tracker" role="table" aria-label="Monthly contributions and payouts"><div class="daret-tracker-row daret-tracker-heading" role="row"><span role="columnheader">Participant</span><span role="columnheader">Contribution</span><span role="columnheader">Payout</span></div>'+members+'</div><div class="daret-group-stats daret-month-stats">'+metric('Collected',fmt(g,r.collected),r.paid+' / '+g.members.length+' paid')+metric('Outstanding',fmt(g,r.pot-r.collected),'Due '+dateText(r.due))+'</div><div class="daret-progress" role="progressbar" aria-label="Monthly contributions collected" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(Math.min(100,r.collected/r.pot*100))+'"><span style="width:'+Math.min(100,r.collected/r.pot*100)+'%"></span></div></section>';
-  const share=root.daretShare?.status(g.id);const shareBar=root.daretShare?'<div class="daret-sharebar"><small>'+(!share?(g.sharedDaret?'Shared · reconnect to edit':'Private plan'):share.ready?(share.enabled?'Shared · live sync':'Sharing paused'): 'Shared · connecting…')+'</small><button type="button" class="secondary" data-act="share">Share plan</button></div>':'';
-  host.innerHTML=groupBar+shareBar+groupStats+personal+savingsMarkup(g)+monthly;
+  host.innerHTML=groupBar+groupStats+personal+savingsMarkup(g)+monthly;
  }
  function openEditor(title,markup,onSave,onRemove){
   const form=dialog.querySelector('form'),expected=data;
