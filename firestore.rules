@@ -248,71 +248,12 @@ service cloud.firestore {
         return p is map && p.keys().hasOnly(['amount','date']) && p.keys().hasAll(['amount','date'])
           && p.amount is int && p.amount > 0 && p.amount <= amount && validDate(p.date);
       }
-      function sameAdvance(after,keys,entry,i) {
-        return keys.size() <= i || after[keys[i]] == entry;
-      }
-      function validAdvance(after,keys,amount) {
+      function validAdvance(after,before,keys,amount) {
         let entry = after[keys[0]];
+        // All new values must equal the valid advance entry or an already-valid
+        // existing payment value. Guest advances cannot overwrite existing keys.
         return validEntry(entry,amount) && entry.amount == amount
-          && sameAdvance(after,keys,entry,1)
-          && sameAdvance(after,keys,entry,2)
-          && sameAdvance(after,keys,entry,3)
-          && sameAdvance(after,keys,entry,4)
-          && sameAdvance(after,keys,entry,5)
-          && sameAdvance(after,keys,entry,6)
-          && sameAdvance(after,keys,entry,7)
-          && sameAdvance(after,keys,entry,8)
-          && sameAdvance(after,keys,entry,9)
-          && sameAdvance(after,keys,entry,10)
-          && sameAdvance(after,keys,entry,11)
-          && sameAdvance(after,keys,entry,12)
-          && sameAdvance(after,keys,entry,13)
-          && sameAdvance(after,keys,entry,14)
-          && sameAdvance(after,keys,entry,15)
-          && sameAdvance(after,keys,entry,16)
-          && sameAdvance(after,keys,entry,17)
-          && sameAdvance(after,keys,entry,18)
-          && sameAdvance(after,keys,entry,19)
-          && sameAdvance(after,keys,entry,20)
-          && sameAdvance(after,keys,entry,21)
-          && sameAdvance(after,keys,entry,22)
-          && sameAdvance(after,keys,entry,23)
-          && sameAdvance(after,keys,entry,24)
-          && sameAdvance(after,keys,entry,25)
-          && sameAdvance(after,keys,entry,26)
-          && sameAdvance(after,keys,entry,27)
-          && sameAdvance(after,keys,entry,28)
-          && sameAdvance(after,keys,entry,29)
-          && sameAdvance(after,keys,entry,30)
-          && sameAdvance(after,keys,entry,31)
-          && sameAdvance(after,keys,entry,32)
-          && sameAdvance(after,keys,entry,33)
-          && sameAdvance(after,keys,entry,34)
-          && sameAdvance(after,keys,entry,35)
-          && sameAdvance(after,keys,entry,36)
-          && sameAdvance(after,keys,entry,37)
-          && sameAdvance(after,keys,entry,38)
-          && sameAdvance(after,keys,entry,39)
-          && sameAdvance(after,keys,entry,40)
-          && sameAdvance(after,keys,entry,41)
-          && sameAdvance(after,keys,entry,42)
-          && sameAdvance(after,keys,entry,43)
-          && sameAdvance(after,keys,entry,44)
-          && sameAdvance(after,keys,entry,45)
-          && sameAdvance(after,keys,entry,46)
-          && sameAdvance(after,keys,entry,47)
-          && sameAdvance(after,keys,entry,48)
-          && sameAdvance(after,keys,entry,49)
-          && sameAdvance(after,keys,entry,50)
-          && sameAdvance(after,keys,entry,51)
-          && sameAdvance(after,keys,entry,52)
-          && sameAdvance(after,keys,entry,53)
-          && sameAdvance(after,keys,entry,54)
-          && sameAdvance(after,keys,entry,55)
-          && sameAdvance(after,keys,entry,56)
-          && sameAdvance(after,keys,entry,57)
-          && sameAdvance(after,keys,entry,58)
-          && sameAdvance(after,keys,entry,59);
+          && after.values().hasOnly(before.values().concat([entry]));
       }
       function validContribution(d,old,c) {
         let before = old.payments.get(c.member,{});
@@ -325,7 +266,7 @@ service cloud.firestore {
           && (c.keys.size() == 1
             ? (!after.keys().hasAny([c.keys[0]]) || validEntry(after[c.keys[0]],old.meta.amount))
             : (!before.keys().hasAny(c.keys) && after.keys().hasAll(c.keys)
-              && validAdvance(after,c.keys,old.meta.amount)));
+              && validAdvance(after,before,c.keys,old.meta.amount)));
       }
       function validPayout(d,old,c) {
         let key = c.keys[0];
