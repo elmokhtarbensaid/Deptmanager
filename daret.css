@@ -38,6 +38,7 @@
 #daretApp .daret-round-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:stretch;min-width:0}
 #daretApp .daret-round-controls>label{min-width:0}
 #daretApp .daret-spin{white-space:nowrap;align-self:stretch}
+#daretApp .daret-reserved-summary{display:block;color:var(--dm-muted);overflow-wrap:anywhere;font-size:12px;line-height:1.35}
 #daretApp .daret-spin[disabled]{opacity:.5;cursor:not-allowed}
 #daretApp .daret-progress{height:4px;background:var(--dm-panel2);border-radius:8px;overflow:hidden;margin:5px 0}
 #daretApp .daret-progress span{display:block;height:100%;background:var(--dm-accent)}

@@ -52,3 +52,5 @@ details.panel[open] summary{margin-bottom:8px}
 #requests{border:1px solid var(--border);border-radius:8px;padding:7px;min-width:0}
 .muted{font-size:13px;color:var(--muted)}
 @media(max-width:480px){.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-grid label:last-child{grid-column:1/-1}}
+
+.reserved-summary{overflow-wrap:anywhere;font-size:12px;line-height:1.35}

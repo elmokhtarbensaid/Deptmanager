@@ -21,7 +21,7 @@ for(const key of ['actualContribution','actualPayout','months','invalidDate','co
 assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=389')&&sw.includes('daret-share.js?v=389')&&hosting.includes('cpSync("daret"'));
 const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
-assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v3"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v4"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
 console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
 const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
@@ -30,11 +30,11 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
 try{
  for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
  fs.copyFileSync('daret/guest.css',path.join(dir,'guest.css'));
- let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=389','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=3"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=390','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=4"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
  const test=String.raw`
  (async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
- const g=D.create({id:'plan1',name:'Family',currency:'MAD',amount:50000,start:'2025-01-05',members:[{id:'a',name:'Amina'},{id:'b',name:'Houda'},{id:'c',name:'Samir'}],mine:null,order:['a','b','c']});
+ const g=D.create({id:'plan1',name:'Family',currency:'MAD',amount:50000,start:'2025-01-05',members:[{id:'a',name:'Amina'},{id:'b',name:'Houda'},{id:'c',name:'Samir'},{id:'d',name:'Zaina'}],mine:null,order:['a','b','c','d']});
  let state={...S.encode(g),enabled:true,revision:1},listener=null;
  const snap=()=>({exists:()=>true,data:()=>state,metadata:{fromCache:false,hasPendingWrites:false}});
  fb={doc:(_db,_collection,id)=>id,onSnapshot:(_ref,_opts,cb)=>{listener=cb;cb(snap());return()=>{listener=null}},serverTimestamp:()=>1,runTransaction:async(_db,fn)=>{await fn({get:async()=>snap(),update:(_r,patch)=>{state={...state,...patch}}});listener?.(snap())}};
@@ -46,9 +46,19 @@ try{
  setLanguage('en');roundIndex=0;render();
  document.querySelector('[data-action="settings"]').click();
  assert(dialog.open&&form.elements.members.value.includes('Houda'),'group settings participants');
- form.elements.name.value='Family edited';form.elements.order.value='manual';await save();
+ form.elements.name.value='Family edited';form.elements.order.value='priority';form.elements.order.dispatchEvent(new Event('change'));
+ let row=$('reservationList').children[0];row.children[0].value='Amina';row.children[0].dispatchEvent(new Event('change'));$('addRequest').click();
+ row=$('reservationList').children[1];row.children[0].value='Samir';row.children[0].dispatchEvent(new Event('change'));row.children[1].value='3';row.children[1].dispatchEvent(new Event('change'));await save();
  assert(state.meta.name==='Family edited'&&group.name==='Family edited','guest settings sync');
- const previousOrder=group.order.join();await directSettings(D.spinOrder(group));assert(group.order.join()!==previousOrder,'guest spin');
+ assert(group.reservations.length===2&&state.meta.reservations.length===2,'reserved positions saved and synced');
+ assert(document.querySelector('.reserved-summary').textContent.includes('#1 Amina')&&document.querySelector('.reserved-summary').textContent.includes('#3 Samir'),'reserved names displayed');
+ const previousOrder=group.order.join();let question='';window.confirm=q=>{question=q;return false};
+ await $('tracker').onclick({target:document.querySelector('[data-action=spin]')});assert(group.order.join()===previousOrder,'cancel spin preserves order');
+ assert(question.includes('#1 Amina')&&question.includes('#3 Samir')&&question.includes('2 remaining'),'spin confirmation identifies fixed people and free count');
+ window.confirm=()=>true;await $('tracker').onclick({target:document.querySelector('[data-action=spin]')});
+ assert(group.order.join()!==previousOrder&&group.order[0]==='a'&&group.order[2]==='c'&&state.meta.order.join()===group.order.join(),'guest spin only free slots and sync');
+ await $('tracker').onclick({target:document.querySelector('[data-action=spin]')});assert(group.order.join()===previousOrder,'second spin with two free positions');
+ setLanguage('fr');assert(document.querySelector('.reserved-summary').textContent.includes('Réservé'));setLanguage('ar');assert(document.querySelector('.reserved-summary').textContent.includes('محجوز'));setLanguage('en');
  document.querySelector('[data-member="b"]').click();
  assert(dialog.open&&$('fields').textContent.includes('Actual contribution date'),'contribution date control');
  const checkDateLayout=()=>{
