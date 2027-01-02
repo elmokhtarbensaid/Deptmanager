@@ -1,0 +1,128 @@
+// Daret records are part of the private finance database, not actual transfers.
+(function(root){
+ 'use strict';
+ const currencies=['USD','MAD','EUR'],limit=60;
+ const fail=m=>{throw Error(m)};
+ const dateOK=s=>{if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||s.slice(0,4)<'1900'||s.slice(0,4)>'2199')return false;const d=new Date(s+'T12:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s};
+ const textOK=(x,n=80)=>typeof x==='string'&&x.trim()===x&&x.length>0&&x.length<=n;
+ const idOK=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
+ const centsOK=n=>Number.isSafeInteger(n)&&n>0&&n<=100000000;
+ const unique=a=>new Set(a).size===a.length;
+ function dueDate(start,i){
+  if(!dateOK(start)||!Number.isInteger(i)||i<0||i>=limit)fail('Invalid Daret date.');
+  const [y,m,d]=start.split('-').map(Number),month=new Date(Date.UTC(y,m-1+i,1)),last=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate();
+  month.setUTCDate(Math.min(d,last));return month.toISOString().slice(0,10);
+ }
+ function validate(groups){
+  if(!Array.isArray(groups)||groups.length>100||!unique(groups.map(g=>g?.id)))fail('Invalid Daret groups. Original records protected.');
+  for(const g of groups){
+   if(!g||!idOK(g.id)||!textOK(g.name)||!currencies.includes(g.currency)||!centsOK(g.amount)||!dateOK(g.start)||!Array.isArray(g.members)||g.members.length<2||g.members.length>limit)fail('Invalid Daret group.');
+   const ids=g.members.map(m=>m?.id);
+   if(!g.members.every(m=>m&&idOK(m.id)&&textOK(m.name))||!unique(ids)||!unique(g.members.map(m=>m.name.toLocaleLowerCase())))fail('Invalid or duplicate Daret participants.');
+   if(g.mine!==null&&!ids.includes(g.mine))fail('Invalid Daret personal participant.');
+   if(!Array.isArray(g.order)||g.order.length!==ids.length||!unique(g.order)||!g.order.every(id=>ids.includes(id)))fail('Each Daret participant must receive exactly one payout.');
+   if(!dateOK(dueDate(g.start,ids.length-1)))fail('Daret cycle exceeds the supported date range.');
+   if(!Array.isArray(g.rounds)||g.rounds.length!==ids.length)fail('Invalid Daret rounds.');
+   for(const r of g.rounds){
+    if(!r||!Array.isArray(r.payments)||!unique(r.payments.map(p=>p?.member))||!r.payments.every(p=>p&&ids.includes(p.member)&&centsOK(p.amount)&&p.amount<=g.amount&&dateOK(p.date)))fail('Invalid Daret contribution.');
+    if(r.payout!==null&&!dateOK(r.payout))fail('Invalid Daret payout date.');
+   }
+  }
+  return groups;
+ }
+ const hasActivity=g=>g.rounds.some(r=>r.payments.length||r.payout);
+ function shuffle(ids,rand=()=>{const b=new Uint32Array(1);root.crypto.getRandomValues(b);return b[0]/4294967296}){
+  const a=ids.slice();for(let i=a.length-1;i>0;i--){const n=rand();if(!(n>=0&&n<1))fail('Invalid random draw.');const j=Math.floor(n*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a;
+ }
+ function create({id,name,currency,amount,start,members,mine,order}){
+  const g={id,name,currency,amount,start,members,mine:mine||null,order,rounds:order.map(()=>({payments:[],payout:null}))};validate([g]);return g;
+ }
+ function round(g,i){
+  const r=g.rounds[i];if(!r)fail('Invalid Daret round.');
+  return {due:dueDate(g.start,i),recipient:g.members.find(m=>m.id===g.order[i]),collected:r.payments.reduce((a,p)=>a+p.amount,0),pot:g.members.length*g.amount,paid:r.payments.filter(p=>p.amount===g.amount).length,payout:r.payout};
+ }
+ function summary(g){
+  const paid=g.mine?g.rounds.reduce((n,r)=>n+(r.payments.find(p=>p.member===g.mine)?.amount||0),0):0;
+  const mineIndex=g.order.indexOf(g.mine);
+  const got=mineIndex>=0&&g.rounds[mineIndex].payout!==null;
+  return {paid,expected:g.mine?g.members.length*g.amount:0,received:got?g.members.length*g.amount:0,mineIndex,completed:g.rounds.filter(r=>r.payout&&r.payments.length===g.members.length&&r.payments.every(p=>p.amount===g.amount)).length};
+ }
+ function setPayment(g,i,member,entry){
+  const copy=structuredClone(g);const r=copy.rounds[i];if(!r||!copy.members.some(m=>m.id===member))fail('Invalid contribution.');
+  r.payments=r.payments.filter(p=>p.member!==member);if(entry)r.payments.push({member,amount:entry.amount,date:entry.date});validate([copy]);return copy;
+ }
+ function setPayout(g,i,date){const copy=structuredClone(g);if(!copy.rounds[i])fail('Invalid payout.');copy.rounds[i].payout=date;validate([copy]);return copy;}
+ const api={validate,create,dueDate,round,summary,setPayment,setPayout,shuffle,hasActivity,currencies,limit};
+ if(typeof module==='object'&&module.exports){module.exports=api;return}
+ root.daret=api;
+ const q=s=>document.querySelector(s),host=q('#daretApp'),dialog=q('#daretEditor');
+ if(!host||!dialog)return;
+ let selected=null,roundIndex=0,owner=null;
+ const groups=()=>data.daretGroups||[];
+ const ownMember=g=>g.members.find(m=>m.id===g.mine);
+ const fmt=(g,n)=>new Intl.NumberFormat('en-US',{style:'currency',currency:g.currency}).format(n/100);
+ const today=()=>billISO(new Date());
+ const dateText=d=>d?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z')):'—';
+ const dateMonth=d=>new Intl.DateTimeFormat('en-US',{year:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+ const amountCents=s=>{if(!/^\d+(?:\.\d{1,2})?$/.test(String(s).trim()))fail('Enter a positive amount with up to two decimal places.');const n=Math.round(Number(s)*100);if(!centsOK(n))fail('Enter a valid contribution amount.');return n};
+ const currentRound=g=>{const now=today().slice(0,7);let index=g.rounds.findIndex((r,i)=>dueDate(g.start,i).slice(0,7)===now);if(index<0)index=g.rounds.findIndex((r,i)=>!round(g,i).payout||round(g,i).collected<round(g,i).pot);return index<0?g.rounds.length-1:index};
+ const editable=()=>document.documentElement.dataset.appAccess==='open'&&typeof databaseReady!=='undefined'&&databaseReady&&!databaseBlocked;
+ function persist(next){
+  if(!editable())fail('Unlock the app and wait for records to load.');
+  validate(next);const old=data.daretGroups;data.daretGroups=next;
+  let ok=false;try{ok=autoSaveDatabase()}catch{}
+  if(!ok){if(old===undefined)delete data.daretGroups;else data.daretGroups=old;fail('Could not save. Original Daret records preserved.')}
+  renderDaret();
+ }
+ function update(g,next){if(!groups().includes(g))fail('The group changed on another device. Reopen the editor.');persist(groups().map(x=>x===g?next:x))}
+ function renderDaret(){
+  if(owner!==data){owner=data;selected=null;roundIndex=0;if(dialog.open)dialog.close()}
+  let g=groups().find(x=>x.id===selected);
+  if(!g&&groups().length){g=groups()[0];selected=g.id;roundIndex=currentRound(g)}
+  if(!g){host.innerHTML='<div class="daret-head"><button type="button" class="primary" data-act="new">+ Create group</button></div><div class="daret-empty">Create a rotating savings group to track contributions and payouts.</div>';return}
+  roundIndex=Math.max(0,Math.min(g.rounds.length-1,roundIndex));
+  const s=summary(g),r=round(g,roundIndex),raw=g.rounds[roundIndex],mine=ownMember(g);
+  const metric=(label,value,sub='')=>'<div class="daret-metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>';
+  const rows=g.members.map(m=>{const p=raw.payments.find(x=>x.member===m.id),remaining=g.amount-(p?.amount||0);return '<div class="daret-row"><div><strong>'+esc(m.name)+(m.id===g.mine?' <small>(Me)</small>':'')+'</strong><small>'+esc(p?fmt(g,p.amount)+' · '+dateText(p.date):'Not paid')+(remaining&&p?' · '+esc(fmt(g,remaining)+' remaining'):'')+'</small></div><div class="daret-row-actions"><span class="daret-status '+(!remaining?'complete':'')+'">'+(!remaining?'Paid':r.due<today()?'Overdue':p?'Partial':'Pending')+'</span><button class="secondary" type="button" data-act="pay" data-id="'+esc(m.id)+'">'+(p?'Edit':'Record')+'</button></div></div>'}).join('');
+  const schedule=g.order.map((id,i)=>{const x=round(g,i),complete=x.payout&&x.collected===x.pot;return '<button type="button" class="daret-schedule-row secondary '+(i===roundIndex?'selected':'')+'" data-act="round" data-index="'+i+'" '+(i===roundIndex?'aria-current="true"':'')+'><span><strong>'+esc(dateMonth(x.due))+'</strong><small>'+esc(x.recipient.name)+(id===g.mine?' (Me)':'')+'</small></span><span><strong>'+esc(fmt(g,x.pot))+'</strong><small>'+ (complete?'Complete':x.payout?'Payout recorded':x.paid+'/'+g.members.length+' paid')+'</small></span></button>'}).join('');
+  host.innerHTML='<div class="daret-head"><button type="button" class="primary" data-act="new">+ Create group</button></div><div class="daret-groupbar"><label>Group<select id="daretGroup">'+groups().map(x=>'<option value="'+esc(x.id)+'" '+(x.id===selected?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label><button type="button" class="secondary" data-act="edit">Group settings</button></div><div class="daret-metrics">'+metric('Monthly contribution',fmt(g,g.amount))+metric('Monthly pool',fmt(g,r.pot),g.members.length+' participants')+metric('Completed rounds',s.completed+' / '+g.members.length)+metric('Cycle',dateMonth(g.start), 'Ends '+dateMonth(dueDate(g.start,g.members.length-1)))+'</div><section class="daret-card"><div class="daret-section-head"><h3>My Daret</h3><label>My participant<select id="daretMine"><option value="">Not participating</option>'+g.members.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===g.mine?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label></div>'+(mine?'<div class="daret-metrics personal">'+metric('My contributions',fmt(g,s.paid),'Remaining '+fmt(g,s.expected-s.paid))+metric('My payout',fmt(g,r.pot),dateMonth(dueDate(g.start,s.mineIndex)))+metric('Received',fmt(g,s.received),s.received?'Payout recorded':'Not received yet')+'</div>':'<p class="daret-muted">Select yourself from the participants to track your personal totals.</p>')+'</section><section class="daret-card"><div class="daret-section-head"><h3>Monthly round</h3><label>Month<select id="daretRound">'+g.rounds.map((x,i)=>'<option value="'+i+'" '+(i===roundIndex?'selected':'')+'>'+esc(dateMonth(dueDate(g.start,i)))+'</option>').join('')+'</select></label></div><div class="daret-metrics">'+metric('Recipient',r.recipient.name,'Due '+dateText(r.due))+metric('Collected',fmt(g,r.collected),r.paid+' / '+g.members.length+' fully paid')+metric('Outstanding',fmt(g,r.pot-r.collected))+metric('Payout',r.payout?'Recorded':'Pending',r.payout?dateText(r.payout):fmt(g,r.pot))+'</div><div class="daret-progress"><span style="width:'+Math.min(100,r.collected/r.pot*100)+'%"></span></div><h4>Contributions</h4><div>'+rows+'</div><div class="daret-payout"><div><strong>'+esc(r.recipient.name)+'</strong><small>'+esc(fmt(g,r.pot))+' · '+(r.payout?'Payout on '+esc(dateText(r.payout)):'Payout not recorded')+'</small></div><button type="button" class="primary" data-act="payout">'+(r.payout?'Edit payout':'Record payout')+'</button></div></section><section class="daret-card"><h3>Payout order & history</h3><div class="daret-schedule">'+schedule+'</div></section>';
+ }
+ function openEditor(title,markup,onSave,onRemove){
+  const form=dialog.querySelector('form'),expected=data;
+  dialog.querySelector('h3').textContent=title;dialog.querySelector('.daret-fields').innerHTML=markup;
+  const error=dialog.querySelector('.daret-error'),remove=dialog.querySelector('[data-remove]');error.textContent='';remove.hidden=!onRemove;
+  form.onsubmit=e=>{e.preventDefault();try{if(data!==expected)fail('Records changed. Close and reopen this editor.');onSave(new FormData(form),form);dialog.close()}catch(err){error.textContent=err.message}};
+  remove.onclick=()=>{try{if(data!==expected)fail('Records changed. Reopen this editor.');onRemove();dialog.close()}catch(err){error.textContent=err.message}};
+  dialog.showModal();
+ }
+ function groupEditor(g){
+  const locked=g&&hasActivity(g);
+  const original=g?g.order.map(id=>g.members.find(m=>m.id===id).name).join('\n'):'';
+  openEditor(g?'Group settings':'Create Daret group','<label>Group name<input name="name" maxlength="80" required value="'+esc(g?.name||'')+'"></label>'+(locked?'<p class="daret-muted">Contributions or payouts have been recorded. The amount, cycle and payout order are locked to preserve history.</p>':'<div class="daret-fields-grid"><label>Contribution per person<input name="amount" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" required value="'+(g?g.amount/100:'')+'"></label><label>Currency<select name="currency">'+currencies.map(c=>'<option '+(g?.currency===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label>First contribution date<input name="start" type="date" required value="'+esc(g?.start||today())+'"></label></div><label>Participants (one name per line, in agreed payout order)<textarea name="members" required rows="5" placeholder="Enter each participant’s name">'+esc(original)+'</textarea></label><label>Payout order<select name="order"><option value="manual">Use names in the order entered</option><option value="lottery" '+(!g?'selected':'')+'>Random draw</option></select></label><p class="daret-muted">Each participant receives one monthly pool and contributes in every round, including their own payout month.</p>'),(f)=>{
+   const name=String(f.get('name')).trim();
+   if(locked){update(g,{...g,name});return}
+   const names=String(f.get('members')).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+   if(names.length<2||names.length>limit)fail('Enter 2–60 participants.');
+   if(!unique(names.map(n=>n.toLocaleLowerCase())))fail('Participant names must be unique.');
+   const members=names.map(n=>({id:g?.members.find(m=>m.name.toLocaleLowerCase()===n.toLocaleLowerCase())?.id||uid('daret-member'),name:n}));
+   const ids=members.map(m=>m.id),order=f.get('order')==='lottery'?shuffle(ids):ids;
+   const next=create({id:g?.id||uid('daret'),name,currency:f.get('currency'),amount:amountCents(f.get('amount')),start:f.get('start'),members,mine:ids.includes(g?.mine)?g.mine:null,order});
+   if(f.get('order')==='lottery'&&!confirm('Save this random payout order? The result will be shown in the schedule.'))fail('Draw not saved.');
+   selected=next.id;roundIndex=currentRound(next);if(g)update(g,next);else persist([...groups(),next]);
+  },g&&!locked?()=>{if(!confirm('Delete this empty Daret group?'))fail('Deletion canceled.');persist(groups().filter(x=>x!==g))}:null);
+ }
+ function paymentEditor(g,member){
+  const i=roundIndex,m=g.members.find(m=>m.id===member),p=g.rounds[i].payments.find(x=>x.member===member);
+  if(!m)return;
+  openEditor('Contribution · '+m.name,'<label>Total received for this month ('+esc(g.currency)+')<input name="amount" type="number" inputmode="decimal" min="0.01" max="'+g.amount/100+'" step="0.01" required value="'+(p?p.amount/100:g.amount/100)+'"></label><label>Payment date<input name="date" type="date" required value="'+esc(p?.date||today())+'"></label><p class="daret-muted">Record the total received so far for this participant, up to '+esc(fmt(g,g.amount))+'.</p>',f=>{if(f.get('date')>today())fail('An actual contribution cannot have a future date.');update(g,setPayment(g,i,member,{amount:amountCents(f.get('amount')),date:f.get('date')}))},p?()=>{if(!confirm('Remove this contribution record?'))fail('Removal canceled.');update(g,setPayment(g,i,member,null))}:null);
+ }
+ function payoutEditor(g){
+  const i=roundIndex,r=round(g,i),p=g.rounds[i].payout;
+  openEditor('Payout · '+r.recipient.name,'<p>Full monthly pool: <strong>'+esc(fmt(g,r.pot))+'</strong></p><label>Actual payout date<input name="date" type="date" required value="'+esc(p||today())+'"></label>'+(r.collected<r.pot?'<p class="daret-muted">Some contributions are outstanding. Only confirm if the full pool was actually paid.</p>':''),f=>{if(f.get('date')>today())fail('An actual payout cannot have a future date.');if(r.collected<r.pot&&!confirm('Confirm the full payout despite outstanding contributions?'))fail('Payout not recorded.');update(g,setPayout(g,i,f.get('date')))},p?()=>{if(!confirm('Undo this payout record?'))fail('Undo canceled.');update(g,setPayout(g,i,null))}:null);
+ }
+ host.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const g=groups().find(x=>x.id===selected);if(!editable())return alert('Unlock the app and wait for records to load.');if(b.dataset.act==='new')groupEditor(null);else if(g){if(b.dataset.act==='edit')groupEditor(g);if(b.dataset.act==='pay')paymentEditor(g,b.dataset.id);if(b.dataset.act==='payout')payoutEditor(g);if(b.dataset.act==='round'){roundIndex=+b.dataset.index;renderDaret()}}});
+ host.addEventListener('change',e=>{const g=groups().find(x=>x.id===selected);try{if(e.target.id==='daretGroup'){selected=e.target.value;roundIndex=currentRound(groups().find(x=>x.id===selected));renderDaret()}else if(e.target.id==='daretRound'){roundIndex=+e.target.value;renderDaret()}else if(e.target.id==='daretMine'&&g)update(g,{...g,mine:e.target.value||null})}catch(err){alert(err.message);renderDaret()}});
+ dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
+ new MutationObserver(()=>{if(document.documentElement.dataset.appAccess!=='open'&&dialog.open)dialog.close()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
+ root.renderDaret=renderDaret;
+})(globalThis);

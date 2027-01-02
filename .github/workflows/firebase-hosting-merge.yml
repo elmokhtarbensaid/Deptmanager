@@ -25,6 +25,8 @@ jobs:
           node --check app6.js
           node --check tax.js
           node --check service-worker.js
+          node --check daret.js
+          node tests/daret.cjs
           node tests/finance-calculations.cjs
           node tests/app-lock.cjs
           node tests/statements.cjs
