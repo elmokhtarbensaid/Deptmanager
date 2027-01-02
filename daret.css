@@ -51,6 +51,11 @@
 #daretEditor .daret-fields-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;margin:0}
 #daretEditor .daret-fields-grid>label{display:grid;grid-template-rows:minmax(0,1fr) 44px;align-items:start;min-width:0}
 #daretEditor .daret-fields-grid>label>:is(input,select){width:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;max-height:44px!important;box-sizing:border-box!important;align-self:end;font-size:16px!important;line-height:1.25!important}
+#daretEditor .daret-reservations{display:grid;gap:5px;border:1px solid var(--dm-edge);border-radius:7px;padding:7px;min-width:0}
+#daretEditor .daret-reservations-head{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:13px}
+#daretEditor .daret-reservation-list{display:grid;gap:4px;min-width:0}
+#daretEditor .daret-reservation-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(68px,.38fr) auto;gap:5px;align-items:center;min-width:0}
+#daretEditor .daret-reservation-row button{min-width:34px}
 #daretEditor .daret-advance-total{padding:7px 8px;background:var(--dm-panel2);border:1px solid var(--dm-edge);border-radius:7px;font-weight:700;color:var(--dm-text);font-size:13px}
 #daretEditor .daret-error{color:var(--rd-rd,#b42318)!important;margin:4px 0;font-size:12px}
 #daretEditor .daret-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
