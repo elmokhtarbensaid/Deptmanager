@@ -211,14 +211,20 @@ service cloud.firestore {
     match /users/{uid}/daretShares/{groupId} {
       function owner() { return request.auth != null && request.auth.uid == uid; }
       allow get, list: if owner();
-      allow create: if owner()
-        && request.resource.data.keys().hasOnly(['token','createdAt'])
+      function linkedChild(token) {
+        let child = getAfter(/databases/$(database)/documents/daretShares/$(token)).data;
+        let parent = getAfter(/databases/$(database)/documents/daretShares/$(child.parentToken)).data;
+        return child.createdAt == request.time && parent.enabled == true && parent.owner == uid
+          && token in parent.children;
+      }
+      allow create: if request.resource.data.keys().hasOnly(['token','createdAt'])
         && request.resource.data.keys().hasAll(['token','createdAt'])
         && request.resource.data.token is string
         && request.resource.data.token.matches('^[a-f0-9]{64}$')
         && request.resource.data.createdAt == request.time
         && getAfter(/databases/$(database)/documents/daretShares/$(request.resource.data.token)).data.owner == uid
-        && getAfter(/databases/$(database)/documents/daretShares/$(request.resource.data.token)).data.meta.id == groupId;
+        && getAfter(/databases/$(database)/documents/daretShares/$(request.resource.data.token)).data.meta.id == groupId
+        && (owner() || linkedChild(request.resource.data.token));
       allow update, delete: if false;
     }
     match /daretShares/{planId} {
@@ -227,7 +233,7 @@ service cloud.firestore {
       function validDate(v) { return v is string && v.matches('^(19|20|21)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
       function validShape(d) {
         let m = d.meta;
-        return d.keys().hasOnly(['owner','enabled','meta','payments','payouts','revision','change','createdAt','updatedAt'])
+        return d.keys().hasOnly(['owner','enabled','meta','payments','payouts','revision','change','createdAt','updatedAt','parentToken','children','nextToken'])
           && d.keys().hasAll(['owner','enabled','meta','payments','payouts','revision','change','createdAt','updatedAt'])
           && d.owner is string && d.enabled is bool && d.revision is int && d.revision > 0
           && d.updatedAt == request.time && d.createdAt is timestamp
@@ -237,10 +243,14 @@ service cloud.firestore {
           && m.name is string && m.name.size() > 0 && m.name.size() <= 80
           && m.currency in ['MAD','EUR','USD'] && m.amount is int && m.amount > 0 && m.amount <= 100000000
           && validDate(m.start) && m.members is list && m.members.size() >= 2 && m.members.size() <= 60
+          && (m.mine == null || m.mine in m.order)
           && m.order is list && m.order.size() == m.members.size() && m.order.toSet().size() == m.order.size()
           && m.roundKeys is list && m.roundKeys.size() == m.order.size() && m.roundKeys.toSet().size() == m.roundKeys.size()
           && d.payments is map && d.payments.keys().hasOnly(m.order)
           && d.payouts is map && d.payouts.keys().hasOnly(m.roundKeys)
+          && (!('parentToken' in d) || (d.parentToken is string && d.parentToken.matches('^[a-f0-9]{64}$')))
+          && (!('children' in d) || (d.children is list && d.children.size() <= 100 && d.children.toSet().size() == d.children.size()))
+          && (!('nextToken' in d) || (d.nextToken is string && d.nextToken in d.children))
           && d.change is map && d.change.keys().hasOnly(['kind','member','keys'])
           && d.change.keys().hasAll(['kind','member','keys']);
       }
@@ -286,16 +296,64 @@ service cloud.firestore {
           && ((c.kind == 'contribution' && c.member is string && validContribution(d,old,c))
               || (c.kind == 'payout' && validPayout(d,old,c)));
       }
+      function guestSettings() {
+        let old = resource.data;
+        let d = request.resource.data;
+        return old.enabled == true && d.change.kind == 'settings' && d.change.member == '' && d.change.keys == []
+          && d.diff(old).affectedKeys().hasOnly(['meta','revision','change','updatedAt'])
+          && d.meta.id == old.meta.id && d.meta.get('previousCycleId','') == old.meta.get('previousCycleId','')
+          && ((old.payments.size() == 0 && old.payouts.size() == 0 && !('nextToken' in old))
+              || d.meta.diff(old.meta).affectedKeys().hasOnly(['name','mine']));
+      }
+      function validChildOf(parent,child,token) {
+        return parent.enabled == true && child.owner == parent.owner && child.parentToken is string
+          && child.enabled == true && child.revision == 1 && child.createdAt == request.time
+          && child.payments.size() == 0 && child.payouts.size() == 0
+          && !('children' in child) && !('nextToken' in child)
+          && token in parent.children
+          && parent.get('nextToken','') == token
+          && child.meta.get('previousCycleId','') == parent.meta.id && child.meta.start > parent.meta.start;
+      }
+      function guestCreateChild() {
+        let child = request.resource.data;
+        let parent = getAfter(/databases/$(database)/documents/daretShares/$(child.parentToken)).data;
+        return validChildOf(parent,child,planId)
+          && getAfter(/databases/$(database)/documents/users/$(child.owner)/daretShares/$(child.meta.id)).data.token == planId;
+      }
+      function completeBlock0(old,m) { return (m.order.size() <= 0 || old.payments[m.order[0]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 1 || old.payments[m.order[1]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 2 || old.payments[m.order[2]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 3 || old.payments[m.order[3]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 4 || old.payments[m.order[4]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 5 || old.payments[m.order[5]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 6 || old.payments[m.order[6]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 7 || old.payments[m.order[7]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 8 || old.payments[m.order[8]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 9 || old.payments[m.order[9]].keys().hasAll(m.roundKeys)); }
+      function completeBlock10(old,m) { return (m.order.size() <= 10 || old.payments[m.order[10]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 11 || old.payments[m.order[11]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 12 || old.payments[m.order[12]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 13 || old.payments[m.order[13]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 14 || old.payments[m.order[14]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 15 || old.payments[m.order[15]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 16 || old.payments[m.order[16]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 17 || old.payments[m.order[17]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 18 || old.payments[m.order[18]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 19 || old.payments[m.order[19]].keys().hasAll(m.roundKeys)); }
+      function completeBlock20(old,m) { return (m.order.size() <= 20 || old.payments[m.order[20]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 21 || old.payments[m.order[21]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 22 || old.payments[m.order[22]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 23 || old.payments[m.order[23]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 24 || old.payments[m.order[24]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 25 || old.payments[m.order[25]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 26 || old.payments[m.order[26]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 27 || old.payments[m.order[27]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 28 || old.payments[m.order[28]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 29 || old.payments[m.order[29]].keys().hasAll(m.roundKeys)); }
+      function completeBlock30(old,m) { return (m.order.size() <= 30 || old.payments[m.order[30]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 31 || old.payments[m.order[31]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 32 || old.payments[m.order[32]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 33 || old.payments[m.order[33]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 34 || old.payments[m.order[34]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 35 || old.payments[m.order[35]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 36 || old.payments[m.order[36]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 37 || old.payments[m.order[37]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 38 || old.payments[m.order[38]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 39 || old.payments[m.order[39]].keys().hasAll(m.roundKeys)); }
+      function completeBlock40(old,m) { return (m.order.size() <= 40 || old.payments[m.order[40]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 41 || old.payments[m.order[41]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 42 || old.payments[m.order[42]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 43 || old.payments[m.order[43]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 44 || old.payments[m.order[44]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 45 || old.payments[m.order[45]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 46 || old.payments[m.order[46]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 47 || old.payments[m.order[47]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 48 || old.payments[m.order[48]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 49 || old.payments[m.order[49]].keys().hasAll(m.roundKeys)); }
+      function completeBlock50(old,m) { return (m.order.size() <= 50 || old.payments[m.order[50]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 51 || old.payments[m.order[51]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 52 || old.payments[m.order[52]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 53 || old.payments[m.order[53]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 54 || old.payments[m.order[54]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 55 || old.payments[m.order[55]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 56 || old.payments[m.order[56]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 57 || old.payments[m.order[57]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 58 || old.payments[m.order[58]].keys().hasAll(m.roundKeys)) && (m.order.size() <= 59 || old.payments[m.order[59]].keys().hasAll(m.roundKeys)); }
+      function completeCoverage(old) { let m = old.meta; return (m.order.size() <= 0 || completeBlock0(old,m)) && (m.order.size() <= 10 || completeBlock10(old,m)) && (m.order.size() <= 20 || completeBlock20(old,m)) && (m.order.size() <= 30 || completeBlock30(old,m)) && (m.order.size() <= 40 || completeBlock40(old,m)) && (m.order.size() <= 50 || completeBlock50(old,m)); }
+      function guestLinkChild() {
+        let old = resource.data;
+        let d = request.resource.data;
+        let token = d.change.keys[0];
+        let child = getAfter(/databases/$(database)/documents/daretShares/$(token)).data;
+        let links = old.get('children',[]);
+        return old.enabled == true && d.change.kind == 'child' && d.change.member == ''
+          && d.change.keys.size() == 1 && token is string && token.matches('^[a-f0-9]{64}$')
+          && d.diff(old).affectedKeys().hasOnly(['children','nextToken','revision','change','updatedAt'])
+          && !(token in links) && d.children == links.concat([token])
+          && child.parentToken == planId && validChildOf(d,child,token)
+          && getAfter(/databases/$(database)/documents/users/$(child.owner)/daretShares/$(child.meta.id)).data.token == token
+          && !('nextToken' in old) && d.nextToken == token
+          && old.payouts.keys().hasAll(old.meta.roundKeys)
+          && old.payments.keys().hasAll(old.meta.order) && completeCoverage(old);
+      }
       allow get: if validId() && (owner() || resource.data.enabled == true);
       allow list, delete: if false;
-      allow create: if validId() && request.auth != null && validShape(request.resource.data)
-        && request.resource.data.owner == request.auth.uid && request.resource.data.enabled == true
-        && request.resource.data.revision == 1 && request.resource.data.createdAt == request.time;
+      allow create: if validId() && validShape(request.resource.data)
+        && request.resource.data.enabled == true && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time
+        && ((request.auth != null && request.resource.data.owner == request.auth.uid) || guestCreateChild());
       allow update: if validId() && validShape(request.resource.data)
         && request.resource.data.owner == resource.data.owner
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.revision == resource.data.revision + 1
-        && (owner() || guestPayment());
+        && (owner() || guestPayment() || guestSettings() || guestLinkChild());
     }
   }
 }

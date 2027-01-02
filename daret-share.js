@@ -30,7 +30,14 @@ function decode(doc){
 }
 function mutation(before,after){
  const a=encode(before),b=encode(after);
- if(!equal(a.meta,b.meta))throw Error('Only the plan owner may change the payout order or group settings.');
+ if(!equal(a.meta,b.meta)){
+  if(before.id!==after.id||before.previousCycleId!==after.previousCycleId||!equal(a.payments,b.payments)||!equal(a.payouts,b.payouts))throw Error('Settings cannot replace payment history.');
+  if(core().hasActivity(before)){
+   const {name:oldName,mine:oldMine,...oldMeta}=a.meta,{name:newName,mine:newMine,...newMeta}=b.meta;
+   if(!equal(oldMeta,newMeta))throw Error('Payout order and group settings are locked by existing payments.');
+  }
+  return {...b,change:{kind:'settings',member:'',keys:[]}};
+ }
  const members=[...new Set([...Object.keys(a.payments),...Object.keys(b.payments)])].filter(id=>!equal(a.payments[id]||{},b.payments[id]||{}));
  const payouts=[...new Set([...Object.keys(a.payouts),...Object.keys(b.payouts)])].filter(k=>a.payouts[k]!==b.payouts[k]);
  if(members.length===1&&!payouts.length){const member=members[0],old=a.payments[member]||{},next=b.payments[member]||{},keys=[...new Set([...Object.keys(old),...Object.keys(next)])].filter(k=>!equal(old[k],next[k]));return {...b,change:{kind:'contribution',member,keys}}}
@@ -38,7 +45,24 @@ function mutation(before,after){
  if(!members.length&&!payouts.length)return null;
  throw Error('Record one participant or payout at a time.');
 }
-const api={isId,encode,decode,mutation};
+const newToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
+async function createRelated(fb,db,parentToken,expected,next,rollover){
+ const childToken=newToken(),encoded=encode(next);
+ await fb.runTransaction(db,async tx=>{
+  const parent=fb.doc(db,'daretShares',parentToken),snap=await tx.get(parent),old=snap.data();
+  if(!snap.exists()||!old.enabled||old.revision!==expected)throw Error('changed');
+  const previous=decode(old);
+  if(rollover){if(old.nextToken||next.previousCycleId!==previous.id||!core().cycleComplete(previous))throw Error('changed');core().nextCycle(previous,next)}
+  else throw Error('A new independent group requires its own Plan ID from the main app.');
+  const children=old.children||[];if(children.length>=100)throw Error('Too many related plans.');
+  const child=fb.doc(db,'daretShares',childToken),index=fb.doc(db,'users',old.owner,'daretShares',next.id);
+  tx.set(child,{owner:old.owner,enabled:true,...encoded,revision:1,change:{kind:'owner',member:'',keys:[]},createdAt:fb.serverTimestamp(),updatedAt:fb.serverTimestamp(),parentToken});
+  tx.set(index,{token:childToken,createdAt:fb.serverTimestamp()});
+  tx.update(parent,{children:[...children,childToken],...(rollover?{nextToken:childToken}:{}),revision:expected+1,change:{kind:'child',member:'',keys:[childToken]},updatedAt:fb.serverTimestamp()});
+ });
+ return childToken;
+}
+const api={isId,encode,decode,mutation,createRelated,newToken};
 if(typeof module==='object'&&module.exports){module.exports=api;return}
 root.daretShareCore=api;
 const host=document.getElementById('daretApp');if(!host)return;
@@ -103,5 +127,6 @@ async function setEnabled(id,value){
  await fb.runTransaction(db,async tx=>{const target=ref(e.token),s=await tx.get(target),d=s.data();if(!s.exists()||d.owner!==uid||d.revision!==expected)throw Error('Plan changed. Try again.');tx.update(target,{enabled:!!value,revision:expected+1,change:{kind:'owner',member:'',keys:[]},updatedAt:fb.serverTimestamp()})});
  if(stamp!==generation)throw Error('Account changed.');
 }
-root.daretShare={connect,merge,canEdit,status,createShare,write,setEnabled,available:()=>!!account&&ready&&!failed};
+async function related(g,next,rollover){const e=entries.get(g.id);if(!e?.ready||e.group!==g)throw Error('The plan changed. Reopen the editor.');return createRelated(fb,db,e.token,e.revision,next,rollover)}
+root.daretShare={connect,merge,canEdit,status,createShare,write,setEnabled,related,available:()=>!!account&&ready&&!failed};
 })(globalThis);
