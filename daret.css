@@ -71,7 +71,7 @@
 #daretEditor .daret-reservations{display:grid;gap:5px;border:1px solid var(--dm-edge);border-radius:7px;padding:7px;min-width:0}
 #daretEditor .daret-reservations-head{display:block;font-size:13px;line-height:1.35}
 #daretEditor .daret-reservation-list{display:grid;gap:4px;min-width:0}
-#daretEditor .daret-reservation-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(68px,.38fr) 44px;gap:5px;align-items:center;min-width:0}
+#daretEditor .daret-reservation-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) 44px;gap:5px;align-items:center;min-width:0}
 #daretEditor .daret-reservation-row button{min-width:44px;width:44px!important;height:44px!important;min-height:44px!important;padding:0!important}
 #daretEditor .daret-request-actions{display:flex;justify-content:flex-end}
 #daretEditor .daret-request-actions button{min-height:44px!important}
@@ -96,3 +96,6 @@
 }
 #daretApp :is(.daret-groupbar,.daret-round-controls)>button{min-height:44px!important}
 }}
+
+#daretEditor .daret-reservations{container-type:inline-size}
+@container (max-width:360px){#daretEditor .daret-reservation-row [data-reserve-member]{grid-column:1/-1}#daretEditor .daret-reservation-row [data-reserve-position]{grid-column:1/3}}

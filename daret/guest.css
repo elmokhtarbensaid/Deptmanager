@@ -78,7 +78,10 @@ html[dir=rtl] select{background-position:left 9px center,left 14px center}
 #requests{display:grid;gap:6px}
 .requests-label{font-size:14px;line-height:1.35}
 #reservationList{display:grid;gap:5px;min-width:0}
-.reservation-row{margin:0;grid-template-columns:minmax(0,1fr) minmax(64px,.55fr) 44px}
+.reservation-row{margin:0;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) 44px}
 .reservation-row button{width:44px;height:44px;min-height:44px;padding:0}
 .request-actions{display:flex;justify-content:flex-end}
 .request-actions button{max-width:100%;min-height:44px;white-space:normal}
+
+#requests{container-type:inline-size}
+@container (max-width:360px){.reservation-row select:first-child{grid-column:1/-1}.reservation-row select:nth-child(2){grid-column:1/3}}

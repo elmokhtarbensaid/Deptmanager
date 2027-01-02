@@ -13,6 +13,11 @@
   const [y,m,d]=start.split('-').map(Number),month=new Date(Date.UTC(y,m-1+i,1)),last=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate();
   month.setUTCDate(Math.min(d,last));return month.toISOString().slice(0,10);
  }
+ function positionLabel(start,position,locale="en-US"){
+  const prefix="#"+position;
+  if(!dateOK(start)||!Number.isInteger(position)||position<1||position>limit)return prefix;
+  return prefix+" - "+new Intl.DateTimeFormat(locale,{year:"numeric",month:"long",timeZone:"UTC"}).format(new Date(dueDate(start,position-1)+"T12:00:00Z"));
+ }
  function validate(groups){
   if(!Array.isArray(groups)||groups.length>100||!unique(groups.map(g=>g?.id)))fail('Invalid Daret groups. Original records protected.');
   if(!unique(groups.filter(g=>g?.previousCycleId!==undefined).map(g=>g.previousCycleId)))fail('A Daret cycle can have only one successor.');
@@ -100,7 +105,7 @@
   validate([copy]);return copy;
  }
  function setPayout(g,i,date){const copy=structuredClone(g);if(!copy.rounds[i])fail('Invalid payout.');copy.rounds[i].payout=date;delete copy.orderLocked;validate([copy]);return copy;}
- const api={validate,create,dueDate,round,summary,setPayment,setPayout,advanceCount,setAdvance,shuffle,priorityOrder,spinInfo,spinOrder,hasActivity,orderLocked,cycleComplete,nextCycle,currencies,limit};
+ const api={validate,create,dueDate,positionLabel,round,summary,setPayment,setPayout,advanceCount,setAdvance,shuffle,priorityOrder,spinInfo,spinOrder,hasActivity,orderLocked,cycleComplete,nextCycle,currencies,limit};
  if(typeof module==='object'&&module.exports){module.exports=api;return}
  root.daret=api;
  const q=s=>document.querySelector(s),host=q('#daretApp'),dialog=q('#daretEditor');
@@ -189,7 +194,7 @@
    selected=next.id;roundIndex=currentRound(next);if(g)return update(g,next);if(previous&&root.daretShare?.status(previous.id)){pendingCycle=next.id;return root.daretShare.related(previous,next,true).catch(err=>{pendingCycle=null;throw err})}return persist([...localGroups(),next]);
   },g&&!locked&&!successor(g)&&!root.daretShare?.status(g.id)?()=>{if(!confirm('Delete this empty Daret group?'))fail('Deletion canceled.');return persist(localGroups().filter(x=>x!==g))}:null);
   if(!locked){
-   const names=dialog.querySelector('[name=members]'),mode=dialog.querySelector('[name=order]'),panel=dialog.querySelector('.daret-reservations'),list=panel.querySelector('.daret-reservation-list'),add=panel.querySelector('[data-reserve-add]');
+   const names=dialog.querySelector('[name=members]'),start=dialog.querySelector('[name=start]'),mode=dialog.querySelector('[name=order]'),panel=dialog.querySelector('.daret-reservations'),list=panel.querySelector('.daret-reservation-list'),add=panel.querySelector('[data-reserve-add]');
    const options=()=>[...new Set(parseNames(names.value))].slice(0,limit);
    const readRows=()=>[...list.querySelectorAll('.daret-reservation-row')].map(row=>({row,member:row.querySelector('[data-reserve-member]'),position:row.querySelector('[data-reserve-position]')}));
    const refresh=()=>{
@@ -199,7 +204,7 @@
      const own=chosen[i];
      r.member.innerHTML='<option value="">Select participant</option>'+people.map(n=>'<option value="'+esc(n)+'" '+(chosen.some((c,j)=>j!==i&&c.member===n)?'disabled':'')+'>'+esc(n)+'</option>').join('');
      r.member.value=people.includes(own.member)?own.member:'';
-     r.position.innerHTML='<option value="">Position</option>'+people.map((_,j)=>'<option value="'+(j+1)+'" '+(chosen.some((c,k)=>k!==i&&c.position===j+1)?'disabled':'')+'>#'+(j+1)+'</option>').join('');
+     r.position.innerHTML='<option value="">Position</option>'+people.map((_,j)=>'<option value="'+(j+1)+'" '+(chosen.some((c,k)=>k!==i&&c.position===j+1)?'disabled':'')+'>'+esc(positionLabel(start.value,j+1))+'</option>').join('');
      r.position.value=own.position>0&&own.position<=people.length?String(own.position):'';
      r.member.disabled=r.position.disabled=!active;r.member.required=r.position.required=active;
     });
@@ -215,7 +220,7 @@
    };
    add.onclick=()=>newRow();list.addEventListener('change',refresh);
    list.addEventListener('click',e=>{const button=e.target.closest('[data-reserve-remove]');if(button){button.closest('.daret-reservation-row').remove();refresh()}});
-   names.addEventListener('input',refresh);mode.addEventListener('change',()=>{if(mode.value==='priority'&&!readRows().length)newRow();refresh()});
+   names.addEventListener('input',refresh);start.addEventListener('input',refresh);start.addEventListener('change',refresh);mode.addEventListener('change',()=>{if(mode.value==='priority'&&!readRows().length)newRow();refresh()});
    for(const r of g?.reservations||[])addRow(g.members.find(m=>m.id===r.member).name,r.position);
    if(mode.value==='priority'&&!readRows().length)newRow();refresh();
   }
