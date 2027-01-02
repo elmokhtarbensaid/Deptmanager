@@ -101,7 +101,8 @@
  const q=s=>document.querySelector(s),host=q('#daretApp'),dialog=q('#daretEditor');
  if(!host||!dialog)return;
  let selected=null,roundIndex=0,owner=null;
- const groups=()=>data.daretGroups||[];
+ const localGroups=()=>data.daretGroups||[];
+ const groups=()=>root.daretShare?.merge(localGroups())||localGroups();
  const successor=g=>groups().find(x=>x.previousCycleId===g.id);
  const ownMember=g=>g.members.find(m=>m.id===g.mine);
  const fmt=(g,n)=>new Intl.NumberFormat('en-US',{style:'currency',currency:g.currency}).format(n/100);
@@ -110,7 +111,7 @@
  const dateMonth=d=>new Intl.DateTimeFormat('en-US',{year:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
  const amountCents=s=>{if(!/^\d+(?:\.\d{1,2})?$/.test(String(s).trim()))fail('Enter a positive amount with up to two decimal places.');const n=Math.round(Number(s)*100);if(!centsOK(n))fail('Enter a valid contribution amount.');return n};
  const currentRound=g=>{const now=today().slice(0,7);let index=g.rounds.findIndex((r,i)=>dueDate(g.start,i).slice(0,7)===now);if(index<0)index=g.rounds.findIndex((r,i)=>!round(g,i).payout||round(g,i).collected<round(g,i).pot);return index<0?g.rounds.length-1:index};
- const editable=()=>document.documentElement.dataset.appAccess==='open'&&typeof databaseReady!=='undefined'&&databaseReady&&!databaseBlocked;
+ const editable=(g)=>document.documentElement.dataset.appAccess==='open'&&typeof databaseReady!=='undefined'&&databaseReady&&!databaseBlocked&&(root.daretShare?.canEdit(g)??true);
  function persist(next){
   if(!editable())fail('Unlock the app and wait for records to load.');
   validate(next);const old=data.daretGroups;data.daretGroups=next;
@@ -118,7 +119,7 @@
   if(!ok){if(old===undefined)delete data.daretGroups;else data.daretGroups=old;fail('Could not save. Original Daret records preserved.')}
   renderDaret();
  }
- function update(g,next){if(!groups().includes(g))fail('The group changed on another device. Reopen the editor.');persist(groups().map(x=>x===g?next:x))}
+ function update(g,next){if(!editable(g)||!groups().includes(g))fail('The group changed or is disconnected. Reopen the editor.');if(root.daretShare?.status(g.id))return root.daretShare.write(g,next);return persist(localGroups().map(x=>x===g?next:x))}
  function renderDaret(){
   if(owner!==data){owner=data;selected=null;roundIndex=0;if(dialog.open)dialog.close()}
   let g=groups().find(x=>x.id===selected);
@@ -144,14 +145,17 @@
   const following=successor(g);
   const cycleButton=following&&cycleComplete(g)?'<button type="button" class="secondary daret-spin" data-act="next-cycle">Next cycle ›</button>':cycleComplete(g)?'<button type="button" class="primary daret-spin" data-act="new-cycle">+ New cycle</button>':'<button type="button" class="secondary daret-spin" data-act="spin" aria-label="'+esc(spinReason)+'" title="'+esc(spinReason)+'" '+(spinDisabled?'disabled':'')+'><span aria-hidden="true">↻</span> Spin</button>';
   const monthly='<section class="daret-card daret-monthly"><div class="daret-section-head"><h3>Payment tracker</h3><div class="daret-round-controls"><label><span class="daret-sr">Month and payout recipient</span><select id="daretRound">'+months+'</select></label>'+cycleButton+'</div></div><div class="daret-tracker" role="table" aria-label="Monthly contributions and payouts"><div class="daret-tracker-row daret-tracker-heading" role="row"><span role="columnheader">Participant</span><span role="columnheader">Contribution</span><span role="columnheader">Payout</span></div>'+members+'</div><div class="daret-group-stats daret-month-stats">'+metric('Collected',fmt(g,r.collected),r.paid+' / '+g.members.length+' paid')+metric('Outstanding',fmt(g,r.pot-r.collected),'Due '+dateText(r.due))+'</div><div class="daret-progress" role="progressbar" aria-label="Monthly contributions collected" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(Math.min(100,r.collected/r.pot*100))+'"><span style="width:'+Math.min(100,r.collected/r.pot*100)+'%"></span></div></section>';
-  host.innerHTML=groupBar+groupStats+personal+monthly;
+  const share=root.daretShare?.status(g.id);const shareBar=root.daretShare?'<div class="daret-sharebar"><small>'+(!share?(g.sharedDaret?'Shared · reconnect to edit':'Private plan'):share.ready?(share.enabled?'Shared · live sync':'Sharing paused'): 'Shared · connecting…')+'</small><button type="button" class="secondary" data-act="share">Share plan</button></div>':'';
+  host.innerHTML=groupBar+shareBar+groupStats+personal+monthly;
  }
  function openEditor(title,markup,onSave,onRemove){
   const form=dialog.querySelector('form'),expected=data;
   dialog.querySelector('h3').textContent=title;dialog.querySelector('.daret-fields').innerHTML=markup;
   const error=dialog.querySelector('.daret-error'),remove=dialog.querySelector('[data-remove]');error.textContent='';remove.hidden=!onRemove;
-  form.onsubmit=e=>{e.preventDefault();try{if(data!==expected)fail('Records changed. Close and reopen this editor.');onSave(new FormData(form),form);dialog.close()}catch(err){error.textContent=err.message}};
-  remove.onclick=()=>{try{if(data!==expected)fail('Records changed. Reopen this editor.');onRemove();dialog.close()}catch(err){error.textContent=err.message}};
+  let busy=false;
+  function run(action){if(busy)return;try{if(data!==expected)fail('Records changed. Close and reopen this editor.');const result=action();if(result?.then){busy=true;const buttons=[...form.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);result.then(()=>{if(dialog.open)dialog.close()},err=>{error.textContent=err.message||'Could not save.'}).finally(()=>{busy=false;buttons.forEach(b=>b.disabled=false)})}else dialog.close()}catch(err){error.textContent=err.message}}
+  form.onsubmit=e=>{e.preventDefault();run(()=>onSave(new FormData(form),form))};
+  remove.onclick=()=>run(onRemove);
   dialog.showModal();
  }
  function groupEditor(g,previous=null){
@@ -160,7 +164,7 @@
   const parseNames=value=>String(value).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   openEditor(previous?'Start next cycle':g?'Group settings':'Create Daret group','<label>Group name<input name="name" maxlength="80" required value="'+esc(source?.name||'')+'"></label>'+(locked?'<p class="daret-muted">The payout order, amount and cycle are locked while any contribution or payout is recorded.</p>':'<div class="daret-fields-grid"><label>Contribution per person<input name="amount" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" required value="'+(source?source.amount/100:'')+'"></label><label>Currency<select name="currency">'+currencies.map(c=>'<option '+(source?.currency===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label>First contribution date<input name="start" type="date" required value="'+esc(previous?dueDate(previous.start,previous.members.length):g?.start||today())+'"></label></div><label>Participants (one name per line)<textarea name="members" required rows="5" placeholder="Enter each participant’s name">'+esc(original)+'</textarea></label><label>Payout order<select name="order"><option value="manual">Use names in the order entered</option><option value="lottery" '+(!g?'selected':'')+'>Random draw</option><option value="priority" '+(g?.reservations?'selected':'')+'>Reserve positions, draw remaining</option></select></label><div class="daret-reservations" hidden><div class="daret-reservations-head"><strong>Requested positions</strong><button type="button" class="secondary" data-reserve-add>+ Add request</button></div><div class="daret-reservation-list"></div><small class="daret-muted">Unreserved positions are randomly drawn.</small></div><p class="daret-muted">Each participant receives one monthly pool and contributes in every round, including their own payout month.</p>'),(f)=>{
    const name=String(f.get('name')).trim();
-   if(locked){update(g,{...g,name});return}
+   if(locked)return update(g,{...g,name});
    const names=parseNames(f.get('members'));
    if(names.length<2||names.length>limit)fail('Enter 2–60 participants.');
    if(!unique(names.map(n=>n.toLocaleLowerCase())))fail('Participant names must be unique.');
@@ -174,8 +178,8 @@
    if(previous&&(!groups().includes(previous)||successor(previous)))fail('This cycle changed or already has a successor. Reopen the group.');
    const next=previous?nextCycle(previous,settings):create(settings);
    if(mode!=='manual'&&!sameReservations&&!confirm(mode==='priority'?'Save '+reservations.length+' reserved position(s) and randomly assign the remaining participants?':'Save this random payout order? The result will be shown in the schedule.'))fail('Draw not saved.');
-   selected=next.id;roundIndex=currentRound(next);if(g)update(g,next);else persist([...groups(),next]);
-  },g&&!locked&&!successor(g)?()=>{if(!confirm('Delete this empty Daret group?'))fail('Deletion canceled.');persist(groups().filter(x=>x!==g))}:null);
+   selected=next.id;roundIndex=currentRound(next);if(g)return update(g,next);return persist([...localGroups(),next]);
+  },g&&!locked&&!successor(g)&&!root.daretShare?.status(g.id)?()=>{if(!confirm('Delete this empty Daret group?'))fail('Deletion canceled.');return persist(localGroups().filter(x=>x!==g))}:null);
   if(!locked){
    const names=dialog.querySelector('[name=members]'),mode=dialog.querySelector('[name=order]'),panel=dialog.querySelector('.daret-reservations'),list=panel.querySelector('.daret-reservation-list'),add=panel.querySelector('[data-reserve-add]');
    const options=()=>[...new Set(parseNames(names.value))].slice(0,limit);
@@ -216,19 +220,33 @@
   openEditor('Contribution · '+m.name,advance+'<label>Amount for this month ('+esc(g.currency)+')<input name="amount" type="number" inputmode="decimal" min="0.01" max="'+g.amount/100+'" step="0.01" required value="'+(p?p.amount/100:g.amount/100)+'"></label><label>Actual payment date<input name="date" type="date" required value="'+esc(p?.date||today())+'"></label><p class="daret-muted">Record the total received for a month, or cover consecutive unpaid months with one payment. Existing records are protected.</p>',f=>{
    if(f.get('date')>today())fail('An actual contribution cannot have a future date.');
    const n=Number(f.get('months')||1);
-   if(n>1){update(g,setAdvance(g,i,member,n,f.get('date')));return}
-   update(g,setPayment(g,i,member,{amount:amountCents(f.get('amount')),date:f.get('date')}));
-  },p?()=>{if(!confirm('Remove this contribution record?'))fail('Removal canceled.');update(g,setPayment(g,i,member,null))}:null);
+   if(n>1)return update(g,setAdvance(g,i,member,n,f.get('date')));
+   return update(g,setPayment(g,i,member,{amount:amountCents(f.get('amount')),date:f.get('date')}));
+  },p?()=>{if(!confirm('Remove this contribution record?'))fail('Removal canceled.');return update(g,setPayment(g,i,member,null))}:null);
   const select=dialog.querySelector('[name=months]'),amount=dialog.querySelector('[name=amount]'),total=dialog.querySelector('.daret-advance-total');
   if(select)select.onchange=()=>{const n=Number(select.value);amount.readOnly=n>1;if(n>1)amount.value=g.amount/100;total.hidden=n===1;total.textContent='Total payment: '+fmt(g,n*g.amount)+' ('+n+' months)';};
  }
  function payoutEditor(g){
   const i=roundIndex,r=round(g,i),p=g.rounds[i].payout;
-  openEditor('Payout · '+r.recipient.name,'<p>Full monthly pool: <strong>'+esc(fmt(g,r.pot))+'</strong></p><label>Actual payout date<input name="date" type="date" required value="'+esc(p||today())+'"></label>'+(r.collected<r.pot?'<p class="daret-muted">Some contributions are outstanding. Only confirm if the full pool was actually paid.</p>':''),f=>{if(f.get('date')>today())fail('An actual payout cannot have a future date.');if(r.collected<r.pot&&!confirm('Confirm the full payout despite outstanding contributions?'))fail('Payout not recorded.');update(g,setPayout(g,i,f.get('date')))},p?()=>{if(!confirm('Undo this payout record?'))fail('Undo canceled.');update(g,setPayout(g,i,null))}:null);
+  openEditor('Payout · '+r.recipient.name,'<p>Full monthly pool: <strong>'+esc(fmt(g,r.pot))+'</strong></p><label>Actual payout date<input name="date" type="date" required value="'+esc(p||today())+'"></label>'+(r.collected<r.pot?'<p class="daret-muted">Some contributions are outstanding. Only confirm if the full pool was actually paid.</p>':''),f=>{if(f.get('date')>today())fail('An actual payout cannot have a future date.');if(r.collected<r.pot&&!confirm('Confirm the full payout despite outstanding contributions?'))fail('Payout not recorded.');return update(g,setPayout(g,i,f.get('date')))},p?()=>{if(!confirm('Undo this payout record?'))fail('Undo canceled.');return update(g,setPayout(g,i,null))}:null);
  }
- host.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const g=groups().find(x=>x.id===selected);if(!editable())return alert('Unlock the app and wait for records to load.');if(b.dataset.act==='new')groupEditor(null);else if(g){if(b.dataset.act==='export'){try{if(!root.daretPdf||!root.financeStatements)fail('PDF export is not ready. Reload the app.');root.daretPdf.download(g,today())}catch(err){alert('Could not export Daret PDF: '+err.message)}}if(b.dataset.act==='spin'){try{if(orderLocked(g)||freePositions(g).length<2)fail('This payout order cannot be redrawn.');const reserved=g.reservations?.length||0;const question=reserved?'Spin the '+freePositions(g).length+' unreserved positions again? '+reserved+' reserved position(s) will stay fixed.':'No reserved positions are saved. Randomly rearrange every participant?';if(confirm(question))update(g,spinOrder(g))}catch(err){alert(err.message)}}if(b.dataset.act==='new-cycle'){if(cycleComplete(g)&&!successor(g))groupEditor(null,g);else alert('Finish the cycle or open its existing successor.')}if(b.dataset.act==='next-cycle'){const next=successor(g);if(next){selected=next.id;roundIndex=currentRound(next);renderDaret()}}if(b.dataset.act==='edit')groupEditor(g);if(b.dataset.act==='pay')paymentEditor(g,b.dataset.id);if(b.dataset.act==='payout')payoutEditor(g);}});
- host.addEventListener('change',e=>{const g=groups().find(x=>x.id===selected);try{if(e.target.id==='daretGroup'){selected=e.target.value;roundIndex=currentRound(groups().find(x=>x.id===selected));renderDaret()}else if(e.target.id==='daretRound'){roundIndex=+e.target.value;renderDaret()}else if(e.target.id==='daretMine'&&g)update(g,{...g,mine:e.target.value||null})}catch(err){alert(err.message);renderDaret()}});
+ function shareEditor(g){
+  if(!root.daretShare||document.documentElement.dataset.appAccess!=='open')return;
+  let box=document.getElementById('daretShareDialog');if(!box){box=document.createElement('dialog');box.id='daretShareDialog';box.className='daret-share-dialog';box.innerHTML='<h3>Share Daret plan</h3><div data-share-detail></div><p role="status" data-share-message></p><div class="daret-actions"><button type="button" class="secondary" data-share-close>Close</button></div>';document.body.append(box);box.querySelector('[data-share-close]').onclick=()=>box.close()}
+  const detail=box.querySelector('[data-share-detail]'),message=box.querySelector('[data-share-message]');message.textContent='';
+  const btn=(text,action,primary=false)=>{const b=document.createElement('button');b.type='button';b.className=primary?'primary':'secondary';b.textContent=text;b.onclick=async()=>{b.disabled=true;try{await action()}catch(err){message.textContent=err.message||'Unable to share. Try again.'}finally{b.disabled=false}};return b};
+  function show(id,enabled){
+   detail.replaceChildren();const note=document.createElement('p');note.textContent='Enter this Plan ID in the separate Daret app. Anyone with the ID can view and manage this plan’s payments while sharing is enabled.';detail.append(note);
+   const input=document.createElement('input');input.readOnly=true;input.value=id;input.setAttribute('aria-label','Plan ID');detail.append(input);
+   const actions=document.createElement('div');actions.className='daret-actions';actions.append(btn('Copy Plan ID',async()=>{try{await navigator.clipboard.writeText(id);message.textContent='Plan ID copied.'}catch{input.select();message.textContent='Select and copy the Plan ID.'}}),btn(enabled?'Pause access':'Resume access',async()=>{await root.daretShare.setEnabled(g.id,!enabled);show(id,!enabled);message.textContent=enabled?'Sharing paused.':'Sharing enabled.'}));detail.append(actions);
+   const link=document.createElement('a');link.href='/daret/';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open Daret app';detail.append(link)
+  }
+  const state=root.daretShare.status(g.id);if(state?.ready)show(state.token,state.enabled);else{detail.replaceChildren();const note=document.createElement('p');note.textContent=state?'Connecting to shared plan…':'Share only this Daret plan, not your other financial records.';detail.append(note);if(!state&&!g.sharedDaret)detail.append(btn('Create Plan ID',async()=>{if(!confirm('Give anyone with this private Plan ID access to this group’s contribution and payout records?'))return;const id=await root.daretShare.createShare(g);const backup=localGroups().find(x=>x.id===g.id);if(backup&&!backup.sharedDaret){try{persist(localGroups().map(x=>x===backup?{...x,sharedDaret:true}:x))}catch{message.textContent='Plan shared; local backup marker could not be saved.'}}show(id,true)},true))}
+  if(!box.open)box.showModal();
+ }
+ host.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const g=groups().find(x=>x.id===selected);if(b.dataset.act==='share'&&g){shareEditor(g);return}if(!editable(b.dataset.act==='new'?null:g))return alert('Unlock the app and wait for Daret to connect.');if(b.dataset.act==='new')groupEditor(null);else if(g){if(b.dataset.act==='export'){try{if(!root.daretPdf||!root.financeStatements)fail('PDF export is not ready. Reload the app.');root.daretPdf.download(g,today())}catch(err){alert('Could not export Daret PDF: '+err.message)}}if(b.dataset.act==='spin'){try{if(orderLocked(g)||freePositions(g).length<2)fail('This payout order cannot be redrawn.');const reserved=g.reservations?.length||0;const question=reserved?'Spin the '+freePositions(g).length+' unreserved positions again? '+reserved+' reserved position(s) will stay fixed.':'No reserved positions are saved. Randomly rearrange every participant?';if(confirm(question))await update(g,spinOrder(g))}catch(err){alert(err.message)}}if(b.dataset.act==='new-cycle'){if(cycleComplete(g)&&!successor(g))groupEditor(null,g);else alert('Finish the cycle or open its existing successor.')}if(b.dataset.act==='next-cycle'){const next=successor(g);if(next){selected=next.id;roundIndex=currentRound(next);renderDaret()}}if(b.dataset.act==='edit')groupEditor(g);if(b.dataset.act==='pay')paymentEditor(g,b.dataset.id);if(b.dataset.act==='payout')payoutEditor(g);}});
+ host.addEventListener('change',async e=>{const g=groups().find(x=>x.id===selected);try{if(e.target.id==='daretGroup'){selected=e.target.value;roundIndex=currentRound(groups().find(x=>x.id===selected));renderDaret()}else if(e.target.id==='daretRound'){roundIndex=+e.target.value;renderDaret()}else if(e.target.id==='daretMine'&&g)await update(g,{...g,mine:e.target.value||null})}catch(err){alert(err.message);renderDaret()}});
  dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
- new MutationObserver(()=>{if(document.documentElement.dataset.appAccess!=='open'&&dialog.open)dialog.close()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
+ new MutationObserver(()=>{if(document.documentElement.dataset.appAccess!=='open'){if(dialog.open)dialog.close();const share=document.getElementById('daretShareDialog');if(share?.open)share.close()}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-app-access']});
  root.renderDaret=renderDaret;
 })(globalThis);

@@ -206,6 +206,156 @@ service cloud.firestore {
         allow delete: if validId() && isOwner();
       }
     }
+
+    // Daret capabilities are isolated from finance state. Plan IDs contain 256 random bits.
+    match /users/{uid}/daretShares/{groupId} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      allow get, list: if owner();
+      allow create: if owner()
+        && request.resource.data.keys().hasOnly(['token','createdAt'])
+        && request.resource.data.keys().hasAll(['token','createdAt'])
+        && request.resource.data.token is string
+        && request.resource.data.token.matches('^[a-f0-9]{64}$')
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/daretShares/$(request.resource.data.token)).data.owner == uid
+        && getAfter(/databases/$(database)/documents/daretShares/$(request.resource.data.token)).data.meta.id == groupId;
+      allow update, delete: if false;
+    }
+    match /daretShares/{planId} {
+      function validId() { return planId.matches('^[a-f0-9]{64}$'); }
+      function owner() { return request.auth != null && request.auth.uid == resource.data.owner; }
+      function validDate(v) { return v is string && v.matches('^(19|20|21)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+      function validShape(d) {
+        let m = d.meta;
+        return d.keys().hasOnly(['owner','enabled','meta','payments','payouts','revision','change','createdAt','updatedAt'])
+          && d.keys().hasAll(['owner','enabled','meta','payments','payouts','revision','change','createdAt','updatedAt'])
+          && d.owner is string && d.enabled is bool && d.revision is int && d.revision > 0
+          && d.updatedAt == request.time && d.createdAt is timestamp
+          && m is map && m.keys().hasOnly(['id','name','currency','amount','start','members','mine','order','roundKeys','reservations','previousCycleId'])
+          && m.keys().hasAll(['id','name','currency','amount','start','members','mine','order','roundKeys'])
+          && m.id is string && m.id.size() > 0 && m.id.size() <= 80
+          && m.name is string && m.name.size() > 0 && m.name.size() <= 80
+          && m.currency in ['MAD','EUR','USD'] && m.amount is int && m.amount > 0 && m.amount <= 100000000
+          && validDate(m.start) && m.members is list && m.members.size() >= 2 && m.members.size() <= 60
+          && m.order is list && m.order.size() == m.members.size() && m.order.toSet().size() == m.order.size()
+          && m.roundKeys is list && m.roundKeys.size() == m.order.size() && m.roundKeys.toSet().size() == m.roundKeys.size()
+          && d.payments is map && d.payments.keys().hasOnly(m.order)
+          && d.payouts is map && d.payouts.keys().hasOnly(m.roundKeys)
+          && d.change is map && d.change.keys().hasOnly(['kind','member','keys'])
+          && d.change.keys().hasAll(['kind','member','keys']);
+      }
+      function validEntry(p,amount) {
+        return p is map && p.keys().hasOnly(['amount','date']) && p.keys().hasAll(['amount','date'])
+          && p.amount is int && p.amount > 0 && p.amount <= amount && validDate(p.date);
+      }
+      function sameAdvance(after,keys,entry,i) {
+        return keys.size() <= i || after[keys[i]] == entry;
+      }
+      function validAdvance(after,keys,amount) {
+        let entry = after[keys[0]];
+        return validEntry(entry,amount) && entry.amount == amount
+          && sameAdvance(after,keys,entry,1)
+          && sameAdvance(after,keys,entry,2)
+          && sameAdvance(after,keys,entry,3)
+          && sameAdvance(after,keys,entry,4)
+          && sameAdvance(after,keys,entry,5)
+          && sameAdvance(after,keys,entry,6)
+          && sameAdvance(after,keys,entry,7)
+          && sameAdvance(after,keys,entry,8)
+          && sameAdvance(after,keys,entry,9)
+          && sameAdvance(after,keys,entry,10)
+          && sameAdvance(after,keys,entry,11)
+          && sameAdvance(after,keys,entry,12)
+          && sameAdvance(after,keys,entry,13)
+          && sameAdvance(after,keys,entry,14)
+          && sameAdvance(after,keys,entry,15)
+          && sameAdvance(after,keys,entry,16)
+          && sameAdvance(after,keys,entry,17)
+          && sameAdvance(after,keys,entry,18)
+          && sameAdvance(after,keys,entry,19)
+          && sameAdvance(after,keys,entry,20)
+          && sameAdvance(after,keys,entry,21)
+          && sameAdvance(after,keys,entry,22)
+          && sameAdvance(after,keys,entry,23)
+          && sameAdvance(after,keys,entry,24)
+          && sameAdvance(after,keys,entry,25)
+          && sameAdvance(after,keys,entry,26)
+          && sameAdvance(after,keys,entry,27)
+          && sameAdvance(after,keys,entry,28)
+          && sameAdvance(after,keys,entry,29)
+          && sameAdvance(after,keys,entry,30)
+          && sameAdvance(after,keys,entry,31)
+          && sameAdvance(after,keys,entry,32)
+          && sameAdvance(after,keys,entry,33)
+          && sameAdvance(after,keys,entry,34)
+          && sameAdvance(after,keys,entry,35)
+          && sameAdvance(after,keys,entry,36)
+          && sameAdvance(after,keys,entry,37)
+          && sameAdvance(after,keys,entry,38)
+          && sameAdvance(after,keys,entry,39)
+          && sameAdvance(after,keys,entry,40)
+          && sameAdvance(after,keys,entry,41)
+          && sameAdvance(after,keys,entry,42)
+          && sameAdvance(after,keys,entry,43)
+          && sameAdvance(after,keys,entry,44)
+          && sameAdvance(after,keys,entry,45)
+          && sameAdvance(after,keys,entry,46)
+          && sameAdvance(after,keys,entry,47)
+          && sameAdvance(after,keys,entry,48)
+          && sameAdvance(after,keys,entry,49)
+          && sameAdvance(after,keys,entry,50)
+          && sameAdvance(after,keys,entry,51)
+          && sameAdvance(after,keys,entry,52)
+          && sameAdvance(after,keys,entry,53)
+          && sameAdvance(after,keys,entry,54)
+          && sameAdvance(after,keys,entry,55)
+          && sameAdvance(after,keys,entry,56)
+          && sameAdvance(after,keys,entry,57)
+          && sameAdvance(after,keys,entry,58)
+          && sameAdvance(after,keys,entry,59);
+      }
+      function validContribution(d,old,c) {
+        let before = old.payments.get(c.member,{});
+        let after = d.payments.get(c.member,{});
+        let changed = after.diff(before).affectedKeys();
+        return c.member in old.meta.order && d.payouts == old.payouts
+          && d.payments.diff(old.payments).affectedKeys().hasOnly([c.member])
+          && after is map && after.keys().hasOnly(old.meta.roundKeys)
+          && changed.hasOnly(c.keys) && changed.hasAll(c.keys)
+          && (c.keys.size() == 1
+            ? (!after.keys().hasAny([c.keys[0]]) || validEntry(after[c.keys[0]],old.meta.amount))
+            : (!before.keys().hasAny(c.keys) && after.keys().hasAll(c.keys)
+              && validAdvance(after,c.keys,old.meta.amount)));
+      }
+      function validPayout(d,old,c) {
+        let key = c.keys[0];
+        return c.member == '' && c.keys.size() == 1 && d.payments == old.payments
+          && d.payouts.diff(old.payouts).affectedKeys().hasOnly([key])
+          && d.payouts.diff(old.payouts).affectedKeys().hasAll([key])
+          && (!d.payouts.keys().hasAny([key]) || validDate(d.payouts[key]));
+      }
+      function guestPayment() {
+        let d = request.resource.data;
+        let old = resource.data;
+        let c = d.change;
+        return old.enabled == true
+          && d.diff(old).affectedKeys().hasOnly(['payments','payouts','revision','updatedAt','change'])
+          && c.keys is list && c.keys.size() > 0 && c.keys.size() <= old.meta.order.size()
+          && c.keys.toSet().size() == c.keys.size() && c.keys.hasOnly(old.meta.roundKeys)
+          && ((c.kind == 'contribution' && c.member is string && validContribution(d,old,c))
+              || (c.kind == 'payout' && validPayout(d,old,c)));
+      }
+      allow get: if validId() && (owner() || resource.data.enabled == true);
+      allow list, delete: if false;
+      allow create: if validId() && request.auth != null && validShape(request.resource.data)
+        && request.resource.data.owner == request.auth.uid && request.resource.data.enabled == true
+        && request.resource.data.revision == 1 && request.resource.data.createdAt == request.time;
+      allow update: if validId() && validShape(request.resource.data)
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1
+        && (owner() || guestPayment());
+    }
   }
 }
 

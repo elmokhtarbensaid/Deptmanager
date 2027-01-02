@@ -39,7 +39,7 @@ const renewed=D.nextCycle(finished,cycleSettings);assert.equal(renewed.previousC
 console.log('PASS fully completed cycle can start one linked empty cycle, preserves all prior records and rejects early rollover or duplicate successors.');
 
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');
-for(const asset of ['daret.js','daret-pdf.js','daret.css']){const v=asset==='daret-pdf.js'?381:asset==='daret.css'?386:387;assert(h.includes(asset+'?v='+v)&&sw.includes(asset+'?v='+v)&&hosting.includes(asset))};assert(h.includes('data-tab="daret"'));assert(fs.readFileSync('app3.js','utf8').includes('window.daret?.validate(state.daretGroups)'));assert(fs.readFileSync('app1.js','utf8').includes('window.renderDaret?.()'));
+for(const asset of ['daret.js','daret-pdf.js','daret.css']){const v=asset==='daret-pdf.js'?381:388;assert(h.includes(asset+'?v='+v)&&sw.includes(asset+'?v='+v)&&hosting.includes(asset))};assert(h.includes('data-tab="daret"'));assert(fs.readFileSync('app3.js','utf8').includes('window.daret?.validate(state.daretGroups)'));assert(fs.readFileSync('app1.js','utf8').includes('window.renderDaret?.()'));
 console.log('PASS Daret exact cents, month-end and leap-year dates, unique payout order, partial and full contributions, personal totals, history, invalid records, cache and private database hooks.');
 // Use the real shared PDF encoder and verify all three page bounds and contents.
 const vm=require('node:vm'),PDF=require('../daret-pdf.js');

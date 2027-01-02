@@ -17,6 +17,14 @@
 #daretApp .daret-metric strong{font-size:15px;color:var(--dm-text)!important;font-variant-numeric:tabular-nums}
 #daretApp small,#daretApp .daret-muted,#daretEditor .daret-muted,#daretApp .daret-cycle{display:block;color:var(--dm-muted)!important;font-size:11px;line-height:1.3}
 #daretApp .daret-cycle{padding:0 2px}
+#daretApp .daret-sharebar{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#daretShareDialog{box-sizing:border-box;width:min(460px,calc(100vw - 24px));background:var(--dm-panel)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge);border-radius:12px;padding:12px}
+#daretShareDialog h3{margin:0 0 8px;font-size:16px}
+#daretShareDialog [data-share-detail]{display:grid;gap:8px}
+#daretShareDialog input{width:100%;min-width:0;box-sizing:border-box}
+#daretShareDialog .daret-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+#daretShareDialog button{min-height:44px}
+
 #daretApp .daret-card,#daretApp .daret-fold{min-width:0;border:1px solid var(--dm-edge)!important;border-radius:8px;background:var(--dm-panel)!important;color:var(--dm-text)!important;margin:0!important}
 #daretApp .daret-card{padding:7px}
 #daretApp .daret-fold>summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px;padding:6px 8px;color:var(--dm-text)!important;font-size:13px;list-style:none}

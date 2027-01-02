@@ -296,7 +296,7 @@ async function importJson(file){const previous=data,previousBlocked=databaseBloc
  data=imported;normalize();databaseBlocked=false;blockedRaw=null;databaseReady=true;clearTimeout(saveTimer);localRevision++;if(!saveLocal())throw Error('Local save failed. Original records preserved.');render();setStatus('Imported locally. Use Sync Now to upload after reviewing.',true);
  }catch(e){data=previous;databaseBlocked=previousBlocked;blockedRaw=previousRaw;localRevision=previousRevision;alert('Could not import JSON: '+e.message)}}
 async function saveFile(){saveLocal();if(user){await saveCloud()}else{download();setStatus("Saved locally and exported as JSON. Sign in to sync.",true)}}
-function download(){const blob=new Blob([blockedRaw||JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="credit-card-manager.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function download(){const blob=new Blob([blockedRaw||JSON.stringify(window.daretShare?{...data,daretGroups:window.daretShare.merge(data.daretGroups||[])}:data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="credit-card-manager.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function loadLocalOrStarter(){
   try{
     const saved=localStorage.getItem(LOCAL_KEY),meta=JSON.parse(localStorage.getItem(META_KEY)||"{}");
@@ -819,7 +819,7 @@ async function startCloudClient(){
     fb.onAuthStateChanged(auth,async next=>{
       clearTimeout(fallback);
       clearTimeout(saveTimer);if(channel){channel();channel=null}
-      user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged(next);try{window.groceryList?.connect(next,fb,db)}catch(error){console.warn("Grocery connection failed",error)}$("#syncNowBtn").style.display=user?"inline-flex":"none";
+      user=next;cloudReady=false;cloudConflict=false;appPrivacy.authChanged(next);try{window.groceryList?.connect(next,fb,db)}catch(error){console.warn("Grocery connection failed",error)}try{window.daretShare?.connect(next,fb,db)}catch(error){console.warn("Daret connection failed",error)}$("#syncNowBtn").style.display=user?"inline-flex":"none";
       if(user){$("#accountBtn").textContent="Account";$("#accountStatus").textContent="Cloud sync: "+user.email;await loadCloud()}
       else{$("#accountBtn").textContent="Sign In / Create Account";$("#accountStatus").textContent="Cloud sync: not signed in";setStatus("Cloud sync: not signed in",false)}
     },()=>{clearTimeout(fallback);showLocal()});

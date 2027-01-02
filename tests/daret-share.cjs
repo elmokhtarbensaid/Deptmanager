@@ -1,0 +1,62 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const D=require('../daret.js'),S=require('../daret-share.js');
+const members=['Amina','Me','Samir'].map((name,i)=>({id:'m'+i,name}));
+const g=D.create({id:'plan1',name:'Family',currency:'MAD',amount:50000,start:'2027-01-05',members,mine:'m1',order:['m2','m0','m1'],reservations:[{member:'m2',position:1}]});
+const pack=g=>({...S.encode(g),enabled:true,revision:1});
+assert.deepEqual(S.decode(pack(g)),g);
+assert(!JSON.stringify(S.encode({...g,secret:'not shared',bills:[1]})).includes('secret'));
+const advance=D.setAdvance(g,0,'m1',3,'2027-01-01'),m=S.mutation(g,advance);
+assert.deepEqual(m.change,{kind:'contribution',member:'m1',keys:['0','1','2']});
+assert.equal(m.payments.m1['2'].date,'2027-01-01');assert.deepEqual(S.decode(pack(advance)),advance);
+const payout=D.setPayout(advance,0,'2027-01-05'),p=S.mutation(advance,payout);assert.deepEqual(p.change,{kind:'payout',member:'',keys:['0']});assert.equal(p.payouts['0'],'2027-01-05');
+assert.deepEqual(S.mutation(payout,D.setPayout(payout,0,null)).payouts,{});
+assert.deepEqual(S.mutation(advance,D.setPayment(advance,1,'m1',null)).change.keys,['1']);
+assert.throws(()=>S.mutation(g,{...g,name:'changed'}),/Only the plan owner/);
+assert.throws(()=>S.decode({...pack(g),payments:{m1:{'0':{amount:50001,date:'2027-01-01'}}}}),/Invalid/);
+assert.throws(()=>S.decode({...pack(g),payouts:{'3':'2027-01-01'}}),/Invalid/);
+assert(S.isId('a'.repeat(64)));assert(!S.isId('a'.repeat(63)));
+const js=fs.readFileSync('daret/guest.js','utf8'),ctx={};vm.createContext(ctx);vm.runInContext(js.slice(js.indexOf('const translations='),js.indexOf('const $='))+';this.translations=translations',ctx);
+const keys=Object.keys(ctx.translations.en).sort();for(const lang of ['ar','fr'])assert.deepEqual(Object.keys(ctx.translations[lang]).sort(),keys);
+for(const key of ['actualContribution','actualPayout','months','invalidDate','confirmRemove','updates','planId'])assert(keys.includes(key));
+assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
+const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=388')&&sw.includes('daret-share.js?v=388')&&hosting.includes('cpSync("daret"'));
+const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v1"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
+const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
+const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
+if(!chrome){console.log('SKIP Daret guest browser test: no working Chrome executable');return}
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
+try{
+ for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
+ fs.copyFileSync('daret/guest.css',path.join(dir,'guest.css'));
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=388','daret.js').replace('../daret-share.js?v=388','daret-share.js').replace('<script type="module" src="guest.js?v=1"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ const test=String.raw`
+ (async()=>{
+ const assert=(v,m)=>{if(!v)throw Error(m)};
+ const g=D.create({id:'plan1',name:'Family',currency:'MAD',amount:50000,start:'2025-01-05',members:[{id:'a',name:'Amina'},{id:'b',name:'Houda'},{id:'c',name:'Samir'}],mine:null,order:['a','b','c']});
+ let state={...S.encode(g),enabled:true,revision:1},listener=null;
+ const snap=()=>({exists:()=>true,data:()=>state,metadata:{fromCache:false,hasPendingWrites:false}});
+ fb={doc:(_db,_collection,id)=>id,onSnapshot:(_ref,_opts,cb)=>{listener=cb;cb(snap());return()=>{listener=null}},serverTimestamp:()=>1,runTransaction:async(_db,fn)=>{await fn({get:async()=>snap(),update:(_r,patch)=>{state={...state,...patch}}});listener?.(snap())}};
+ db={};window.confirm=()=>true;plans=[];selected='';remember();watch();
+ $('connectForm').elements.id.value='a'.repeat(64);$('connectForm').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+ assert(group?.name==='Family'&&online,'Plan ID connects');
+ setLanguage('ar');assert(document.documentElement.dir==='rtl'&&$('tracker').textContent.includes('متابعة الدفعات'),'Arabic RTL');
+ setLanguage('fr');assert(document.documentElement.dir==='ltr'&&$('tracker').textContent.includes('Suivi des paiements'),'French labels');
+ setLanguage('en');roundIndex=0;render();document.querySelector('[data-member="b"]').click();
+ assert(dialog.open&&$('fields').textContent.includes('Actual contribution date'),'contribution date control');
+ form.elements.months.value='3';form.elements.months.dispatchEvent(new Event('change'));form.elements.date.value='2025-01-02';await save();
+ assert(state.payments.b['2'].date==='2025-01-02'&&state.payments.b['2'].amount===50000,'advance dates saved');
+ document.querySelector('[data-payout]').click();assert($('fields').textContent.includes('Actual payout date'),'payout date control');
+ form.elements.date.value='2025-01-05';await save();assert(state.payouts['0']==='2025-01-05','payout saved with actual date');
+ document.querySelector('[data-payout]').click();await save(true);assert(!state.payouts['0'],'payout undo');
+ const updated=D.setPayment(S.decode(state),0,'c',{amount:25000,date:'2025-01-04'});state={...state,...S.encode(updated),revision:state.revision+1};listener(snap());
+ assert($('tracker').textContent.includes('250.00')&&$('tracker').textContent.includes('Jan 4, 2025'),'main-app update immediately displayed');
+ document.getElementById('result').textContent='PASS';
+ })().catch(e=>document.getElementById('result').textContent=e.stack);
+ `;
+ fs.writeFileSync(path.join(dir,'fixture.js'),js.slice(0,js.indexOf('const FIREBASE_CONFIG='))+test);
+ fs.writeFileSync(path.join(dir,'index.html'),html);
+ const r=spawnSync(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--allow-file-access-from-files','--window-size=390,900','--virtual-time-budget=5000','--dump-dom','--user-data-dir='+path.join(dir,'profile'),'file://'+path.join(dir,'index.html')],{encoding:'utf8',timeout:45000,maxBuffer:2*1024*1024});
+ assert.equal(r.status,0,r.stderr?.slice(-1000));assert.match(r.stdout,/<pre id="result">PASS<\/pre>/,r.stdout.match(/<pre id="result">[^<]+/)?.[0]||'guest browser did not finish');console.log('PASS Daret guest browser: Plan ID, RTL and French, actual dates, advances, payouts, undo and live update.');
+}finally{fs.rmSync(dir,{recursive:true,force:true})}
