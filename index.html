@@ -1,7 +1,7 @@
 <!DOCTYPE html><html data-app-access="pending"><head><style id="date-controls-layer">@layer accountMenu;@layer dateControls,legibility;</style><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Personal Finance Manager</title><link rel="manifest" href="manifest.webmanifest?v=128"><link rel="icon" type="image/png" href="finance-icon-512-v120.png?v=128"><link rel="apple-touch-icon" sizes="180x180" href="finance-icon-180-v120.png?v=129"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Personal Finance"><meta name="theme-color" content="#141518"><link rel="stylesheet" href="style1.css?v=7"><link rel="stylesheet" href="style2.css?v=9">
 
 <link rel="stylesheet" href="themes.css?v=279">
-<link rel="stylesheet" href="moroccan.css?v=374">
+<link rel="stylesheet" href="moroccan.css?v=375">
 <style id="theme-legibility">
 /* First layer takes precedence over old per-component important colors. */
 @layer legibility {
@@ -1656,7 +1656,7 @@ html body .phone-legacy-statement .statement-print-toolbar{background:#fff!impor
       <section class="settings-card settings-updates" aria-labelledby="settingsUpdatesTitle">
         <div class="settings-card-heading"><svg class="settings-section-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg><h3 id="settingsUpdatesTitle">App updates</h3></div>
         <div class="settings-compact-body">
-          <div class="settings-compact-row"><div class="settings-copy"><strong>Installed build</strong><small id="settingsInstalledBuild">Build 374</small></div><small id="releaseStatus" role="status"></small></div>
+          <div class="settings-compact-row"><div class="settings-copy"><strong>Installed build</strong><small id="settingsInstalledBuild">Build 375</small></div><small id="releaseStatus" role="status"></small></div>
           <div class="settings-compact-row"><strong>Software updates</strong><div class="settings-compact-actions"><button id="settingsCheckUpdates" type="button" class="primary">Check for updates</button><button id="settingsApplyUpdate" type="button" class="primary" hidden>Update now</button></div></div>
           <div class="settings-compact-row"><div class="settings-copy"><strong>Public ride calculator</strong><small>Publish the latest version</small></div><button id="publishRides" class="secondary" type="button" aria-describedby="publishRidesHelp">Publish ↗</button></div>
           <small id="publishRidesHelp">In GitHub, choose Run workflow on main to publish. Your saved rides and settings stay private.</small>
@@ -1824,7 +1824,7 @@ root.insertBefore(pillBox,root.firstChild);type.addEventListener('change',update
 (function(){
 const b=document.getElementById('settingsCheckUpdates'),status=document.getElementById('releaseStatus'),apply=document.getElementById('settingsApplyUpdate');
 if(!b||!status||!apply)return;
-const installedBuild=374;
+const installedBuild=375;
 document.getElementById('settingsInstalledBuild').textContent='Build '+installedBuild;
 let reg,applying=false,latestBuild=installedBuild;
 const ready=()=>{apply.hidden=false;status.textContent='Update available'+(latestBuild>installedBuild?' — Build '+latestBuild:'')+'. Save open forms before updating.'};
