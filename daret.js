@@ -21,7 +21,6 @@
    if(!g.members.every(m=>m&&idOK(m.id)&&textOK(m.name))||!unique(ids)||!unique(g.members.map(m=>m.name.toLocaleLowerCase())))fail('Invalid or duplicate Daret participants.');
    if(g.mine!==null&&!ids.includes(g.mine))fail('Invalid Daret personal participant.');
    if(!Array.isArray(g.order)||g.order.length!==ids.length||!unique(g.order)||!g.order.every(id=>ids.includes(id)))fail('Each Daret participant must receive exactly one payout.');
-   if(g.orderLocked!==undefined&&g.orderLocked!==true)fail('Invalid payout order lock.');
    if(g.reservations!==undefined){validateReservations(ids,g.reservations);if(!g.reservations.every(r=>g.order[r.position-1]===r.member))fail('Reserved payout positions do not match the saved order.');}
    if(!dateOK(dueDate(g.start,ids.length-1)))fail('Daret cycle exceeds the supported date range.');
    if(!Array.isArray(g.rounds)||g.rounds.length!==ids.length)fail('Invalid Daret rounds.');
@@ -33,7 +32,7 @@
   return groups;
  }
  const hasActivity=g=>g.rounds.some(r=>r.payments.length||r.payout);
- const orderLocked=g=>g.orderLocked===true||hasActivity(g);
+ const orderLocked=g=>hasActivity(g);
  function shuffle(ids,rand=()=>{const b=new Uint32Array(1);root.crypto.getRandomValues(b);return b[0]/4294967296}){
   const a=ids.slice();for(let i=a.length-1;i>0;i--){const n=rand();if(!(n>=0&&n<1))fail('Invalid random draw.');const j=Math.floor(n*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a;
  }
@@ -73,7 +72,7 @@
  }
  function setPayment(g,i,member,entry){
   const copy=structuredClone(g);const r=copy.rounds[i];if(!r||!copy.members.some(m=>m.id===member))fail('Invalid contribution.');
-  r.payments=r.payments.filter(p=>p.member!==member);if(entry)r.payments.push({member,amount:entry.amount,date:entry.date});if(entry||orderLocked(g))copy.orderLocked=true;validate([copy]);return copy;
+  r.payments=r.payments.filter(p=>p.member!==member);if(entry)r.payments.push({member,amount:entry.amount,date:entry.date});delete copy.orderLocked;validate([copy]);return copy;
  }
  function advanceCount(g,i,member){
   if(!Number.isInteger(i)||!g.members.some(m=>m.id===member)||!g.rounds[i])return 0;
@@ -83,10 +82,10 @@
   if(!Number.isInteger(count)||count<2||count>advanceCount(g,i,member))fail('Select consecutive unpaid months. Existing payments will not be overwritten.');
   if(!dateOK(date))fail('Invalid advance payment date.');
   const copy=structuredClone(g);
-  for(let k=i;k<i+count;k++)copy.rounds[k].payments.push({member,amount:g.amount,date});copy.orderLocked=true;
+  for(let k=i;k<i+count;k++)copy.rounds[k].payments.push({member,amount:g.amount,date});delete copy.orderLocked;
   validate([copy]);return copy;
  }
- function setPayout(g,i,date){const copy=structuredClone(g);if(!copy.rounds[i])fail('Invalid payout.');copy.rounds[i].payout=date;if(date||orderLocked(g))copy.orderLocked=true;validate([copy]);return copy;}
+ function setPayout(g,i,date){const copy=structuredClone(g);if(!copy.rounds[i])fail('Invalid payout.');copy.rounds[i].payout=date;delete copy.orderLocked;validate([copy]);return copy;}
  const api={validate,create,dueDate,round,summary,setPayment,setPayout,advanceCount,setAdvance,shuffle,priorityOrder,spinOrder,hasActivity,orderLocked,currencies,limit};
  if(typeof module==='object'&&module.exports){module.exports=api;return}
  root.daret=api;
@@ -147,7 +146,7 @@
   const locked=g&&orderLocked(g);
   const original=g?g.order.map(id=>g.members.find(m=>m.id===id).name).join('\n'):'';
   const parseNames=value=>String(value).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  openEditor(g?'Group settings':'Create Daret group','<label>Group name<input name="name" maxlength="80" required value="'+esc(g?.name||'')+'"></label>'+(locked?'<p class="daret-muted">The payout order, amount and cycle are permanently locked after the first recorded payment.</p>':'<div class="daret-fields-grid"><label>Contribution per person<input name="amount" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" required value="'+(g?g.amount/100:'')+'"></label><label>Currency<select name="currency">'+currencies.map(c=>'<option '+(g?.currency===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label>First contribution date<input name="start" type="date" required value="'+esc(g?.start||today())+'"></label></div><label>Participants (one name per line)<textarea name="members" required rows="5" placeholder="Enter each participant’s name">'+esc(original)+'</textarea></label><label>Payout order<select name="order"><option value="manual">Use names in the order entered</option><option value="lottery" '+(!g?'selected':'')+'>Random draw</option><option value="priority" '+(g?.reservations?'selected':'')+'>Reserve positions, draw remaining</option></select></label><div class="daret-reservations" hidden><div class="daret-reservations-head"><strong>Requested positions</strong><button type="button" class="secondary" data-reserve-add>+ Add request</button></div><div class="daret-reservation-list"></div><small class="daret-muted">Unreserved positions are randomly drawn.</small></div><p class="daret-muted">Each participant receives one monthly pool and contributes in every round, including their own payout month.</p>'),(f)=>{
+  openEditor(g?'Group settings':'Create Daret group','<label>Group name<input name="name" maxlength="80" required value="'+esc(g?.name||'')+'"></label>'+(locked?'<p class="daret-muted">The payout order, amount and cycle are locked while any contribution or payout is recorded.</p>':'<div class="daret-fields-grid"><label>Contribution per person<input name="amount" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" required value="'+(g?g.amount/100:'')+'"></label><label>Currency<select name="currency">'+currencies.map(c=>'<option '+(g?.currency===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label>First contribution date<input name="start" type="date" required value="'+esc(g?.start||today())+'"></label></div><label>Participants (one name per line)<textarea name="members" required rows="5" placeholder="Enter each participant’s name">'+esc(original)+'</textarea></label><label>Payout order<select name="order"><option value="manual">Use names in the order entered</option><option value="lottery" '+(!g?'selected':'')+'>Random draw</option><option value="priority" '+(g?.reservations?'selected':'')+'>Reserve positions, draw remaining</option></select></label><div class="daret-reservations" hidden><div class="daret-reservations-head"><strong>Requested positions</strong><button type="button" class="secondary" data-reserve-add>+ Add request</button></div><div class="daret-reservation-list"></div><small class="daret-muted">Unreserved positions are randomly drawn.</small></div><p class="daret-muted">Each participant receives one monthly pool and contributes in every round, including their own payout month.</p>'),(f)=>{
    const name=String(f.get('name')).trim();
    if(locked){update(g,{...g,name});return}
    const names=parseNames(f.get('members'));
