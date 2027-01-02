@@ -65,13 +65,30 @@
 #daretEditor .daret-fields-grid>label{display:grid;grid-template-rows:minmax(0,1fr) 44px;align-items:start;min-width:0}
 #daretEditor .daret-fields-grid>label>:is(input,select){width:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;max-height:44px!important;box-sizing:border-box!important;align-self:end;font-size:16px!important;line-height:1.25!important}
 #daretEditor .daret-reservations{display:grid;gap:5px;border:1px solid var(--dm-edge);border-radius:7px;padding:7px;min-width:0}
-#daretEditor .daret-reservations-head{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:13px}
+#daretEditor .daret-reservations-head{display:block;font-size:13px;line-height:1.35}
 #daretEditor .daret-reservation-list{display:grid;gap:4px;min-width:0}
-#daretEditor .daret-reservation-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(68px,.38fr) auto;gap:5px;align-items:center;min-width:0}
-#daretEditor .daret-reservation-row button{min-width:34px}
+#daretEditor .daret-reservation-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(68px,.38fr) 44px;gap:5px;align-items:center;min-width:0}
+#daretEditor .daret-reservation-row button{min-width:44px;width:44px!important;height:44px!important;min-height:44px!important;padding:0!important}
+#daretEditor .daret-request-actions{display:flex;justify-content:flex-end}
+#daretEditor .daret-request-actions button{min-height:44px!important}
 #daretEditor .daret-advance-total{padding:7px 8px;background:var(--dm-panel2);border:1px solid var(--dm-edge);border-radius:7px;font-weight:700;color:var(--dm-text);font-size:13px}
 #daretEditor .daret-error{color:var(--rd-rd,#b42318)!important;margin:4px 0;font-size:12px}
 #daretEditor .daret-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 #daretEditor [hidden]{display:none!important}
 @media(max-width:600px){#daret>.panel{padding:7px!important}#daretApp .daret-metric{padding:5px 6px}#daretApp button,#daretEditor button,#daretApp select,#daretEditor select,#daretEditor input,#daretApp .daret-fold>summary{min-height:44px}#daretApp .daret-person strong{font-size:12px}#daretApp .daret-groupbar{gap:4px}#daretApp .daret-cell-button{min-height:44px}}
+
+/* Daret single-line form fields match on every viewport and native picker. */
+:is(#daretApp,#daretEditor,#daretShareDialog) :is(input:not([type=checkbox],[type=radio],[type=hidden]),select){
+ box-sizing:border-box!important;display:block!important;
+ width:100%!important;min-width:0!important;max-width:100%!important;
+ height:44px!important;min-height:44px!important;max-height:44px!important;
+ block-size:44px!important;min-block-size:44px!important;max-block-size:44px!important;
+ margin-block:0!important;padding-block:0!important;font-size:16px!important;line-height:1.25!important
+}
+:is(#daretApp,#daretEditor,#daretShareDialog) select{
+ -webkit-appearance:none!important;appearance:none!important;padding-inline-end:26px!important;
+ background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)!important;
+ background-position:right 14px center,right 9px center!important;background-size:5px 5px!important;background-repeat:no-repeat!important
+}
+#daretApp :is(.daret-groupbar,.daret-round-controls)>button{min-height:44px!important}
 }}

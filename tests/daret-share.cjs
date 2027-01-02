@@ -21,7 +21,7 @@ for(const key of ['actualContribution','actualPayout','months','invalidDate','co
 assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=389')&&sw.includes('daret-share.js?v=389')&&hosting.includes('cpSync("daret"'));
 const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
-assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v4"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v5"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
 console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
 const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
@@ -30,10 +30,11 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
 try{
  for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
  fs.copyFileSync('daret/guest.css',path.join(dir,'guest.css'));
- let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=390','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=4"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=391','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=5"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
  const test=String.raw`
  (async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
+ const equalFields=()=>{const fields=[...form.querySelectorAll('input:not([type=hidden]),select')].filter(x=>x.getBoundingClientRect().height>0);assert(fields.length>0&&fields.every(x=>Math.abs(x.getBoundingClientRect().height-44)<1),'single-line fields match 44px');assert(fields.filter(x=>x.tagName==='SELECT').every(x=>getComputedStyle(x).appearance==='none'),'select honors native box geometry')};
  const g=D.create({id:'plan1',name:'Family',currency:'MAD',amount:50000,start:'2025-01-05',members:[{id:'a',name:'Amina'},{id:'b',name:'Houda'},{id:'c',name:'Samir'},{id:'d',name:'Zaina'}],mine:null,order:['a','b','c','d']});
  let state={...S.encode(g),enabled:true,revision:1},listener=null;
  const snap=()=>({exists:()=>true,data:()=>state,metadata:{fromCache:false,hasPendingWrites:false}});
@@ -48,7 +49,11 @@ try{
  assert(dialog.open&&form.elements.members.value.includes('Houda'),'group settings participants');
  form.elements.name.value='Family edited';form.elements.order.value='priority';form.elements.order.dispatchEvent(new Event('change'));
  let row=$('reservationList').children[0];row.children[0].value='Amina';row.children[0].dispatchEvent(new Event('change'));$('addRequest').click();
- row=$('reservationList').children[1];row.children[0].value='Samir';row.children[0].dispatchEvent(new Event('change'));row.children[1].value='3';row.children[1].dispatchEvent(new Event('change'));await save();
+ row=$('reservationList').children[1];row.children[0].value='Samir';row.children[0].dispatchEvent(new Event('change'));row.children[1].value='3';row.children[1].dispatchEvent(new Event('change'));
+ const title=$('requests').querySelector('.requests-label'),list=$('reservationList'),add=$('addRequest');
+ assert(title.getBoundingClientRect().bottom<=list.getBoundingClientRect().top&&list.getBoundingClientRect().bottom<=add.getBoundingClientRect().top,'requested positions title above all items and add below');
+ for(const language of ['fr','ar','en']){setLanguage(language);equalFields();assert(Math.abs(row.children[2].getBoundingClientRect().height-44)<1,'remove button aligned')}
+ await save();
  assert(state.meta.name==='Family edited'&&group.name==='Family edited','guest settings sync');
  assert(group.reservations.length===2&&state.meta.reservations.length===2,'reserved positions saved and synced');
  assert(document.querySelector('.reserved-summary').textContent.includes('#1 Amina')&&document.querySelector('.reserved-summary').textContent.includes('#3 Samir'),'reserved names displayed');
@@ -69,11 +74,11 @@ try{
    assert(Math.abs(box.height-44)<1,'consistent date height');
  };
  dialog.style.width='296px';
- for(const language of ['fr','ar','en']){setLanguage(language);checkDateLayout()}
+ for(const language of ['fr','ar','en']){setLanguage(language);checkDateLayout();equalFields()}
  
  form.elements.months.value='3';form.elements.months.dispatchEvent(new Event('change'));form.elements.date.value='2025-01-02';await save();
  assert(state.payments.b['2'].date==='2025-01-02'&&state.payments.b['2'].amount===50000,'advance dates saved');
- assert(document.querySelector('[data-action=spin]').disabled,'spin locked by payment');document.querySelector('[data-action=settings]').click();assert(!form.elements.members,'locked settings protect members');dialog.close();document.querySelector('[data-payout]').click();assert($('fields').textContent.includes('Actual payout date'),'payout date control');for(const language of ['fr','ar','en']){setLanguage(language);checkDateLayout()}
+ assert(document.querySelector('[data-action=spin]').disabled,'spin locked by payment');document.querySelector('[data-action=settings]').click();assert(!form.elements.members,'locked settings protect members');dialog.close();document.querySelector('[data-payout]').click();assert($('fields').textContent.includes('Actual payout date'),'payout date control');for(const language of ['fr','ar','en']){setLanguage(language);checkDateLayout();equalFields()}
  form.elements.date.value='2025-01-05';await save();assert(state.payouts['0']==='2025-01-05','payout saved with actual date');
  document.querySelector('[data-payout]').click();await save(true);assert(!state.payouts['0'],'payout undo');
  const updated=D.setPayment(S.decode(state),0,'c',{amount:25000,date:'2025-01-04'});state={...state,...S.encode(updated),revision:state.revision+1};listener(snap());

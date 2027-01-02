@@ -54,3 +54,28 @@ details.panel[open] summary{margin-bottom:8px}
 @media(max-width:480px){.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-grid label:last-child{grid-column:1/-1}}
 
 .reserved-summary{overflow-wrap:anywhere;font-size:12px;line-height:1.35}
+
+/* One 44px border box for every single-line control. Native WebKit selects
+   need appearance:none to honor the same size as numeric and date inputs. */
+:is(input:not([type=checkbox],[type=radio],[type=hidden]),select) {
+  box-sizing:border-box;display:block;
+  height:44px;min-height:44px;max-height:44px;
+  block-size:44px;min-block-size:44px;max-block-size:44px;
+  margin-block:0;padding-block:0;font-size:16px;line-height:1.25;
+}
+select,header select {
+  -webkit-appearance:none;appearance:none;
+  padding-inline-end:30px;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:right 14px center,right 9px center;
+  background-size:5px 5px;background-repeat:no-repeat;
+}
+html[dir=rtl] select{background-position:left 9px center,left 14px center}
+#guestEditor #fields label>input[type=date]{height:44px;min-height:44px;max-height:44px;block-size:44px}
+#requests{display:grid;gap:6px}
+.requests-label{font-size:14px;line-height:1.35}
+#reservationList{display:grid;gap:5px;min-width:0}
+.reservation-row{margin:0;grid-template-columns:minmax(0,1fr) minmax(64px,.55fr) 44px}
+.reservation-row button{width:44px;height:44px;min-height:44px;padding:0}
+.request-actions{display:flex;justify-content:flex-end}
+.request-actions button{max-width:100%;min-height:44px;white-space:normal}
