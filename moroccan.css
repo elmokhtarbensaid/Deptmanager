@@ -62,9 +62,7 @@ html[data-debt-theme=navy][data-theme=zellige-dark] body #payoff #amortizationTa
  --payoff-partial-base:#3b3523;--payoff-partial-bg:#3b3523;--payoff-caption:var(--dm-muted);--payoff-ink:var(--dm-text);
 }
 html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav{
- /* Stone is confined to the menu; the geometric footer fades in above it. */
- background:linear-gradient(#063e4320,#063e4320),url("moroccan-teal-stone.webp") center/320px 320px repeat,var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;
- isolation:isolate;
+ background:var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;
  border-right:1px solid var(--morocco-trim)!important;
  --zellige-nav-bottom-inset:env(safe-area-inset-bottom,0px);
  padding-bottom:calc(8px + var(--zellige-nav-bottom-inset))!important;
@@ -83,10 +81,6 @@ html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-
  /* Decorative pixels extend through the safe-area padding, not buttons. */
  margin:0 -8px calc(-8px - var(--zellige-nav-bottom-inset));
  background:url("moroccan-menu-lattice.webp") center bottom/360px auto no-repeat;
- /* Knock the old flat teal backing down to black. Screen blending leaves
-    the stone visible through the dark areas, with only the fine lines lit. */
- filter:grayscale(1) contrast(1.7) brightness(.7);
- mix-blend-mode:screen;
  /* Keep the menu motifs at the approved header’s visual scale and fade across unused space after Settings.
     The art still vanishes on very short screens and reaches the bottom edge. */
  -webkit-mask-image:linear-gradient(to bottom,transparent 0 max(32px,9%),#000 78%);

@@ -18,11 +18,10 @@ for(const name of ['zellige','zellige-dark']){
  let actual;ride.api.listen(v=>actual=v);ride.emit(name);assert.equal(actual,'ivory');
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
-for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-soft-teal.webp','moroccan-teal-stone.webp','moroccan-menu-lattice.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=376"')&&sw.includes('moroccan.css?v=376')&&html.includes('themes.js?v=366')&&sw.includes('themes.js?v=366'));
+for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-soft-teal.webp','moroccan-menu-lattice.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
+assert(html.includes('href="moroccan.css?v=377"')&&sw.includes('moroccan.css?v=377')&&html.includes('themes.js?v=366')&&sw.includes('themes.js?v=366'));
 assert(!html.includes('name="apple-mobile-web-app-status-bar-style"')&&html.includes('viewport-fit=cover'),'use the native iOS status bar tint rather than deprecated translucency');
 assert(css.includes('linear-gradient(#f8f3eaa0,#f8f3eaa0)')&&css.includes('linear-gradient(#0b1e2140,#0b1e2140)'),'workspace overlays must retain the softened pattern contrast');
-assert(css.includes('mix-blend-mode:screen')&&css.includes('filter:grayscale(1) contrast(1.7) brightness(.7)'),'menu geometry must blend over the continuous stone texture');
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
@@ -40,7 +39,7 @@ try{
  // visible controls across all panels against the existing light-theme baseline.
  const style='@layer accountMenu;@layer dateControls,legibility;\n'+fs.readFileSync('style1.css','utf8')+'\n'+fs.readFileSync('style2.css','utf8')+'\n'+fs.readFileSync('themes.css','utf8')+'\n'+fs.readFileSync('grocery.css','utf8')+'\n'+css+'\n'+[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join('\n');
  fs.writeFileSync(path.join(dir,'app.css'),style);
- for(const f of ['moroccan-ivory.webp','moroccan-soft-teal.webp','moroccan-teal-stone.webp','moroccan-menu-lattice.webp'])fs.copyFileSync(f,path.join(dir,f));
+ for(const f of ['moroccan-ivory.webp','moroccan-soft-teal.webp','moroccan-menu-lattice.webp'])fs.copyFileSync(f,path.join(dir,f));
  const body=html.split('<body>')[1].split('</body>')[0].replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
  fs.writeFileSync(path.join(dir,'app.html'),'<!doctype html><html data-debt-theme="ivory" data-theme="ivory" data-app-access="open"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="app.css"></head><body>'+body+'</body></html>');
  for(const width of [390,1440]){
@@ -69,10 +68,7 @@ try{
       if(card.color!=='rgb(247, 241, 230)')errors.push(theme+' settings card text contrast');
     }
     if(hs.borderBottomWidth!=='2px'||hs.borderBottomColor!=='rgb(206, 171, 93)')errors.push(theme+' '+label+' gold line missing');
-    const menuStyle=w.getComputedStyle(nav);
-    if(!menuStyle.backgroundImage.includes('moroccan-teal-stone.webp')||!menuStyle.backgroundSize.includes('320px 320px'))errors.push(theme+' '+label+' menu stone texture missing');
     const ornament=w.getComputedStyle(nav,'::after');
-    if(menuStyle.isolation!=='isolate'||ornament.mixBlendMode!=='screen'||!ornament.filter.includes('grayscale(1)'))errors.push(theme+' '+label+' lattice must blend with stone rather than cover it');
     if(!ornament.maskImage.includes('linear-gradient')||!ornament.maskImage.includes('32px'))errors.push(theme+' '+label+' menu frieze must fade below the last button');
     if(!['360px','360px auto'].includes(ornament.backgroundSize))errors.push(theme+' '+label+' menu lattice must maintain the calibrated fixed motif size: '+ornament.backgroundSize);
     if(!ornament.backgroundImage.includes('moroccan-menu-lattice.webp')||ornament.backgroundPosition!=='50% 100%')errors.push(theme+' '+label+' sidebar ornament missing');
