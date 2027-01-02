@@ -26,26 +26,24 @@
 #daretApp .daret-fold>summary>strong{flex:0 1 auto;min-width:0}
 #daretApp .daret-fold>summary>span{margin-left:auto;text-align:right;font-size:11px;color:var(--dm-muted)!important}
 #daretApp .daret-fold-body{display:grid;gap:5px;padding:6px 8px;border-top:1px solid var(--dm-edge)}
-#daretApp .daret-section-head>label{flex:0 1 156px}
+#daretApp .daret-section-head>label{flex:1 1 156px;max-width:300px}
 #daretApp .daret-progress{height:4px;background:var(--dm-panel2);border-radius:8px;overflow:hidden;margin:5px 0}
 #daretApp .daret-progress span{display:block;height:100%;background:var(--dm-accent)}
-#daretApp .daret-payout{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid var(--dm-edge);border-radius:7px;background:var(--dm-panel2);padding:5px 7px;min-width:0}
-#daretApp .daret-payout>div{flex:1;min-width:0;overflow-wrap:anywhere}
-#daretApp .daret-payout strong{font-size:13px}
-#daretApp .daret-list-heading{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:8px 1px 2px}
-#daretApp .daret-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(56px,auto) auto;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--dm-edge);min-width:0}
-#daretApp .daret-row:last-child{border-bottom:0;padding-bottom:0}
-#daretApp .daret-person,#daretApp .daret-amount{min-width:0;overflow-wrap:anywhere}
-#daretApp .daret-person strong,#daretApp .daret-amount strong{font-size:13px;color:var(--dm-text)!important}
+#daretApp .daret-tracker{margin-top:5px;min-width:0}
+#daretApp .daret-tracker-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);align-items:center;gap:4px;padding:3px 0;border-bottom:1px solid var(--dm-edge);min-width:0}
+#daretApp .daret-tracker-row>*{min-width:0;overflow-wrap:anywhere}
+#daretApp .daret-tracker-heading{font-size:11px;font-weight:700;color:var(--dm-muted);padding:4px 0;text-align:center}
+#daretApp .daret-tracker-heading>:first-child{text-align:left}
+#daretApp .daret-tracker-row:last-child{border-bottom:0}
+#daretApp .daret-person strong{font-size:13px;color:var(--dm-text)!important}
 #daretApp .daret-me{display:inline!important;font-size:11px!important}
-#daretApp .daret-amount{text-align:right;font-variant-numeric:tabular-nums}
+#daretApp .daret-cell-button{display:grid;align-content:center;justify-items:center;gap:1px;width:100%!important;min-height:42px;padding:4px 3px!important;text-align:center;box-sizing:border-box;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
+#daretApp .daret-cell-button strong{font-size:12px;min-width:0;max-width:100%}
+#daretApp .daret-cell-button small{font-size:10px;max-width:100%}
+#daretApp .daret-cell-button.primary small{color:inherit!important}
+#daretApp .daret-no-payout{display:block;text-align:center;color:var(--dm-muted);font-size:13px}
 #daretApp .daret-status.complete{font-weight:700;color:var(--rd-gr,var(--dm-accent))!important}
 #daretApp .daret-status.overdue{font-weight:700;color:var(--rd-rd,var(--dm-accent))!important}
-#daretApp .daret-schedule{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
-#daretApp .daret-schedule-row{display:flex;justify-content:space-between;gap:6px;text-align:left!important;background:var(--dm-panel2)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;min-width:0;overflow-wrap:anywhere}
-#daretApp .daret-schedule-row>span{min-width:0}
-#daretApp .daret-schedule-row>span:last-child{text-align:right}
-#daretApp .daret-schedule-row.selected{border-color:var(--dm-accent)!important;box-shadow:inset 3px 0 0 var(--dm-accent)!important}
 #daretApp .daret-empty{padding:12px 6px;color:var(--dm-muted);text-align:center}
 #daretApp .daret-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap}
 #daretEditor{box-sizing:border-box;width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 30px);overflow:auto;background:var(--dm-panel)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;border-radius:12px;padding:12px!important}
@@ -57,5 +55,5 @@
 #daretEditor .daret-error{color:var(--rd-rd,#b42318)!important;margin:4px 0;font-size:12px}
 #daretEditor .daret-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 #daretEditor [hidden]{display:none!important}
-@media(max-width:600px){#daret>.panel{padding:7px!important}#daretApp .daret-metric{padding:5px 6px}#daretApp button,#daretEditor button,#daretApp select,#daretEditor select,#daretEditor input,#daretApp .daret-fold>summary{min-height:44px}#daretApp .daret-person strong,#daretApp .daret-amount strong{font-size:12px}#daretApp .daret-groupbar{gap:4px}}
+@media(max-width:600px){#daret>.panel{padding:7px!important}#daretApp .daret-metric{padding:5px 6px}#daretApp button,#daretEditor button,#daretApp select,#daretEditor select,#daretEditor input,#daretApp .daret-fold>summary{min-height:44px}#daretApp .daret-person strong{font-size:12px}#daretApp .daret-groupbar{gap:4px}#daretApp .daret-cell-button{min-height:44px}}
 }}
