@@ -21,7 +21,7 @@ for(const key of ['actualContribution','actualPayout','months','invalidDate','co
 assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=389')&&sw.includes('daret-share.js?v=389')&&hosting.includes('cpSync("daret"'));
 const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
-assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v5"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v6"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
 console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
 const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
@@ -30,7 +30,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
 try{
  for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
  fs.copyFileSync('daret/guest.css',path.join(dir,'guest.css'));
- let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=391','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=5"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=392','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=6"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
  const test=String.raw`
  (async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
