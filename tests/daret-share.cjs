@@ -18,20 +18,21 @@ assert(S.isId('a'.repeat(64)));assert(!S.isId('a'.repeat(63)));
 const js=fs.readFileSync('daret/guest.js','utf8'),ctx={};vm.createContext(ctx);vm.runInContext(js.slice(js.indexOf('const translations='),js.indexOf('const $='))+';this.translations=translations',ctx);
 const keys=Object.keys(ctx.translations.en).sort();for(const lang of ['ar','fr'])assert.deepEqual(Object.keys(ctx.translations[lang]).sort(),keys);
 for(const key of ['actualContribution','actualPayout','months','invalidDate','confirmRemove','updates','planId'])assert(keys.includes(key));
-assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
+assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('daretPdf.download(group,today(),lang)'));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=389')&&sw.includes('daret-share.js?v=389')&&hosting.includes('cpSync("daret"'));
 const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
-assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v10"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v11"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
 console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
 const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
 if(!chrome){console.log('SKIP Daret guest browser test: no working Chrome executable');return}
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
 try{
- for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
+ for(const name of ['daret.js','daret-share.js','daret-pdf.js'])fs.copyFileSync(name,path.join(dir,name));
+ fs.copyFileSync('daret/pdf-core.js',path.join(dir,'pdf-core.js'));
  const guestCSS=fs.readFileSync('daret/guest.css','utf8');assert(guestCSS.includes('url("../moroccan-ivory.webp")')&&guestCSS.includes('300px 300px repeat'));assert(fs.readFileSync('daret/sw.js','utf8').includes('../moroccan-ivory.webp'));
  fs.copyFileSync('moroccan-ivory.webp',path.join(dir,'moroccan-ivory.webp'));fs.writeFileSync(path.join(dir,'guest.css'),guestCSS.replace('../moroccan-ivory.webp','./moroccan-ivory.webp'));
- let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=395','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=10"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=395','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('../daret-pdf.js?v=396','daret-pdf.js').replace('pdf-core.js?v=3','pdf-core.js').replace('<script type="module" src="guest.js?v=11"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
  const test=String.raw`
  (async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
@@ -48,6 +49,24 @@ try{
  assert(group?.name==='Family'&&online,'Plan ID connects');
  setLanguage('ar');assert(document.documentElement.dir==='rtl'&&$('tracker').textContent.includes('متابعة الدفعات'),'Arabic RTL');
  setLanguage('fr');assert(document.documentElement.dir==='ltr'&&$('tracker').textContent.includes('Suivi des paiements'),'French labels');
+ // Export in a different language without changing the guest interface.
+ const downloads=[];const originalAnchorClick=HTMLAnchorElement.prototype.click,originalCreateURL=URL.createObjectURL;
+ HTMLAnchorElement.prototype.click=function(){downloads.push({filename:this.download,blob:lastPDF})};
+ let lastPDF;URL.createObjectURL=blob=>{lastPDF=blob;return originalCreateURL.call(URL,blob)};
+ for(const language of ['fr','ar','en']){
+  setLanguage(language);document.querySelector('[data-action="pdf"]').click();
+  const chooser=$('daretPdfLanguage');assert(chooser?.open,'PDF language chooser opens');
+  const select=chooser.querySelector('select');assert(select.value===language&&select.options.length===3,'current language is default; all three offered');
+  select.value=language==='en'?'ar':language==='ar'?'fr':'en';
+  const selected=select.value;chooser.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  assert(downloads.at(-1)?.filename.endsWith('-'+selected+'.pdf'),'language-specific file');
+  const pdf=await downloads.at(-1).blob.text();assert(pdf.startsWith('%PDF-1.4')&&pdf.includes('/Count 3'),'three-page PDF downloaded');
+  if(selected==='ar')assert((pdf.match(/\/Subtype \/Image/g)||[]).length===3,'Arabic font shaping rendered to PDF pages');
+  else assert(pdf.includes(selected==='fr'?'Ordre des versements':'Payout order'),'selected labels exported');
+  assert(lang===language,'export never changes app language');
+  await new Promise(resolve=>setTimeout(resolve,25));
+ }
+ HTMLAnchorElement.prototype.click=originalAnchorClick;URL.createObjectURL=originalCreateURL;
  setLanguage('en');roundIndex=0;render();
  document.querySelector('[data-action="settings"]').click();
  assert(!document.querySelector('#daretSavings')&&!document.querySelector('[data-act=savings-people]'),'private savings absent from standalone');assert(dialog.open&&form.elements.members.value.includes('Houda'),'group settings participants');dialog.style.width='296px';

@@ -60,18 +60,37 @@ console.log('PASS private savings by recipient, combined total, spending dates/c
 
 
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');
-for(const asset of ['daret.js','daret-pdf.js','daret.css']){const v=asset==='daret-pdf.js'?381:395;assert(h.includes(asset+'?v='+v)&&sw.includes(asset+'?v='+v)&&hosting.includes(asset))};assert(h.includes('data-tab="daret"'));assert(fs.readFileSync('app3.js','utf8').includes('window.daret?.validate(state.daretGroups)'));assert(fs.readFileSync('app1.js','utf8').includes('window.renderDaret?.()'));
+for(const asset of ['daret.js','daret-pdf.js','daret.css']){const v=asset==='daret-pdf.js'?396:395;assert(h.includes(asset+'?v='+v)&&sw.includes(asset+'?v='+v)&&hosting.includes(asset))};assert(h.includes('data-tab="daret"'));assert(fs.readFileSync('app3.js','utf8').includes('window.daret?.validate(state.daretGroups)'));assert(fs.readFileSync('app1.js','utf8').includes('window.renderDaret?.()'));
 console.log('PASS Daret exact cents, month-end and leap-year dates, unique payout order, partial and full contributions, personal totals, history, invalid records, cache and private database hooks.');
 // Use the real shared PDF encoder and verify all three page bounds and contents.
 const vm=require('node:vm'),PDF=require('../daret-pdf.js');
 const source=fs.readFileSync('app6.js','utf8'),context={TextEncoder};vm.createContext(context);vm.runInContext(source.slice(source.indexOf('const W=612,H=792'),source.indexOf('window.financeStatements='))+';this.renderer={textWidth,wrap,buildPdf}',context);
 const report=PDF.layout(x,D,context.renderer,'2027-01-01'),labels=page=>page.filter(o=>o.type==='text').map(o=>o.s);
 assert.equal(report.pages.length,3);assert(labels(report.pages[0]).indexOf('Me')<labels(report.pages[0]).indexOf('Amina'));assert(labels(report.pages[1]).includes('2027-01-31'));assert(labels(report.pages[1]).includes('500.00'));assert(labels(report.pages[2]).includes('2,500.00'));assert(labels(report.pages[2]).includes('Pending'));
+// Localized labels, dates, month headers, amounts and mirrored Arabic layout.
+const snapshot=JSON.stringify(x);
+const localizedFrench=PDF.layout(x,D,context.renderer,'2027-01-01','fr');
+const localizedArabic=PDF.layout(x,D,context.renderer,'2027-01-01','ar');
+assert(labels(localizedFrench.pages[0]).includes('1. Ordre des versements'));
+assert(labels(localizedFrench.pages[1]).includes('2. Cotisations mensuelles'));
+assert(labels(localizedFrench.pages[1]).includes('31/01/2027'));
+assert(labels(localizedFrench.pages[2]).includes('3. Versements mensuels'));
+assert(labels(localizedFrench.pages[2]).includes('En attente'));
+assert(labels(localizedArabic.pages[0]).includes('1. ترتيب الاستلام'));
+assert(labels(localizedArabic.pages[1]).includes('2. المساهمات الشهرية'));
+assert(labels(localizedArabic.pages[2]).includes('3. المبالغ المستلمة شهرياً'));
+assert(labels(localizedArabic.pages[2]).includes('في الانتظار'));
+assert(localizedArabic.pages[0].find(o=>o.s==='1. ترتيب الاستلام').align==='right');
+for(const report of [localizedFrench,localizedArabic])assert(report.pages.every(p=>p.some(o=>o.s?.includes('Amina'))),'names preserved');
+assert.equal(JSON.stringify(x),snapshot);
+assert.deepEqual(PDF.layout(x,D,context.renderer,'2027-01-01','unknown'),report);
+assert(Buffer.from(context.renderer.buildPdf(localizedFrench.pages,null,localizedFrench.pageSizes)).toString().includes('Ordre des versements'));
+console.log('PASS Daret report language, French dates and labels, Arabic mirrored layout, data preservation, English fallback.');
 const advanceReport=PDF.layout(advance,D,context.renderer,'2027-01-01');assert.equal(labels(advanceReport.pages[1]).filter(s=>s==='2027-01-15').length,3);assert(labels(advanceReport.pages[1]).includes('1,500.00'));
 const many=Array.from({length:60},(_,i)=>({id:'large'+i,name:'Participant '+i+' with a long family name for the wide table'}));
 const large=D.create({id:'large',name:'60-person Daret',currency:'MAD',amount:1234567,start:'2027-01-31',members:many,mine:null,order:many.map(m=>m.id)});
-for(const group of [x,advance,large]){
- const r=PDF.layout(group,D,context.renderer,'2027-01-01');assert.equal(r.pages.length,3);
+for(const group of [x,advance,large])for(const language of ['en','fr','ar']){
+ const r=PDF.layout(group,D,context.renderer,'2027-01-01',language);assert.equal(r.pages.length,3);
  r.pages.forEach((page,i)=>{const [w,h]=r.pageSizes[i];for(const op of page){if(op.type==='text'){const tw=context.renderer.textWidth(op.s,op.size,op.bold),left=op.align==='right'?op.x-tw:op.x,right=op.align==='right'?op.x:op.x+tw;assert(left>=0&&right<=w+0.01&&op.top>=0&&op.top+op.size<=h,'PDF text outside page: '+op.s)}else if(op.type==='rect'){assert(op.x>=0&&op.top>=0&&op.x+op.w<=w+0.01&&op.top+op.h<=h)}}});
  const pdf=Buffer.from(context.renderer.buildPdf(r.pages,null,r.pageSizes));assert(pdf.toString().includes('/Count 3'));assert(pdf.toString().includes('/MediaBox [0 0 '+r.pageSizes[0][0]+' '+r.pageSizes[0][1]+']'));
 }
