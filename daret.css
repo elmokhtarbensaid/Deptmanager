@@ -26,7 +26,11 @@
 #daretApp .daret-fold>summary>strong{flex:0 1 auto;min-width:0}
 #daretApp .daret-fold>summary>span{margin-left:auto;text-align:right;font-size:11px;color:var(--dm-muted)!important}
 #daretApp .daret-fold-body{display:grid;gap:5px;padding:6px 8px;border-top:1px solid var(--dm-edge)}
-#daretApp .daret-section-head>label{flex:1 1 156px;max-width:300px}
+#daretApp .daret-section-head{display:grid;gap:5px;align-items:stretch}
+#daretApp .daret-round-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:stretch;min-width:0}
+#daretApp .daret-round-controls>label{min-width:0}
+#daretApp .daret-spin{white-space:nowrap;align-self:stretch}
+#daretApp .daret-spin[disabled]{opacity:.5;cursor:not-allowed}
 #daretApp .daret-progress{height:4px;background:var(--dm-panel2);border-radius:8px;overflow:hidden;margin:5px 0}
 #daretApp .daret-progress span{display:block;height:100%;background:var(--dm-accent)}
 #daretApp .daret-tracker{margin-top:5px;min-width:0}
