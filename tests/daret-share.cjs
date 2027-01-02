@@ -21,7 +21,7 @@ for(const key of ['actualContribution','actualPayout','months','invalidDate','co
 assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=388')&&sw.includes('daret-share.js?v=388')&&hosting.includes('cpSync("daret"'));
 const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
-assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v1"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v2"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
 console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
 const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
@@ -30,7 +30,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
 try{
  for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
  fs.copyFileSync('daret/guest.css',path.join(dir,'guest.css'));
- let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=388','daret.js').replace('../daret-share.js?v=388','daret-share.js').replace('<script type="module" src="guest.js?v=1"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=388','daret.js').replace('../daret-share.js?v=388','daret-share.js').replace('<script type="module" src="guest.js?v=2"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
  const test=String.raw`
  (async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
@@ -45,9 +45,19 @@ try{
  setLanguage('fr');assert(document.documentElement.dir==='ltr'&&$('tracker').textContent.includes('Suivi des paiements'),'French labels');
  setLanguage('en');roundIndex=0;render();document.querySelector('[data-member="b"]').click();
  assert(dialog.open&&$('fields').textContent.includes('Actual contribution date'),'contribution date control');
+ const checkDateLayout=()=>{
+   const date=form.elements.date,box=date.getBoundingClientRect(),label=date.parentElement.getBoundingClientRect(),field=$('fields').getBoundingClientRect(),style=getComputedStyle(date);
+   assert(Math.abs(box.left-label.left)<1&&Math.abs(box.right-label.right)<1,'date must match label width');
+   assert(box.left>=field.left-1&&box.right<=field.right+1,'date must stay in editor');
+   assert(style.boxSizing==='border-box'&&style.minWidth==='0px'&&style.maxWidth==='100%'&&style.appearance==='none','native date bounds');
+   assert(Math.abs(box.height-44)<1,'consistent date height');
+ };
+ dialog.style.width='296px';
+ for(const language of ['fr','ar','en']){setLanguage(language);checkDateLayout()}
+ 
  form.elements.months.value='3';form.elements.months.dispatchEvent(new Event('change'));form.elements.date.value='2025-01-02';await save();
  assert(state.payments.b['2'].date==='2025-01-02'&&state.payments.b['2'].amount===50000,'advance dates saved');
- document.querySelector('[data-payout]').click();assert($('fields').textContent.includes('Actual payout date'),'payout date control');
+ document.querySelector('[data-payout]').click();assert($('fields').textContent.includes('Actual payout date'),'payout date control');for(const language of ['fr','ar','en']){setLanguage(language);checkDateLayout()}
  form.elements.date.value='2025-01-05';await save();assert(state.payouts['0']==='2025-01-05','payout saved with actual date');
  document.querySelector('[data-payout]').click();await save(true);assert(!state.payouts['0'],'payout undo');
  const updated=D.setPayment(S.decode(state),0,'c',{amount:25000,date:'2025-01-04'});state={...state,...S.encode(updated),revision:state.revision+1};listener(snap());
