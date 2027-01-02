@@ -21,7 +21,7 @@ for(const key of ['actualContribution','actualPayout','months','invalidDate','co
 assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=389')&&sw.includes('daret-share.js?v=389')&&hosting.includes('cpSync("daret"'));
 const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
-assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v7"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v8"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
 console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
 const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
@@ -29,11 +29,15 @@ if(!chrome){console.log('SKIP Daret guest browser test: no working Chrome execut
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
 try{
  for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
- fs.copyFileSync('daret/guest.css',path.join(dir,'guest.css'));
- let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=393','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=7"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ const guestCSS=fs.readFileSync('daret/guest.css','utf8');assert(guestCSS.includes('url("../moroccan-ivory.webp")')&&guestCSS.includes('300px 300px repeat'));assert(fs.readFileSync('daret/sw.js','utf8').includes('../moroccan-ivory.webp'));
+ fs.copyFileSync('moroccan-ivory.webp',path.join(dir,'moroccan-ivory.webp'));fs.writeFileSync(path.join(dir,'guest.css'),guestCSS.replace('../moroccan-ivory.webp','./moroccan-ivory.webp'));
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=393','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=8"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
  const test=String.raw`
  (async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
+ assert(getComputedStyle(document.body).backgroundImage.includes('moroccan-ivory.webp'),'Moroccan background on body');
+ assert(getComputedStyle(document.querySelector('header')).backgroundImage==='none'&&getComputedStyle(document.querySelector('.panel')).backgroundImage==='none','solid readable header and panels');
+ await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{assert(image.naturalWidth>0,'Moroccan image loads');resolve()};image.onerror=()=>reject(Error('Moroccan image failed to load'));image.src='./moroccan-ivory.webp'});
  const equalFields=()=>{const fields=[...form.querySelectorAll('input:not([type=hidden]),select')].filter(x=>x.getBoundingClientRect().height>0);assert(fields.length>0&&fields.every(x=>Math.abs(x.getBoundingClientRect().height-44)<1),'single-line fields match 44px');assert(fields.filter(x=>x.tagName==='SELECT').every(x=>getComputedStyle(x).appearance==='none'),'select honors native box geometry')};
  const g=D.create({id:'plan1',name:'Family',currency:'MAD',amount:50000,start:'2025-01-05',members:[{id:'a',name:'Amina'},{id:'b',name:'Houda'},{id:'c',name:'Samir'},{id:'d',name:'Zaina'}],mine:null,order:['a','b','c','d']});
  let state={...S.encode(g),enabled:true,revision:1},listener=null;
