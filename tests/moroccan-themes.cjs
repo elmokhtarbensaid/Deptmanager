@@ -19,9 +19,10 @@ for(const name of ['zellige','zellige-dark']){
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
 for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-soft-teal.webp','moroccan-menu-lattice.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=377"')&&sw.includes('moroccan.css?v=377')&&html.includes('themes.js?v=366')&&sw.includes('themes.js?v=366'));
+assert(html.includes('href="moroccan.css?v=378"')&&sw.includes('moroccan.css?v=378')&&html.includes('themes.js?v=366')&&sw.includes('themes.js?v=366'));
 assert(!html.includes('name="apple-mobile-web-app-status-bar-style"')&&html.includes('viewport-fit=cover'),'use the native iOS status bar tint rather than deprecated translucency');
 assert(css.includes('linear-gradient(#f8f3eaa0,#f8f3eaa0)')&&css.includes('linear-gradient(#0b1e2140,#0b1e2140)'),'workspace overlays must retain the softened pattern contrast');
+assert(css.includes('linear-gradient(to right,#063e4380 0%,#063e43aa 35%,#063e43ee 80%,#063e43 100%)')&&css.includes('left bottom/360px auto repeat-y'),'menu geometry must extend the entire height and fade to the right');
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
 const contrast=(a,b)=>(Math.max(lum(a.slice(1)),lum(b.slice(1)))+.05)/(Math.min(lum(a.slice(1)),lum(b.slice(1)))+.05);
@@ -68,21 +69,15 @@ try{
       if(card.color!=='rgb(247, 241, 230)')errors.push(theme+' settings card text contrast');
     }
     if(hs.borderBottomWidth!=='2px'||hs.borderBottomColor!=='rgb(206, 171, 93)')errors.push(theme+' '+label+' gold line missing');
-    const ornament=w.getComputedStyle(nav,'::after');
-    if(!ornament.maskImage.includes('linear-gradient')||!ornament.maskImage.includes('32px'))errors.push(theme+' '+label+' menu frieze must fade below the last button');
-    if(!['360px','360px auto'].includes(ornament.backgroundSize))errors.push(theme+' '+label+' menu lattice must maintain the calibrated fixed motif size: '+ornament.backgroundSize);
-    if(!ornament.backgroundImage.includes('moroccan-menu-lattice.webp')||ornament.backgroundPosition!=='50% 100%')errors.push(theme+' '+label+' sidebar ornament missing');
+    const menuStyle=w.getComputedStyle(nav),ornament=w.getComputedStyle(nav,'::after');
+    if(!menuStyle.backgroundImage.includes('linear-gradient(to right')||!menuStyle.backgroundImage.includes('moroccan-menu-lattice.webp')||!menuStyle.backgroundSize.includes('360px')||!(menuStyle.backgroundRepeat.includes('repeat-y')||menuStyle.backgroundRepeat.includes('no-repeat repeat'))||!menuStyle.backgroundPosition.includes('0% 100%'))errors.push(theme+' '+label+' full-height left-to-right decoration missing: '+menuStyle.backgroundImage);
+    if(ornament.content!=='none'&&ornament.content!=='normal')errors.push(theme+' '+label+' obsolete footer ornament still affects layout');
     if(label==='navigation'){
       const navRect=nav.getBoundingClientRect(),last=nav.querySelector('.tab:last-of-type').getBoundingClientRect();
       if(last.bottom>navRect.bottom+1)errors.push(theme+' navigation last action not in viewport');
-      if(parseFloat(ornament.height)<=0)errors.push(theme+' navigation ornament has no free space');
-      const normalHeight=parseFloat(ornament.height);
-      // Simulate an iPhone's 34px home-indicator safe area. Decoration should
-      // cancel the entire bottom padding without changing the button positions.
       nav.style.setProperty('--zellige-nav-bottom-inset','34px');
-      const insetNav=w.getComputedStyle(nav),insetArt=w.getComputedStyle(nav,'::after');
-      if(insetNav.paddingBottom!=='42px'||insetArt.marginBottom!=='-42px')errors.push(theme+' safe-area ornament does not reach bottom');
-      if(Math.abs(parseFloat(insetArt.height)-normalHeight)>1)errors.push(theme+' safe-area ornament changed height');
+      const insetNav=w.getComputedStyle(nav);
+      if(insetNav.paddingBottom!=='42px'||!insetNav.backgroundClip.split(',').every(x=>x.trim()==='border-box'))errors.push(theme+' menu art must cover safe-area padding');
       if(Math.abs(nav.querySelector('.tab:last-of-type').getBoundingClientRect().bottom-last.bottom)>1)errors.push(theme+' safe-area altered the menu buttons');
       nav.style.removeProperty('--zellige-nav-bottom-inset');
     }

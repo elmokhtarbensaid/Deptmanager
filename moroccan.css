@@ -62,7 +62,9 @@ html[data-debt-theme=navy][data-theme=zellige-dark] body #payoff #amortizationTa
  --payoff-partial-base:#3b3523;--payoff-partial-bg:#3b3523;--payoff-caption:var(--dm-muted);--payoff-ink:var(--dm-text);
 }
 html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav{
- background:var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;
+ /* Full-height geometric accent, fading horizontally behind the controls. */
+ background:linear-gradient(to right,#063e4380 0%,#063e43aa 35%,#063e43ee 80%,#063e43 100%),url("moroccan-menu-lattice.webp") left bottom/360px auto repeat-y,var(--morocco-nav)!important;color:var(--morocco-nav-ink)!important;
+ background-origin:border-box!important;background-clip:border-box!important;
  border-right:1px solid var(--morocco-trim)!important;
  --zellige-nav-bottom-inset:env(safe-area-inset-bottom,0px);
  padding-bottom:calc(8px + var(--zellige-nav-bottom-inset))!important;
@@ -73,18 +75,6 @@ html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-
  background-origin:border-box!important;background-clip:border-box!important;
  color:var(--morocco-nav-ink)!important;
  border-bottom:2px solid var(--morocco-trim)!important;
-}
-/* A decorative flex item follows all navigation buttons. It shrinks to the
-   available free space on shorter screens rather than covering actions. */
-html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body #mainNav::after{
- content:"";flex:1 1 0;min-height:0;
- /* Decorative pixels extend through the safe-area padding, not buttons. */
- margin:0 -8px calc(-8px - var(--zellige-nav-bottom-inset));
- background:url("moroccan-menu-lattice.webp") center bottom/360px auto no-repeat;
- /* Keep the menu motifs at the approved header’s visual scale and fade across unused space after Settings.
-    The art still vanishes on very short screens and reaches the bottom edge. */
- -webkit-mask-image:linear-gradient(to bottom,transparent 0 max(32px,9%),#000 78%);
- mask-image:linear-gradient(to bottom,transparent 0 max(32px,9%),#000 78%);
 }
 html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body .topbar>div:first-child :is(h1,p),
 html:is([data-debt-theme=ivory][data-theme=zellige],[data-debt-theme=navy][data-theme=zellige-dark]) body .topbar h1{
