@@ -16,32 +16,47 @@ assert.throws(()=>D.setPayment(g,0,'m2',{amount:50001,date:'2027-01-31'}),/Inval
 assert.throws(()=>D.create({...g,order:['m2','m2','m4','m1','m3']}),/exactly one/);assert.throws(()=>D.create({...g,members:[...members.slice(0,4),{id:'m4',name:'amina'}]}),/duplicate/);
 assert.throws(()=>D.validate([g,g]),/Invalid Daret groups/);assert.deepEqual(D.shuffle(g.order,()=>0).sort(),g.order.slice().sort());assert.deepEqual(D.validate(JSON.parse(JSON.stringify([x]))),[x]);
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');
-for(const asset of ['daret.js','daret.css'])assert(h.includes(asset+'?v=380')&&sw.includes(asset+'?v=380')&&hosting.includes(asset));assert(h.includes('data-tab="daret"'));assert(fs.readFileSync('app3.js','utf8').includes('window.daret?.validate(state.daretGroups)'));assert(fs.readFileSync('app1.js','utf8').includes('window.renderDaret?.()'));
+for(const asset of ['daret.js','daret-pdf.js','daret.css'])assert(h.includes(asset+'?v=381')&&sw.includes(asset+'?v=381')&&hosting.includes(asset));assert(h.includes('data-tab="daret"'));assert(fs.readFileSync('app3.js','utf8').includes('window.daret?.validate(state.daretGroups)'));assert(fs.readFileSync('app1.js','utf8').includes('window.renderDaret?.()'));
 console.log('PASS Daret exact cents, month-end and leap-year dates, unique payout order, partial and full contributions, personal totals, history, invalid records, cache and private database hooks.');
+// Use the real shared PDF encoder and verify all three page bounds and contents.
+const vm=require('node:vm'),PDF=require('../daret-pdf.js');
+const source=fs.readFileSync('app6.js','utf8'),context={TextEncoder};vm.createContext(context);vm.runInContext(source.slice(source.indexOf('const W=612,H=792'),source.indexOf('window.financeStatements='))+';this.renderer={textWidth,wrap,buildPdf}',context);
+const report=PDF.layout(x,D,context.renderer,'2027-01-01'),labels=page=>page.filter(o=>o.type==='text').map(o=>o.s);
+assert.equal(report.pages.length,3);assert(labels(report.pages[0]).indexOf('Me')<labels(report.pages[0]).indexOf('Amina'));assert(labels(report.pages[1]).includes('2027-01-31'));assert(labels(report.pages[1]).includes('500.00'));assert(labels(report.pages[2]).includes('2,500.00'));assert(labels(report.pages[2]).includes('Pending'));
+const advanceReport=PDF.layout(advance,D,context.renderer,'2027-01-01');assert.equal(labels(advanceReport.pages[1]).filter(s=>s==='2027-01-15').length,3);assert(labels(advanceReport.pages[1]).includes('1,500.00'));
+const many=Array.from({length:60},(_,i)=>({id:'large'+i,name:'Participant '+i+' with a long family name for the wide table'}));
+const large=D.create({id:'large',name:'60-person Daret',currency:'MAD',amount:1234567,start:'2027-01-31',members:many,mine:null,order:many.map(m=>m.id)});
+for(const group of [x,advance,large]){
+ const r=PDF.layout(group,D,context.renderer,'2027-01-01');assert.equal(r.pages.length,3);
+ r.pages.forEach((page,i)=>{const [w,h]=r.pageSizes[i];for(const op of page){if(op.type==='text'){const tw=context.renderer.textWidth(op.s,op.size,op.bold),left=op.align==='right'?op.x-tw:op.x,right=op.align==='right'?op.x:op.x+tw;assert(left>=0&&right<=w+0.01&&op.top>=0&&op.top+op.size<=h,'PDF text outside page: '+op.s)}else if(op.type==='rect'){assert(op.x>=0&&op.top>=0&&op.x+op.w<=w+0.01&&op.top+op.h<=h)}}});
+ const pdf=Buffer.from(context.renderer.buildPdf(r.pages,null,r.pageSizes));assert(pdf.toString().includes('/Count 3'));assert(pdf.toString().includes('/MediaBox [0 0 '+r.pageSizes[0][0]+' '+r.pageSizes[0][1]+']'));
+}
+if(process.env.DARET_TEST_PDF)fs.writeFileSync(process.env.DARET_TEST_PDF,context.renderer.buildPdf(report.pages,null,report.pageSizes));
+console.log('PASS three-page Daret PDF: agreed order, actual recorded dates, advance amounts, pending payouts, 60-person layout and exact page count.');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
 if(!chrome){console.log('SKIP Daret browser workflow: no working Chrome executable');return}
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pfm-daret-'));
 try{
- fs.copyFileSync('daret.js',path.join(dir,'daret.js'));fs.copyFileSync('daret.css',path.join(dir,'daret.css'));
+ fs.copyFileSync('daret.js',path.join(dir,'daret.js'));fs.copyFileSync('daret-pdf.js',path.join(dir,'daret-pdf.js'));fs.copyFileSync('daret.css',path.join(dir,'daret.css'));fs.writeFileSync(path.join(dir,'renderer.js'),source.slice(source.indexOf('const W=612,H=792'),source.indexOf('window.financeStatements='))+';window.financeStatements={textWidth,wrap,buildPdf};');
  const markup=h.slice(h.indexOf('<section id="daret"'),h.indexOf('<section id="settings"'));
  const fixture='<!doctype html><html data-app-access="open"><head><link rel="stylesheet" href="daret.css"></head><body><pre id="result">PENDING</pre>'+markup+'<script>'+String.raw`
  let data={cards:[]},databaseReady=true,databaseBlocked=false,seq=0,failSave=false;
  const uid=p=>p+'_'+(++seq),billISO=d=>d.toISOString().slice(0,10),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
- const autoSaveDatabase=()=>!failSave;
+ const autoSaveDatabase=()=>!failSave;let exportId=null;
  window.confirm=()=>true;
- `+'</script><script src="daret.js"></script><script>'+String.raw`
+ `+'</script><script src="daret.js"></script><script src="renderer.js"></script><script src="daret-pdf.js"></script><script>'+String.raw`
  try{
   const q=s=>document.querySelector(s),assert=(v,m)=>{if(!v)throw Error(m)},change=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))},submit=()=>q('#daretEditor form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
-  renderDaret();q('[data-act=new]').click();
+  renderDaret();q('[data-act=new]').click();const bounds=[...q('.daret-fields-grid').querySelectorAll('input,select')].map(e=>e.getBoundingClientRect());assert(bounds.length===3&&bounds.every(r=>Math.abs(r.width-bounds[0].width)<1&&Math.abs(r.height-bounds[0].height)<1&&Math.abs(r.top-bounds[0].top)<1),'three aligned equal-sized fields');
   q('[name=name]').value='Family';q('[name=amount]').value='500';q('[name=start]').value='2025-01-31';q('[name=members]').value='Amina\nMe\nSamir';submit();
-  assert(data.daretGroups?.length===1,'create group');const g=data.daretGroups[0];assert(g.order.length===3,'schedule');
+  assert(data.daretGroups?.length===1,'create group');const g=data.daretGroups[0];assert(g.order.length===3,'schedule');const actualDownload=window.daretPdf.download;window.daretPdf.download=g=>{exportId=g.id};q('[data-act=export]').click();assert(exportId===g.id,'export selected group');window.daretPdf.download=actualDownload;
   assert(!q('#daretPersonal').open&&!q('#daretHistory').open,'collapsed compact sections');q('#daretPersonal summary').click();change(q('#daretMine'),g.members[1].id);assert(data.daretGroups[0].mine===g.members[1].id,'self selection');assert(q('#daretPersonal').open,'personal details remain open after edit');q('#daretPersonal summary').click();
   change(q('#daretRound'),'0');q('[data-act=pay][data-id="'+g.members[1].id+'"]').click();q('[name=amount]').value='250';q('[name=date]').value='2025-01-31';submit();
   assert(data.daretGroups[0].rounds[0].payments[0].amount===25000,'partial contribution');
   q('[data-act=pay][data-id="'+g.members[0].id+'"]').click();change(q('[name=months]'),'3');assert(q('.daret-advance-total').textContent.includes('$1,500.00'),'advance total');q('[name=date]').value='2025-01-15';submit();assert(data.daretGroups[0].rounds.every(r=>r.payments.some(p=>p.member===g.members[0].id&&p.amount===50000&&p.date==='2025-01-15')),'three month advance allocation');
   assert(q('#daretApp').textContent.includes('$250.00'),'display amount');q('[data-act=payout]').click();q('[name=date]').value='2025-01-31';submit();assert(data.daretGroups[0].rounds[0].payout==='2025-01-31','payout recorded');
   q('[data-act=edit]').click();assert(!q('[name=members]'),'history lock');q('[name=name]').value='New name';failSave=true;submit();assert(data.daretGroups[0].name==='Family','rollback failed save');assert(q('.daret-error').textContent.includes('Could not save'),'error display');failSave=false;q('[data-cancel]').click();
-  q('[data-act=pay]').click();document.documentElement.dataset.appAccess='locked';Promise.resolve().then(()=>{assert(!q('#daretEditor').open,'lock closes editor');q('#result').textContent='PASS'}).catch(e=>q('#result').textContent=e.message);
+  q('[data-act=pay]').click();document.documentElement.dataset.appAccess='locked';Promise.resolve().then(()=>{assert(!q('#daretEditor').open,'lock closes editor');const oldURL=URL.createObjectURL,oldClick=HTMLAnchorElement.prototype.click;let blob,contents;const oldBuild=window.financeStatements.buildPdf;window.financeStatements.buildPdf=(...args)=>{const bytes=oldBuild(...args);contents=new TextDecoder().decode(bytes);return bytes};URL.createObjectURL=b=>{blob=b;return 'blob:fake'};HTMLAnchorElement.prototype.click=function(){};try{const unicode=structuredClone(g);unicode.name='دارت العائلة';unicode.members[0].name='أمينة';actualDownload(unicode,'2027-01-01');assert(blob?.type==='application/pdf','Unicode PDF blob');assert(contents.includes('/Count 3')&&(contents.match(/\/PageImage Do/g)||[]).length===3,'three Unicode raster pages');}finally{window.financeStatements.buildPdf=oldBuild;URL.createObjectURL=oldURL;HTMLAnchorElement.prototype.click=oldClick}q('#result').textContent='PASS'}).catch(e=>q('#result').textContent=e.message);
  }catch(e){document.querySelector('#result').textContent=e.stack}
  `+'</script></body></html>';
  fs.writeFileSync(path.join(dir,'test.html'),fixture);

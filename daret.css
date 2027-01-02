@@ -5,7 +5,7 @@
 #daretApp .daret-head,#daretApp .daret-section-head,#daretEditor .daret-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 #daretApp .daret-head{justify-content:flex-end}
 #daretApp h3,#daretApp h4,#daretEditor h3{margin:0;color:var(--dm-text)!important;font-size:14px}
-#daretApp .daret-groupbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center}
+#daretApp .daret-groupbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:5px;align-items:center}
 #daretApp label,#daretEditor label{display:grid;gap:4px;font-size:12px;color:var(--dm-muted)!important;min-width:0}
 #daretApp :is(select,input),#daretEditor :is(select,input,textarea){background:var(--dm-panel2)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;box-sizing:border-box;min-width:0;max-width:100%;width:100%;border-radius:7px;padding:6px 8px;font:inherit;min-height:34px}
 #daretEditor textarea{resize:vertical}
@@ -50,7 +50,9 @@
 #daretApp .daret-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap}
 #daretEditor{box-sizing:border-box;width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 30px);overflow:auto;background:var(--dm-panel)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;border-radius:12px;padding:12px!important}
 #daretEditor .daret-fields,#daretEditor .daret-fields-grid{display:grid;gap:7px;margin:8px 0}
-#daretEditor .daret-fields-grid{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));margin:0}
+#daretEditor .daret-fields-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;margin:0}
+#daretEditor .daret-fields-grid>label{display:grid;grid-template-rows:minmax(0,1fr) 44px;align-items:start;min-width:0}
+#daretEditor .daret-fields-grid>label>:is(input,select){width:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;max-height:44px!important;box-sizing:border-box!important;align-self:end;font-size:16px!important;line-height:1.25!important}
 #daretEditor .daret-advance-total{padding:7px 8px;background:var(--dm-panel2);border:1px solid var(--dm-edge);border-radius:7px;font-weight:700;color:var(--dm-text);font-size:13px}
 #daretEditor .daret-error{color:var(--rd-rd,#b42318)!important;margin:4px 0;font-size:12px}
 #daretEditor .daret-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}

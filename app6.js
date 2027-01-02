@@ -350,21 +350,25 @@ function paginate(report,hasLogo=false){
 const color=c=>[1,3,5].map(i=>(parseInt(c.slice(i,i+2),16)/255).toFixed(3)).join(' ');
 const n=v=>Number(v.toFixed(2));
 function pdfString(s){return '('+Array.from(printable(s),c=>{const x=c.codePointAt(0),v=winAnsi[x]||x;if(v===40||v===41||v===92)return '\\'+String.fromCharCode(v);if(v<32||v>126)return '\\'+v.toString(8).padStart(3,'0');return c}).join('')+')'}
-function buildPdf(pages,logo=null){
+function buildPdf(pages,logo=null,pageSizes=null,pageImages=null){
  const objects=[null,'','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
  let logoId=0;if(logo?.hex){logoId=objects.length;const stream=logo.hex+'>';objects.push('<< /Type /XObject /Subtype /Image /Width '+logo.width+' /Height '+logo.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream')}
  const kids=[];
- for(const page of pages){
-  let stream='';
-  for(const op of page){
-   if(op.type==='rect')stream+=color(op.fill)+' rg '+n(op.x)+' '+n(H-op.top-op.h)+' '+n(op.w)+' '+n(op.h)+' re f\n';
-   else if(op.type==='line')stream+=color(op.color)+' RG 0.5 w '+n(op.x)+' '+n(H-op.top)+' m '+n(op.x2)+' '+n(H-op.top)+' l S\n';
-   else if(op.type==='path'&&op.points.length>1)stream+=color(op.color)+' RG 1.4 w 1 J 1 j '+op.points.map(([x,y],i)=>n(x)+' '+n(H-y)+(i?' l ':' m ')).join('')+'S\n';
-   else if(op.type==='logo'&&logoId)stream+='q '+op.w+' 0 0 '+op.h+' '+op.x+' '+(H-op.top-op.h)+' cm /Logo Do Q\n';
-   else if(op.type==='text'){const x=op.align==='right'?op.x-textWidth(op.s,op.size,op.bold):op.x;stream+='BT /'+(op.bold?'F2':'F1')+' '+op.size+' Tf '+color(op.color)+' rg 1 0 0 1 '+n(x)+' '+n(H-op.top-op.size*0.84)+' Tm '+pdfString(op.s)+' Tj ET\n'}
+ for(const [pageIndex,page] of pages.entries()){
+  const [pageW,pageH]=pageSizes?.[pageIndex]||[W,H];
+  if(!Number.isFinite(pageW)||!Number.isFinite(pageH)||pageW<=0||pageH<=0||pageW>14400||pageH>14400)throw Error("Invalid PDF page dimensions.");
+  let stream='',imageId=0;
+  const image=pageImages?.[pageIndex];
+  if(image?.hex){imageId=objects.length;const raster=image.hex+'>';objects.push('<< /Type /XObject /Subtype /Image /Width '+image.width+' /Height '+image.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length '+raster.length+' >>\nstream\n'+raster+'\nendstream');stream='q '+n(pageW)+' 0 0 '+n(pageH)+' 0 0 cm /PageImage Do Q\n'}
+  for(const op of imageId?[]:page){
+   if(op.type==='rect')stream+=color(op.fill)+' rg '+n(op.x)+' '+n(pageH-op.top-op.h)+' '+n(op.w)+' '+n(op.h)+' re f\n';
+   else if(op.type==='line')stream+=color(op.color)+' RG 0.5 w '+n(op.x)+' '+n(pageH-op.top)+' m '+n(op.x2)+' '+n(pageH-op.top)+' l S\n';
+   else if(op.type==='path'&&op.points.length>1)stream+=color(op.color)+' RG 1.4 w 1 J 1 j '+op.points.map(([x,y],i)=>n(x)+' '+n(pageH-y)+(i?' l ':' m ')).join('')+'S\n';
+   else if(op.type==='logo'&&logoId)stream+='q '+op.w+' 0 0 '+op.h+' '+op.x+' '+(pageH-op.top-op.h)+' cm /Logo Do Q\n';
+   else if(op.type==='text'){const x=op.align==='right'?op.x-textWidth(op.s,op.size,op.bold):op.x;stream+='BT /'+(op.bold?'F2':'F1')+' '+op.size+' Tf '+color(op.color)+' rg 1 0 0 1 '+n(x)+' '+n(pageH-op.top-op.size*0.84)+' Tm '+pdfString(op.s)+' Tj ET\n'}
   }
   const content=objects.length;objects.push('<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');
-  const id=objects.length;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'+(logoId?' /XObject << /Logo '+logoId+' 0 R >>':'')+' >> /Contents '+content+' 0 R >>');
+  const id=objects.length;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+n(pageW)+' '+n(pageH)+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'+((logoId||imageId)?' /XObject << '+(logoId?'/Logo '+logoId+' 0 R ':'')+(imageId?'/PageImage '+imageId+' 0 R ':'')+'>>':'')+' >> /Contents '+content+' 0 R >>');
  }
  objects[1]='<< /Type /Catalog /Pages 2 0 R >>';objects[2]='<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.join(' ')+'] >>';
  let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n'}
