@@ -61,9 +61,13 @@
 #daretApp .daret-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap}
 #daretEditor{box-sizing:border-box;width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 30px);overflow:auto;background:var(--dm-panel)!important;color:var(--dm-text)!important;border:1px solid var(--dm-edge)!important;border-radius:12px;padding:12px!important}
 #daretEditor .daret-fields,#daretEditor .daret-fields-grid{display:grid;gap:7px;margin:8px 0}
-#daretEditor .daret-fields-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;margin:0}
-#daretEditor .daret-fields-grid>label{display:grid;grid-template-rows:minmax(0,1fr) 44px;align-items:start;min-width:0}
-#daretEditor .daret-fields-grid>label>:is(input,select){width:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;max-height:44px!important;box-sizing:border-box!important;align-self:end;font-size:16px!important;line-height:1.25!important}
+#daretEditor .daret-fields-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin:0;min-width:0}
+#daretEditor .daret-setting-fields{display:grid;gap:7px;min-width:0;align-content:start}
+#daretEditor .daret-setting-people{grid-template-rows:auto minmax(0,1fr);align-self:stretch;min-width:0;min-height:0}
+#daretEditor .daret-setting-people textarea{height:100%;min-height:0;max-width:100%;box-sizing:border-box;resize:vertical}
+@media(max-width:300px){#daretEditor .daret-fields-grid{grid-template-columns:minmax(0,1fr)}#daretEditor .daret-setting-people textarea{min-height:120px}}
+#daretEditor .daret-setting-fields>label{display:grid;grid-template-rows:auto 44px;align-items:start;min-width:0}
+#daretEditor .daret-setting-fields>label>:is(input,select){width:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;max-height:44px!important;box-sizing:border-box!important;align-self:end;font-size:16px!important;line-height:1.25!important}
 #daretEditor .daret-reservations{display:grid;gap:5px;border:1px solid var(--dm-edge);border-radius:7px;padding:7px;min-width:0}
 #daretEditor .daret-reservations-head{display:block;font-size:13px;line-height:1.35}
 #daretEditor .daret-reservation-list{display:grid;gap:4px;min-width:0}

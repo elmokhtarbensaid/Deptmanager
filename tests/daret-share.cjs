@@ -21,7 +21,7 @@ for(const key of ['actualContribution','actualPayout','months','invalidDate','co
 assert(js.includes("lang==='ar'?'rtl':'ltr'"));assert(js.includes('fb.onSnapshot'));assert(js.includes('fb.runTransaction'));assert(js.includes("'daretShares'"));assert(!js.includes('finance/state'));
 const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),hosting=fs.readFileSync('prepare-hosting.mjs','utf8');assert(h.includes('daret-share.js?v=389')&&sw.includes('daret-share.js?v=389')&&hosting.includes('cpSync("daret"'));
 const manifest=JSON.parse(fs.readFileSync('daret/manifest.webmanifest','utf8'));assert.equal(manifest.scope,'/daret/');for(const icon of manifest.icons)assert(fs.existsSync('daret/'+icon.src));
-assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v6"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
+assert(fs.readFileSync('daret/sw.js','utf8').includes("pfm-daret-v7"));assert(fs.readFileSync('daret/index.html','utf8').includes('id="lang"'));
 console.log('PASS scoped Daret encoding, dates, advance mutations, payout undo, multilingual UI, Plan IDs and independent install assets.');
 const path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const chrome=['google-chrome','google-chrome-stable','chromium','chromium-browser'].find(bin=>spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000}).status===0);
@@ -30,7 +30,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'daret-guest-'));
 try{
  for(const name of ['daret.js','daret-share.js'])fs.copyFileSync(name,path.join(dir,name));
  fs.copyFileSync('daret/guest.css',path.join(dir,'guest.css'));
- let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=392','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=6"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
+ let html=fs.readFileSync('daret/index.html','utf8').replace('../daret.js?v=393','daret.js').replace('../daret-share.js?v=389','daret-share.js').replace('<script src="pdf-core.js?v=3"></script><script src="../daret-pdf.js?v=381"></script>','').replace('<script type="module" src="guest.js?v=7"></script>','<pre id="result">PENDING</pre><script src="fixture.js"></script>');
  const test=String.raw`
  (async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
@@ -46,7 +46,8 @@ try{
  setLanguage('fr');assert(document.documentElement.dir==='ltr'&&$('tracker').textContent.includes('Suivi des paiements'),'French labels');
  setLanguage('en');roundIndex=0;render();
  document.querySelector('[data-action="settings"]').click();
- assert(dialog.open&&form.elements.members.value.includes('Houda'),'group settings participants');
+ assert(dialog.open&&form.elements.members.value.includes('Houda'),'group settings participants');dialog.style.width='296px';
+ for(const language of ['en','fr','ar']){setLanguage(language);const settings=document.querySelector('.settings-fields').getBoundingClientRect(),people=document.querySelector('.settings-people').getBoundingClientRect(),textarea=form.elements.members.getBoundingClientRect(),bounds=[...document.querySelectorAll('.settings-fields input,.settings-fields select')].map(x=>x.getBoundingClientRect());assert(Math.abs(settings.width-people.width)<1&&Math.abs(settings.top-people.top)<1&&Math.abs(settings.bottom-people.bottom)<1&&Math.abs(textarea.bottom-settings.bottom)<1&&textarea.height>120,'balanced two-column settings');assert(bounds.every(r=>Math.abs(r.height-44)<1&&Math.abs(r.width-bounds[0].width)<1)&&bounds[0].bottom<=bounds[1].top&&bounds[1].bottom<=bounds[2].top,'three equal vertically stacked controls');}setLanguage('en');
  form.elements.name.value='Family edited';form.elements.order.value='priority';form.elements.order.dispatchEvent(new Event('change'));
  let row=$('reservationList').children[0];row.children[0].value='Amina';row.children[0].dispatchEvent(new Event('change'));$('addRequest').click();
  row=$('reservationList').children[1];row.children[0].value='Samir';row.children[0].dispatchEvent(new Event('change'));row.children[1].value='3';row.children[1].dispatchEvent(new Event('change'));
