@@ -19,7 +19,8 @@ for(const name of ['zellige','zellige-dark']){
 }
 for(const name of ['navy','ivory','azure'])assert(prefs(true,name).api.valid(name)&&prefs(false,name).api.valid(name));
 for(const asset of ['moroccan.css','moroccan-ivory.webp','moroccan-soft-teal.webp','moroccan-teal-stone.webp','moroccan-menu-lattice.webp'])assert(sw.includes(asset)&&hosting.includes(asset)&&fs.existsSync(asset),asset);
-assert(html.includes('href="moroccan.css?v=372"')&&sw.includes('moroccan.css?v=372')&&html.includes('themes.js?v=366')&&sw.includes('themes.js?v=366'));
+assert(html.includes('href="moroccan.css?v=373"')&&sw.includes('moroccan.css?v=373')&&html.includes('themes.js?v=366')&&sw.includes('themes.js?v=366'));
+assert(html.includes('name="apple-mobile-web-app-status-bar-style" content="black-translucent"')&&html.includes('viewport-fit=cover'),'iOS status bar must overlay the website');
 assert(css.includes('linear-gradient(#f8f3eaa0,#f8f3eaa0)')&&css.includes('linear-gradient(#0b1e2140,#0b1e2140)'),'workspace overlays must retain the softened pattern contrast');
 assert(!/\b(?:display|visibility|pointer-events|position|z-index|overflow)\s*:/.test(css),'skin must not change layout, visibility or hit targets');
 const lum=h=>h.match(/\w\w/g).map(s=>parseInt(s,16)/255).reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
@@ -92,6 +93,21 @@ try{
    html.dataset.debtTheme='ivory';html.dataset.theme='ivory';
  }
  for(const section of sections){check(section.id,()=>sections.forEach(p=>p.classList.toggle('active',p===section)))}
+ // Simulate a 59px iPhone status-bar safe area with every retained theme.
+ // The fixed header paints from y=0; its controls remain below the status bar.
+ for(const theme of ['navy','ivory','azure','zellige','zellige-dark']){
+   html.dataset.debtTheme=theme==='zellige'?'ivory':theme==='zellige-dark'?'navy':theme;html.dataset.theme=theme;
+   const header=d.querySelector('.topbar'),main=d.querySelector('main');
+   const oldH=header.getBoundingClientRect().height,oldMain=parseFloat(w.getComputedStyle(main).paddingTop);
+   const oldMenu=nav.getBoundingClientRect().top;
+   html.style.setProperty('--app-safe-top','59px');
+   const hs=w.getComputedStyle(header),r=header.getBoundingClientRect();
+   if(Math.abs(r.top)>1||Math.abs(r.height-oldH-59)>1||hs.paddingTop!=='69px')errors.push(theme+' status-bar header coverage incorrect '+r.top+' '+r.height+' '+hs.paddingTop);
+   for(const id of ['railToggle','headerAccountToggle'])if(d.getElementById(id).getBoundingClientRect().top<59)errors.push(theme+' '+id+' overlaps status bar');
+   if(Math.abs(parseFloat(w.getComputedStyle(main).paddingTop)-oldMain-59)>1||Math.abs(nav.getBoundingClientRect().top-oldMenu-59)>1)errors.push(theme+' content or navigation offset not adjusted');
+   if(theme.startsWith('zellige')&&(!hs.backgroundImage.includes('moroccan-teal-stone.webp')||!hs.backgroundOrigin.split(',').every(x=>x.trim()==='border-box')||!hs.backgroundClip.split(',').every(x=>x.trim()==='border-box')))errors.push(theme+' stone must extend across the safe area');
+   html.style.removeProperty('--app-safe-top');
+ }
  check('navigation',()=>nav.classList.add('menu-open'));nav.classList.remove('menu-open');
  check('account menu',()=>d.getElementById('headerAccountMenu').hidden=false);d.getElementById('headerAccountMenu').hidden=true;
  for(const id of ['billDialog','billExtraDialog','billDeleteDialog','billPastDialog','billAmountDialog','accountProfileDialog']){
